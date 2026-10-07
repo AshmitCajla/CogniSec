@@ -159,7 +159,7 @@ def test_rl_env_and_threshold_policy():
     res = evaluate_policy(ThresholdPolicy(0.5), env)
     assert res["false_positive_blocks"] == 0 and res["attack_flows_allowed"] == 0
     s = make_state(probs, 0.1, 0.2, 10, 0.5, 1, 2, False)
-    assert s.shape == (16,) and len(ACTIONS) == 4
+    assert s.shape == (len(ATTACK_CLASSES) + 7,) and len(ACTIONS) == 4
 
 
 def test_client_hello_parser():

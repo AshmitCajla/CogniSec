@@ -26,8 +26,15 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from ..data.schema import ATTACK_CLASSES
+
 ACTIONS = ["ALLOW", "MONITOR", "RATE_LIMIT", "BLOCK"]
-STATE_DIM = 16
+# the state is the class probability vector followed by 7 scalars (threat, anomaly, user_risk,
+# criticality, encrypted, prior_alerts, rate_limited); deriving these from the class count keeps
+# everything consistent when attack classes are added. THREAT_IDX = first scalar after the probs.
+N_CLASSES = len(ATTACK_CLASSES)
+THREAT_IDX = N_CLASSES
+STATE_DIM = N_CLASSES + 7
 
 CRITICALITY = {"db": 1.0, "servers": 0.8, "finance": 0.8, "dev": 0.5, "corp": 0.4, "iot": 0.3, "internet": 0.2}
 
@@ -185,7 +192,7 @@ class ThresholdPolicy:
         self.tau = tau
 
     def act(self, s: np.ndarray, eps: float = 0.0) -> int:
-        return 3 if s[9] >= self.tau else 0
+        return 3 if s[THREAT_IDX] >= self.tau else 0
 
 
 def evaluate_policy(policy, env: FirewallEnv) -> dict:

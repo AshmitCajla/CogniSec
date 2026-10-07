@@ -1,72 +1,72 @@
 {
   "dqn": {
-    "total_reward": 8106.7,
-    "reward_per_episode": 13.511,
-    "false_positive_blocks": 0,
-    "attack_flows_blocked": 298,
-    "attack_flows_allowed": 1,
-    "decisions": 3129,
+    "total_reward": 8391.5,
+    "reward_per_episode": 13.986,
+    "false_positive_blocks": 1,
+    "attack_flows_blocked": 322,
+    "attack_flows_allowed": 5,
+    "decisions": 3020,
     "action_mix": {
-      "ALLOW": 2704,
-      "MONITOR": 57,
-      "RATE_LIMIT": 70,
-      "BLOCK": 298
+      "ALLOW": 2432,
+      "MONITOR": 110,
+      "RATE_LIMIT": 155,
+      "BLOCK": 323
     }
   },
   "threshold_0.3": {
-    "total_reward": -1506.4,
-    "reward_per_episode": -2.511,
-    "false_positive_blocks": 262,
-    "attack_flows_blocked": 299,
-    "attack_flows_allowed": 1,
-    "decisions": 1394,
+    "total_reward": -300.7,
+    "reward_per_episode": -0.501,
+    "false_positive_blocks": 234,
+    "attack_flows_blocked": 326,
+    "attack_flows_allowed": 2,
+    "decisions": 1312,
     "action_mix": {
-      "ALLOW": 833,
+      "ALLOW": 752,
       "MONITOR": 0,
       "RATE_LIMIT": 0,
-      "BLOCK": 561
+      "BLOCK": 560
     }
   },
   "threshold_0.5": {
-    "total_reward": 63.0,
-    "reward_per_episode": 0.105,
-    "false_positive_blocks": 225,
-    "attack_flows_blocked": 299,
-    "attack_flows_allowed": 1,
-    "decisions": 1704,
+    "total_reward": 720.0,
+    "reward_per_episode": 1.2,
+    "false_positive_blocks": 212,
+    "attack_flows_blocked": 326,
+    "attack_flows_allowed": 3,
+    "decisions": 1536,
     "action_mix": {
-      "ALLOW": 1180,
+      "ALLOW": 998,
       "MONITOR": 0,
       "RATE_LIMIT": 0,
-      "BLOCK": 524
+      "BLOCK": 538
     }
   },
   "threshold_0.7": {
-    "total_reward": 8134.5,
-    "reward_per_episode": 13.557,
-    "false_positive_blocks": 0,
-    "attack_flows_blocked": 299,
-    "attack_flows_allowed": 2,
-    "decisions": 3067,
+    "total_reward": 8448.4,
+    "reward_per_episode": 14.081,
+    "false_positive_blocks": 1,
+    "attack_flows_blocked": 326,
+    "attack_flows_allowed": 3,
+    "decisions": 2865,
     "action_mix": {
-      "ALLOW": 2768,
+      "ALLOW": 2538,
       "MONITOR": 0,
       "RATE_LIMIT": 0,
-      "BLOCK": 299
+      "BLOCK": 327
     }
   },
   "threshold_0.9": {
-    "total_reward": 7923.0,
-    "reward_per_episode": 13.205,
-    "false_positive_blocks": 0,
-    "attack_flows_blocked": 299,
-    "attack_flows_allowed": 15,
-    "decisions": 3080,
+    "total_reward": 8289.4,
+    "reward_per_episode": 13.816,
+    "false_positive_blocks": 1,
+    "attack_flows_blocked": 326,
+    "attack_flows_allowed": 13,
+    "decisions": 2875,
     "action_mix": {
-      "ALLOW": 2781,
+      "ALLOW": 2548,
       "MONITOR": 0,
       "RATE_LIMIT": 0,
-      "BLOCK": 299
+      "BLOCK": 327
     }
   }
 }

@@ -212,10 +212,7 @@ class FlowFactory:
             return p, self._tls(encrypted=True, rare_ja3=0.75, self_signed=0.5, dga=r.random() < 0.7,
                                 cert_days=45), int(r.choice([443, 443, 8443, 4444])), "tcp"
 
-        if cls == "EXFILTRATION":
-            if r.random() < 0.3:  # DNS tunnelling
-                p = self._pkts(self._lognorm(300, 0.5), (230, 20), (120, 30), 0.6, 60, 0.4)
-                return p, self._tls(encrypted=False), 53, "udp"
+        if cls == "EXFILTRATION":  # bulk outbound over TLS to attacker infrastructure
             p = self._pkts(self._lognorm(900, 0.6), (1350, 120), (80, 20), 0.88, 6, 0.9)
             return p, self._tls(encrypted=True, rare_ja3=0.5, self_signed=0.2, dga=r.random() < 0.3,
                                 cert_days=90), 443, "tcp"
@@ -224,6 +221,16 @@ class FlowFactory:
             p = self._pkts(self._lognorm(700, 0.6), (95, 25), (1380, 100), 0.12, 4, 1.0)
             return p, self._tls(encrypted=True, rare_ja3=0.55, self_signed=0.35, dga=r.random() < 0.5,
                                 cert_days=30), int(r.choice([443, 443, 8080])), "tcp"
+
+        if cls == "DNS_TUNNEL":  # covert channel over DNS: many small queries, oversized answers, sustained
+            p = self._pkts(self._lognorm(220, 0.5), (95, 25), (240, 95), 0.5, 35, 0.5,
+                           periodic=float(r.uniform(0.3, 0.7)))
+            return p, self._tls(encrypted=False), 53, ("tcp" if r.random() < 0.15 else "udp")
+
+        if cls == "LATERAL_MOVEMENT":  # east-west over admin protocols after a foothold
+            port = int(r.choice([445, 445, 3389, 5985, 22, 135]))
+            p = self._pkts(self._lognorm(60, 0.7), (320, 160), (520, 260), 0.45, 20, 1.1)
+            return p, self._tls(encrypted=False), port, "tcp"
         raise ValueError(cls)
 
 
@@ -291,8 +298,9 @@ def packet_sequence(p: Packets) -> np.ndarray:
 # --------------------------------------------------------------------------------------
 
 DEFAULT_MIX = {
-    "BENIGN": 0.62, "DOS": 0.05, "DDOS": 0.06, "PORTSCAN": 0.05, "BRUTEFORCE": 0.04,
-    "WEB_ATTACK": 0.04, "BOTNET_C2": 0.05, "EXFILTRATION": 0.045, "MALWARE_DELIVERY": 0.045,
+    "BENIGN": 0.58, "DOS": 0.05, "DDOS": 0.05, "PORTSCAN": 0.05, "BRUTEFORCE": 0.04,
+    "WEB_ATTACK": 0.04, "BOTNET_C2": 0.05, "EXFILTRATION": 0.04, "MALWARE_DELIVERY": 0.04,
+    "DNS_TUNNEL": 0.055, "LATERAL_MOVEMENT": 0.055,
 }
 
 
@@ -338,6 +346,14 @@ class TrafficGenerator:
         if cls == "MALWARE_DELIVERY":
             u = r.choice(users)
             return r.choice(t.botnet_pool[40:120]), t.users[u]["device"], u
+        if cls == "DNS_TUNNEL":  # internal host -> external tunnel endpoint (looks like a resolver)
+            u = self.insider if r.random() < 0.5 else r.choice(users)
+            return t.users[u]["device"], r.choice(t.external), u
+        if cls == "LATERAL_MOVEMENT":  # compromised internal host reaching deeper, east-west
+            src = r.choice(self.infected)
+            u = next((k for k, v in t.users.items() if v["device"] == src), "-")
+            dst = r.choice(t.hosts["servers"] + t.hosts["db"] + t.hosts["finance"])
+            return src, dst, u
         raise ValueError(cls)
 
     def flow(self, cls: str, ts: float | None = None) -> tuple[dict, np.ndarray]:
@@ -351,7 +367,8 @@ class TrafficGenerator:
         self._counter += 1
         if ts is None:
             # attacks skew to off-hours for insider/C2 activity
-            hour = self.rng.integers(0, 24) if cls in ("EXFILTRATION", "BOTNET_C2") else self.rng.integers(8, 20)
+            off_hours = ("EXFILTRATION", "BOTNET_C2", "DNS_TUNNEL", "LATERAL_MOVEMENT")
+            hour = self.rng.integers(0, 24) if cls in off_hours else self.rng.integers(8, 20)
             ts = 1_790_000_000 + int(self.rng.integers(0, 30)) * 86400 + int(hour) * 3600 + int(self.rng.integers(0, 3600))
         ctx = {
             "flow_id": f"f{self._counter:08d}",

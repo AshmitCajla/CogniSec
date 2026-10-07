@@ -30,7 +30,7 @@ log = logging.getLogger("ngfw.pipeline")
 
 SEVERITY = {"BENIGN": "info", "PORTSCAN": "medium", "DOS": "high", "DDOS": "high", "BRUTEFORCE": "high",
             "WEB_ATTACK": "high", "BOTNET_C2": "critical", "EXFILTRATION": "critical", "MALWARE_DELIVERY": "critical",
-            "ANOMALY": "high"}
+            "DNS_TUNNEL": "critical", "LATERAL_MOVEMENT": "critical", "ANOMALY": "high"}
 
 
 class NGFW:

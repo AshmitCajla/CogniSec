@@ -86,9 +86,22 @@ adds an in-pipeline scan-block test and a fail-safe (model-error → MONITOR) te
   the API/worker fall back to the fresh PyTorch engine. Re-export with `onnx` installed
   (`python -m ngfw.serving.onnx_export`) or via the Docker build for the scaled worker path.
 
-## Not done in this pass (recommended next)
-**Broadening the ML attack classes** (e.g. DNS tunnelling, lateral movement). This touches 11
-modules, changes the model output and the DRL state/action dimensions (invalidating the bundled
-`rl_policy.pt`), and needs realistic synthetic patterns plus a detection **and** RL retrain with
-fresh accuracy validation. It deserves its own careful pass rather than being rushed alongside
-the robustness work — the deterministic engine already widened real attack coverage here.
+## Attack-class expansion (done)
+Two MITRE-aligned classes were added to the ML ensemble, taking it from 9 to 11 classes:
+- **`DNS_TUNNEL`** — covert exfil/C2 over DNS (port 53): sustained, high query volume, oversized
+  answers, internal→external.
+- **`LATERAL_MOVEMENT`** — east-west spread over admin protocols (SMB/RDP/WinRM/SSH),
+  internal→internal, after a foothold (a distinct communication-graph signature for the GNN).
+
+This touched the schema, the synthetic generator (flow signatures + endpoints + mix), the
+severity map, and the DRL state dimension (`STATE_DIM = len(ATTACK_CLASSES) + 7`, now derived so
+future classes stay consistent). The detection model **and** the RL policy were retrained.
+
+Held-out synthetic recall: **DNS_TUNNEL 0.990, LATERAL_MOVEMENT 0.976**, all 11 classes ≥0.976,
+overall accuracy 0.994, benign→attack FPR 0.000. (Synthetic — real-world will be lower; the
+real-dataset benchmarks in `artifacts/benchmarks/` predate this and should be re-run with
+`make benchmark` once `data/` is present.)
+
+## Recommended next
+A true line-rate data plane (eBPF/XDP or DPDK) beyond the NFQUEUE inline path; real-dataset
+re-benchmarking of the 11-class model.

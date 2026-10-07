@@ -41,7 +41,7 @@
       "attack": "connection flood (DoS)",
       "class": "DOS",
       "campaign_flows": 200,
-      "ml_perflow_detection": 1.0,
+      "ml_perflow_detection": 0.985,
       "deterministic_clean": {
         "caught": true,
         "flows_to_trip": 150,
@@ -58,7 +58,7 @@
       "attack": "SYN/UDP flood (DDoS)",
       "class": "DDOS",
       "campaign_flows": 260,
-      "ml_perflow_detection": 0.996,
+      "ml_perflow_detection": 0.862,
       "deterministic_clean": {
         "caught": true,
         "flows_to_trip": 150,

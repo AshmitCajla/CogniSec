@@ -21,6 +21,8 @@ ATTACK_CLASSES: list[str] = [
     "BOTNET_C2",
     "EXFILTRATION",
     "MALWARE_DELIVERY",
+    "DNS_TUNNEL",        # covert exfil / C2 over DNS (port 53) — high query volume, long-lived
+    "LATERAL_MOVEMENT",  # east-west spread over admin protocols (SMB/RDP/WinRM/SSH), internal->internal
 ]
 CLASS_TO_ID = {c: i for i, c in enumerate(ATTACK_CLASSES)}
 
