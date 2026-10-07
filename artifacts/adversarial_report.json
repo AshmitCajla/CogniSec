@@ -1,0 +1,35 @@
+{
+  "threat_model": "PGD on attacker-controllable flow features + packet sequence, white-box surrogate (Transformer), transferred to the stacked ensemble",
+  "results": [
+    {
+      "epsilon_std_units": 0.0,
+      "surrogate_detection": 1.0,
+      "ensemble_detection": 1.0,
+      "ensemble_plus_autoencoder": 1.0
+    },
+    {
+      "epsilon_std_units": 0.1,
+      "surrogate_detection": 0.996,
+      "ensemble_detection": 1.0,
+      "ensemble_plus_autoencoder": 1.0
+    },
+    {
+      "epsilon_std_units": 0.25,
+      "surrogate_detection": 0.9567,
+      "ensemble_detection": 0.9973,
+      "ensemble_plus_autoencoder": 0.9973
+    },
+    {
+      "epsilon_std_units": 0.5,
+      "surrogate_detection": 0.656,
+      "ensemble_detection": 0.89,
+      "ensemble_plus_autoencoder": 0.9147
+    },
+    {
+      "epsilon_std_units": 1.0,
+      "surrogate_detection": 0.2493,
+      "ensemble_detection": 0.4993,
+      "ensemble_plus_autoencoder": 0.894
+    }
+  ]
+}

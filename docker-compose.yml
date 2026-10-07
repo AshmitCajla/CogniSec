@@ -1,0 +1,17 @@
+services:
+  ngfw:
+    build: .
+    image: cognisecure/ngfw:latest
+    ports: ["8000:8000"]
+    environment:
+      SIM_AUTOSTART: "1"          # built-in traffic simulator for demos
+      SIM_RATE: "25"              # flows per second
+      NGFW_BACKEND: dryrun        # set "nftables" (+ privileged, host network) to enforce for real
+      NGFW_SEGMENTATION: monitor  # or "enforce"
+      NGFW_AUDIT: /app/artifacts/audit/audit.jsonl
+      # SPLUNK_HEC_URL: https://splunk:8088/services/collector/event
+      # SPLUNK_HEC_TOKEN: ...
+      # ELASTIC_URL: http://elasticsearch:9200/cognisecure/_doc
+      # ALERT_WEBHOOK_URL: https://hooks.slack.com/services/...
+    volumes:
+      - ./artifacts/audit:/app/artifacts/audit

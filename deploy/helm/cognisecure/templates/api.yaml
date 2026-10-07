@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: cognisecure-api, labels: { app: cognisecure, component: api } }
+spec:
+  replicas: {{ .Values.api.replicas }}
+  selector: { matchLabels: { app: cognisecure, component: api } }
+  template:
+    metadata:
+      labels: { app: cognisecure, component: api }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/path: "/metrics", prometheus.io/port: "8000" }
+    spec:
+      containers:
+      - name: api
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        ports: [{ containerPort: 8000, name: http }]
+        env: {{- include "cs.env" . | nindent 8 }}
+        - { name: SIM_AUTOSTART, value: "1" }
+        resources: {{- toYaml .Values.api.resources | nindent 10 }}
+        readinessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 15 }
+        livenessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 30, periodSeconds: 20 }
+        securityContext: { allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 1000 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: cognisecure-api, labels: { app: cognisecure } }
+spec:
+  selector: { app: cognisecure, component: api }
+  ports: [{ port: {{ .Values.api.service.port }}, targetPort: http, name: http }]
+  type: {{ .Values.api.service.type }}

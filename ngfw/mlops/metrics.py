@@ -1,0 +1,69 @@
+"""Prometheus metrics and structured JSON logging.
+
+Exposes a /metrics endpoint (scraped by Prometheus) with the signals an SRE actually needs:
+flows processed, detections by class and severity, enforcement actions, per-stage latency,
+playbook runs and duration, active rules/sessions, and model drift indicators.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import sys
+import time
+
+from prometheus_client import Counter, Gauge, Histogram
+
+FLOWS = Counter("cs_flows_total", "Flows processed", ["result"])
+DETECTIONS = Counter("cs_detections_total", "Detections", ["label", "severity"])
+ACTIONS = Counter("cs_actions_total", "Enforcement actions", ["action"])
+PLAYBOOKS = Counter("cs_playbooks_total", "SOAR playbook runs", ["playbook", "severity"])
+LATENCY = Histogram("cs_pipeline_latency_ms", "Per-flow pipeline latency (ms)",
+                    buckets=(0.5, 1, 2, 5, 10, 25, 50, 100, 250))
+INFER_LATENCY = Histogram("cs_inference_latency_ms", "Model inference latency (ms)",
+                          buckets=(0.2, 0.5, 1, 2, 5, 10, 25))
+ACTIVE_RULES = Gauge("cs_active_rules", "Active firewall rules")
+ACTIVE_SESSIONS = Gauge("cs_active_sessions", "Active Zero Trust sessions")
+RISK = Gauge("cs_max_entity_risk", "Highest current UEBA risk score")
+DRIFT = Gauge("cs_feature_drift_psi", "Population Stability Index vs training baseline", ["feature"])
+BENIGN_RATE = Gauge("cs_benign_fraction_window", "Fraction of recent flows scored benign")
+
+
+class JsonFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        base = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(record.created)),
+                "level": record.levelname, "logger": record.name, "msg": record.getMessage()}
+        if record.exc_info:
+            base["exc"] = self.formatException(record.exc_info)
+        for k, v in getattr(record, "extra_fields", {}).items():
+            base[k] = v
+        return json.dumps(base, default=str)
+
+
+def configure_logging(json_logs: bool = True, level: str = "INFO") -> None:
+    h = logging.StreamHandler(sys.stdout)
+    if json_logs:
+        h.setFormatter(JsonFormatter())
+    else:
+        h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+    root = logging.getLogger()
+    root.handlers[:] = [h]
+    root.setLevel(level)
+
+
+def record_event(ev: dict) -> None:
+    """Fold a pipeline event into the metrics."""
+    t = ev.get("type")
+    if t == "flow":
+        label = ev.get("label", "BENIGN")
+        if label in ("BENIGN", "RULE_MATCH"):
+            FLOWS.labels(result=label.lower()).inc()
+        else:
+            FLOWS.labels(result="threat").inc()
+            DETECTIONS.labels(label=label, severity=ev.get("severity", "unknown")).inc()
+        if ev.get("action"):
+            ACTIONS.labels(action=ev["action"]).inc()
+        if "latency_ms" in ev:
+            LATENCY.observe(ev["latency_ms"])
+        if ev.get("playbook"):
+            pb = ev["playbook"]
+            PLAYBOOKS.labels(playbook=pb["id"], severity=ev.get("severity", "unknown")).inc()

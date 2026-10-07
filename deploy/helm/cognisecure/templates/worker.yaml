@@ -1,0 +1,33 @@
+{{- if .Values.worker.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: cognisecure-worker, labels: { app: cognisecure, component: worker } }
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  selector: { matchLabels: { app: cognisecure, component: worker } }
+  template:
+    metadata: { labels: { app: cognisecure, component: worker } }
+    spec:
+      containers:
+      - name: worker
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+        command: ["python", "-m", "ngfw.serving.worker"{{ if .Values.worker.onnx }}, "--onnx"{{ end }}]
+        env: {{- include "cs.env" . | nindent 8 }}
+        - { name: WORKER_ONNX, value: {{ .Values.worker.onnx | quote }} }
+        - { name: WORKER_GNN, value: {{ .Values.worker.gnn | quote }} }
+        resources: {{- toYaml .Values.worker.resources | nindent 10 }}
+        securityContext: { allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 1000 }
+{{- if .Values.worker.autoscaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: cognisecure-worker }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: cognisecure-worker }
+  minReplicas: {{ .Values.worker.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.worker.autoscaling.maxReplicas }}
+  metrics:
+  - type: Resource
+    resource: { name: cpu, target: { type: Utilization, averageUtilization: {{ .Values.worker.autoscaling.targetCPUUtilizationPercentage }} } }
+{{- end }}
+{{- end }}

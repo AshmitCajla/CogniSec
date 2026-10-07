@@ -1,0 +1,55 @@
+{
+  "n_flows": 44193,
+  "class_counts": {
+    "PORTSCAN": 8000,
+    "BENIGN": 8000,
+    "BRUTEFORCE": 8000,
+    "DOS": 8000,
+    "DDOS": 8000,
+    "WEB_ATTACK": 2180,
+    "BOTNET_C2": 1966,
+    "EXFILTRATION": 47
+  },
+  "ensemble": {
+    "accuracy": 0.9754,
+    "macro_f1": 0.8527,
+    "detection_rate": 0.9761,
+    "false_positive_rate": 0.0092,
+    "member_accuracy": {
+      "cnn": 0.4557,
+      "lstm": 0.9798,
+      "transformer": 0.9878,
+      "gnn": 0.9804,
+      "ensemble": 0.9754
+    },
+    "latency_ms_per_flow": 0.1451
+  },
+  "per_class_f1": {
+    "BENIGN": 0.944,
+    "DOS": 0.9878,
+    "DDOS": 0.9996,
+    "PORTSCAN": 0.9987,
+    "BRUTEFORCE": 0.9892,
+    "WEB_ATTACK": 0.961,
+    "BOTNET_C2": 0.7943,
+    "EXFILTRATION": 1.0,
+    "MALWARE_DELIVERY": 0.0
+  },
+  "baselines": {
+    "random_forest": {
+      "accuracy": 0.9967,
+      "macro_f1": 0.8851,
+      "detection_rate_recall": 0.9987,
+      "precision": 0.9976,
+      "false_positive_rate": 0.0108
+    },
+    "logistic_regression": {
+      "accuracy": 0.9689,
+      "macro_f1": 0.778,
+      "detection_rate_recall": 0.9991,
+      "precision": 0.975,
+      "false_positive_rate": 0.1158
+    }
+  },
+  "train_seconds": 197.8
+}

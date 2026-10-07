@@ -1,0 +1,12 @@
+global:
+  scrape_interval: 10s
+scrape_configs:
+  - job_name: cognisecure
+    static_configs:
+      - targets: ['api:8000']
+    metrics_path: /metrics
+  - job_name: cognisecure-workers
+    dns_sd_configs:            # workers register under the compose service DNS
+      - names: ['worker']
+        type: A
+        port: 8000

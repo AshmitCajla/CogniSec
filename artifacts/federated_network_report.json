@@ -1,0 +1,76 @@
+{
+  "transport": "HTTPS + mutual TLS",
+  "secure_aggregation": "X25519 ECDH pairwise masks",
+  "rounds_completed": 8,
+  "participants": [
+    "bank",
+    "hospital",
+    "ministry"
+  ],
+  "clients": {
+    "hospital": {
+      "node": "hospital",
+      "final_round": 8
+    },
+    "ministry": {
+      "node": "ministry",
+      "final_round": 8
+    },
+    "bank": {
+      "node": "bank",
+      "final_round": 8
+    }
+  },
+  "final_global_model": {
+    "accuracy": 0.9275,
+    "detection_rate": 0.821,
+    "false_positive_rate": 0.004
+  },
+  "round_history": [
+    {
+      "round": 4,
+      "participants": [
+        "bank",
+        "ministry",
+        "hospital"
+      ],
+      "agg_norm": 0.522
+    },
+    {
+      "round": 5,
+      "participants": [
+        "hospital",
+        "bank",
+        "ministry"
+      ],
+      "agg_norm": 0.44
+    },
+    {
+      "round": 6,
+      "participants": [
+        "ministry",
+        "hospital",
+        "bank"
+      ],
+      "agg_norm": 0.381
+    },
+    {
+      "round": 7,
+      "participants": [
+        "bank",
+        "hospital",
+        "ministry"
+      ],
+      "agg_norm": 0.328
+    },
+    {
+      "round": 8,
+      "participants": [
+        "ministry",
+        "bank",
+        "hospital"
+      ],
+      "agg_norm": 0.287
+    }
+  ]
+}

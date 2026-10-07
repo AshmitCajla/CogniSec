@@ -1,0 +1,82 @@
+# CogniSecure AI-NGFW on Kubernetes
+#   docker build -t cognisecure/ngfw:latest . && kubectl apply -f deploy/k8s/cognisecure.yaml
+apiVersion: v1
+kind: Namespace
+metadata: { name: cognisecure }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: ngfw-config, namespace: cognisecure }
+data:
+  SIM_AUTOSTART: "1"
+  SIM_RATE: "25"
+  NGFW_BACKEND: "dryrun"
+  NGFW_SEGMENTATION: "monitor"
+  NGFW_AUDIT: "/audit/audit.jsonl"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: ngfw-audit, namespace: cognisecure }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 2Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: ngfw, namespace: cognisecure, labels: { app: ngfw } }
+spec:
+  replicas: 1          # the demo keeps state in memory; scale out with a shared store (Redis) in production
+  selector: { matchLabels: { app: ngfw } }
+  template:
+    metadata: { labels: { app: ngfw } }
+    spec:
+      securityContext: { runAsNonRoot: false, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: ngfw
+          image: cognisecure/ngfw:latest
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8000, name: http }]
+          envFrom: [{ configMapRef: { name: ngfw-config } }]
+          resources:
+            requests: { cpu: "500m", memory: "1Gi" }
+            limits: { cpu: "2", memory: "3Gi" }
+          readinessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 15, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 30, periodSeconds: 20 }
+          volumeMounts: [{ name: audit, mountPath: /audit }]
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: false }
+      volumes:
+        - name: audit
+          persistentVolumeClaim: { claimName: ngfw-audit }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: ngfw, namespace: cognisecure }
+spec:
+  selector: { app: ngfw }
+  ports: [{ port: 80, targetPort: http, name: http }]
+  type: ClusterIP
+---
+# Zero Trust applies to the firewall itself: only the ingress controller may reach the API.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: ngfw-ingress-only, namespace: cognisecure }
+spec:
+  podSelector: { matchLabels: { app: ngfw } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
+      ports: [{ port: 8000 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: { name: ngfw, namespace: cognisecure }
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: soc.cognisecure.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: ngfw, port: { name: http } } }

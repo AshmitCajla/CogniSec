@@ -1,0 +1,9 @@
+# Attacker box — Kali with nmap + hydra. Routes to the victim segment via the sensor.
+FROM kalilinux/kali-rolling
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends nmap hydra iproute2 iputils-ping curl \
+ && rm -rf /var/lib/apt/lists/*
+COPY provision/attacker-entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY attack.sh /opt/attack.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh /opt/attack.sh
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

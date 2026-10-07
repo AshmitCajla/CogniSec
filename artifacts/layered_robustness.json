@@ -1,0 +1,75 @@
+{
+  "claim": "The deterministic protection layer catches behavioural attacks and is invariant to feature-space evasion, complementing the (partly evadable) ML ensemble.",
+  "deterministic_catch_rate": 1.0,
+  "evasion_robust_rate": 1.0,
+  "campaigns": [
+    {
+      "attack": "port scan",
+      "class": "PORTSCAN",
+      "campaign_flows": 40,
+      "ml_perflow_detection": 1.0,
+      "deterministic_clean": {
+        "caught": true,
+        "flows_to_trip": 15,
+        "detector": "portscan"
+      },
+      "deterministic_evaded": {
+        "caught": true,
+        "flows_to_trip": 15,
+        "detector": "portscan"
+      },
+      "evasion_robust": true
+    },
+    {
+      "attack": "SSH brute force",
+      "class": "BRUTEFORCE",
+      "campaign_flows": 40,
+      "ml_perflow_detection": 1.0,
+      "deterministic_clean": {
+        "caught": true,
+        "flows_to_trip": 12,
+        "detector": "brute_force"
+      },
+      "deterministic_evaded": {
+        "caught": true,
+        "flows_to_trip": 12,
+        "detector": "brute_force"
+      },
+      "evasion_robust": true
+    },
+    {
+      "attack": "connection flood (DoS)",
+      "class": "DOS",
+      "campaign_flows": 200,
+      "ml_perflow_detection": 1.0,
+      "deterministic_clean": {
+        "caught": true,
+        "flows_to_trip": 150,
+        "detector": "conn_flood"
+      },
+      "deterministic_evaded": {
+        "caught": true,
+        "flows_to_trip": 150,
+        "detector": "conn_flood"
+      },
+      "evasion_robust": true
+    },
+    {
+      "attack": "SYN/UDP flood (DDoS)",
+      "class": "DDOS",
+      "campaign_flows": 260,
+      "ml_perflow_detection": 0.996,
+      "deterministic_clean": {
+        "caught": true,
+        "flows_to_trip": 150,
+        "detector": "conn_flood"
+      },
+      "deterministic_evaded": {
+        "caught": true,
+        "flows_to_trip": 150,
+        "detector": "conn_flood"
+      },
+      "evasion_robust": true
+    }
+  ]
+}

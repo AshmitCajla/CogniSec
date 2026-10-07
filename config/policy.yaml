@@ -1,0 +1,51 @@
+# CogniSecure Zero Trust policy (NIST SP 800-207 aligned)
+# Policy Decision Point (PDP) inputs: identity + role, device posture, resource sensitivity,
+# micro-segmentation matrix, real-time UEBA risk score, JIT grants.
+
+segments:
+  corp:     "10.10.1.0/24"
+  dev:      "10.10.2.0/24"
+  finance:  "10.10.3.0/24"
+  servers:  "10.20.0.0/24"
+  db:       "10.30.0.0/24"
+  iot:      "10.40.0.0/24"
+
+# East-west micro-segmentation: which segment may open connections to which, on which ports.
+# Anything not listed is denied (default-deny). "*" = any port.
+segment_matrix:
+  corp:    { servers: [80, 443, 445, 53, 123], internet: ["*"] }
+  dev:     { servers: [22, 80, 443, 8080, 53, 123], db: [5432], internet: ["*"] }
+  finance: { servers: [80, 443, 445, 53, 123], db: [1433], internet: [443, 53] }
+  servers: { db: [5432, 1433, 6379], internet: [443, 53, 123] }
+  db:      { }
+  iot:     { servers: [8883, 123, 53] }
+  internet: { servers: [80, 443] }
+
+roles:
+  employee:  { max_sensitivity: medium }
+  developer: { max_sensitivity: high }
+  finance:   { max_sensitivity: high }
+  admin:     { max_sensitivity: critical }
+
+resources:
+  intranet-portal: { ip: 10.20.0.10, port: 443, sensitivity: low, roles: [employee, developer, finance, admin], actions: [read] }
+  git-server:      { ip: 10.20.0.11, port: 22,  sensitivity: medium, roles: [developer, admin], actions: [read, write] }
+  ci-runner:       { ip: 10.20.0.12, port: 443, sensitivity: medium, roles: [developer, admin], actions: [read, execute] }
+  payroll-app:     { ip: 10.20.0.13, port: 443, sensitivity: high, roles: [finance, admin], actions: [read, write], require_mfa: true }
+  customer-db:     { ip: 10.30.0.10, port: 5432, sensitivity: critical, roles: [admin, developer], actions: [read, write, admin], require_mfa: true, jit_only: true }
+  ledger-db:       { ip: 10.30.0.11, port: 1433, sensitivity: critical, roles: [finance, admin], actions: [read, write], require_mfa: true, jit_only: true }
+
+# Risk thresholds (0-100). Higher sensitivity => stricter.
+risk_thresholds:
+  low:      { step_up: 60, deny: 85 }
+  medium:   { step_up: 45, deny: 75 }
+  high:     { step_up: 30, deny: 60 }
+  critical: { step_up: 20, deny: 45 }
+
+jit:
+  max_minutes: 120
+  auto_approve_max_risk: 25     # above this a human approver is required
+  default_minutes: 30
+
+session:
+  reevaluate_seconds: 30        # continuous verification cadence

@@ -1,0 +1,59 @@
+{
+  "flows": 8000,
+  "cores": 2,
+  "configs": {
+    "pytorch_full": {
+      "64": {
+        "flows_per_sec": 1814,
+        "ms_per_flow_p50": 0.536,
+        "ms_per_flow_p99": 0.764
+      },
+      "256": {
+        "flows_per_sec": 2451,
+        "ms_per_flow_p50": 0.406,
+        "ms_per_flow_p99": 0.536
+      },
+      "1024": {
+        "flows_per_sec": 2570,
+        "ms_per_flow_p50": 0.397,
+        "ms_per_flow_p99": 0.43
+      }
+    },
+    "onnx_with_gnn": {
+      "64": {
+        "flows_per_sec": 649,
+        "ms_per_flow_p50": 1.82,
+        "ms_per_flow_p99": 2.471
+      },
+      "256": {
+        "flows_per_sec": 1514,
+        "ms_per_flow_p50": 0.659,
+        "ms_per_flow_p99": 0.758
+      },
+      "1024": {
+        "flows_per_sec": 2432,
+        "ms_per_flow_p50": 0.407,
+        "ms_per_flow_p99": 0.443
+      }
+    },
+    "onnx_no_gnn": {
+      "64": {
+        "flows_per_sec": 1468,
+        "ms_per_flow_p50": 0.61,
+        "ms_per_flow_p99": 1.172
+      },
+      "256": {
+        "flows_per_sec": 1571,
+        "ms_per_flow_p50": 0.632,
+        "ms_per_flow_p99": 0.742
+      },
+      "1024": {
+        "flows_per_sec": 2390,
+        "ms_per_flow_p50": 0.417,
+        "ms_per_flow_p99": 0.469
+      }
+    }
+  },
+  "single_worker_best_fps": 2570,
+  "projected_10_workers_fps": 25700
+}

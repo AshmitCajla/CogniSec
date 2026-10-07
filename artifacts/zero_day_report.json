@@ -1,0 +1,42 @@
+[
+  {
+    "holdout": "EXFILTRATION",
+    "alert_rate_on_unseen_attack": 0.8312,
+    "anomaly_detector_share": 0.7695,
+    "false_positive_rate_benign": 0.0,
+    "labels_assigned_to_unseen_attack": {
+      "ANOMALY": 237,
+      "DDOS": 16,
+      "BENIGN": 52,
+      "WEB_ATTACK": 3
+    },
+    "anomaly_threshold_used": 2.17,
+    "autoencoder_threshold_sweep": [
+      {
+        "ae_threshold_x_p99": 1.5,
+        "unseen_attack_flagged": 1.0,
+        "benign_flagged": 0.0
+      },
+      {
+        "ae_threshold_x_p99": 2,
+        "unseen_attack_flagged": 0.974,
+        "benign_flagged": 0.0
+      },
+      {
+        "ae_threshold_x_p99": 3,
+        "unseen_attack_flagged": 0.1201,
+        "benign_flagged": 0.0
+      },
+      {
+        "ae_threshold_x_p99": 4,
+        "unseen_attack_flagged": 0.0,
+        "benign_flagged": 0.0
+      },
+      {
+        "ae_threshold_x_p99": 6,
+        "unseen_attack_flagged": 0.0,
+        "benign_flagged": 0.0
+      }
+    ]
+  }
+]

@@ -1,0 +1,46 @@
+{
+  "protocol": "official train/test split",
+  "n_train": 25000,
+  "n_test": 82332,
+  "ensemble": {
+    "accuracy": 0.75,
+    "macro_f1": 0.2876,
+    "detection_rate": 0.6587,
+    "false_positive_rate": 0.0055,
+    "member_accuracy": {
+      "cnn": 0.4889,
+      "lstm": 0.589,
+      "transformer": 0.6229,
+      "gnn": 0.6624,
+      "ensemble": 0.75
+    }
+  },
+  "per_class_f1": {
+    "BENIGN": 0.8244,
+    "DOS": 0.8822,
+    "DDOS": 0.0,
+    "PORTSCAN": 0.477,
+    "BRUTEFORCE": 0.0,
+    "WEB_ATTACK": 0.3911,
+    "BOTNET_C2": 0.0,
+    "EXFILTRATION": 0.0,
+    "MALWARE_DELIVERY": 0.0137
+  },
+  "baselines": {
+    "random_forest": {
+      "accuracy": 0.7287,
+      "macro_f1": 0.3582,
+      "detection_rate_recall": 0.9654,
+      "precision": 0.8201,
+      "false_positive_rate": 0.2595
+    },
+    "logistic_regression": {
+      "accuracy": 0.5533,
+      "macro_f1": 0.2787,
+      "detection_rate_recall": 0.9417,
+      "precision": 0.689,
+      "false_positive_rate": 0.5207
+    }
+  },
+  "train_seconds": 163.8
+}

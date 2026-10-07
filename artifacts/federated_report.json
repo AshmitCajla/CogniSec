@@ -1,0 +1,117 @@
+{
+  "nodes": {
+    "bank": [
+      1459,
+      75,
+      102,
+      134,
+      437,
+      336,
+      0,
+      458,
+      209
+    ],
+    "hospital": [
+      7183,
+      657,
+      634,
+      7,
+      101,
+      8,
+      690,
+      0,
+      332
+    ],
+    "ministry": [
+      1,
+      2,
+      141,
+      528,
+      1,
+      231,
+      7,
+      181,
+      86
+    ]
+  },
+  "classes": [
+    "BENIGN",
+    "DOS",
+    "DDOS",
+    "PORTSCAN",
+    "BRUTEFORCE",
+    "WEB_ATTACK",
+    "BOTNET_C2",
+    "EXFILTRATION",
+    "MALWARE_DELIVERY"
+  ],
+  "centralised": {
+    "accuracy": 0.9927,
+    "detection_rate": 0.9922,
+    "false_positive_rate": 0.0049
+  },
+  "local_only": {
+    "bank": {
+      "accuracy": 0.9047,
+      "detection_rate": 0.8554,
+      "false_positive_rate": 0.0518
+    },
+    "hospital": {
+      "accuracy": 0.9207,
+      "detection_rate": 0.8519,
+      "false_positive_rate": 0.0022
+    },
+    "ministry": {
+      "accuracy": 0.2667,
+      "detection_rate": 1.0,
+      "false_positive_rate": 1.0
+    }
+  },
+  "fedavg_secure_agg": {
+    "accuracy": 0.9773,
+    "detection_rate": 0.9582,
+    "false_positive_rate": 0.0011,
+    "round": 15,
+    "curve": [
+      0.7867,
+      0.8143,
+      0.849,
+      0.8973,
+      0.9343,
+      0.9453,
+      0.9533,
+      0.96,
+      0.9653,
+      0.9683,
+      0.9707,
+      0.9737,
+      0.976,
+      0.9767,
+      0.9773
+    ]
+  },
+  "fedavg_poisoned": {
+    "accuracy": 0.7997,
+    "detection_rate": 0.4852,
+    "false_positive_rate": 0.0,
+    "round": 15
+  },
+  "robust_agg_poisoned": {
+    "accuracy": 0.9893,
+    "detection_rate": 0.9904,
+    "false_positive_rate": 0.0059,
+    "round": 15
+  },
+  "robust_agg_clean": {
+    "accuracy": 0.984,
+    "detection_rate": 0.9922,
+    "false_positive_rate": 0.0173,
+    "round": 15
+  },
+  "fedavg_dp": {
+    "accuracy": 0.973,
+    "detection_rate": 0.9512,
+    "false_positive_rate": 0.0005,
+    "round": 15
+  }
+}

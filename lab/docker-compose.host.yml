@@ -1,0 +1,30 @@
+# CogniSecure as a HOST firewall — protects the machine it runs on.
+#
+#   Machine A (this one, Linux):  docker compose -f lab/docker-compose.host.yml up --build
+#   Machine B (any other PC):     nmap -sS -p- <machine-A-ip>   /   hydra ... ssh://<machine-A-ip>
+#   -> CogniSecure on A detects the attack and drops B in the nftables input chain.
+#
+# network_mode: host is Linux-only (the rules + capture must apply to the real machine's
+# network stack). On a Mac, run this inside a Linux VM — that VM is "Machine A".
+services:
+  firewall:
+    build:
+      context: ..
+      dockerfile: lab/Dockerfile.host
+    image: cognisecure/ngfw-host:latest
+    network_mode: host               # LINUX ONLY — real host NIC + nft apply to this machine
+    cap_add: [NET_ADMIN, NET_RAW]
+    environment:
+      AUTH_DISABLED: "1"
+      SIM_AUTOSTART: "0"
+      NGFW_BACKEND: nftables
+      NGFW_EXECUTE: "1"             # apply nft rules for real
+      NGFW_FW_MODE: host            # input chain, protect this box (vs. "forward" gateway)
+      NGFW_SEGMENTATION: monitor     # host mode: let the ML engine drive blocks, not segmentation
+      NGFW_MODE: autonomous
+      NGFW_AUDIT: /app/artifacts/audit/audit.jsonl
+      CAP_ROTATE: "5"
+      CAP_IFACE: "any"              # or a specific NIC, e.g. eth0 / enp3s0
+    volumes:
+      - ../artifacts/model:/app/artifacts/model:ro
+      - ./_audit:/app/artifacts/audit

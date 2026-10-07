@@ -1,0 +1,13 @@
+# Sensor/gateway image = the CogniSecure runtime + a packet tap that feeds the
+# tested pcap extractor. Built on the project's own image so the model/ONNX/dashboard
+# are identical to production.
+FROM cognisecure/ngfw:latest
+USER root
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends tcpdump iproute2 curl procps \
+ && rm -rf /var/lib/apt/lists/* \
+ && pip install --no-cache-dir scapy
+COPY lab/provision/sensor-entrypoint.sh /usr/local/bin/sensor-entrypoint.sh
+COPY lab/provision/ship.sh /usr/local/bin/ship.sh
+RUN chmod +x /usr/local/bin/sensor-entrypoint.sh /usr/local/bin/ship.sh
+ENTRYPOINT ["/usr/local/bin/sensor-entrypoint.sh"]
