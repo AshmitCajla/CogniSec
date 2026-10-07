@@ -1,0 +1,13 @@
+# Inline NFQUEUE data-plane image: CogniSecure runtime + per-packet enforcement deps.
+FROM cognisecure/ngfw:latest
+USER root
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      nftables iproute2 curl procps \
+      build-essential libnetfilter-queue-dev python3-dev \
+ && rm -rf /var/lib/apt/lists/* \
+ && pip install --no-cache-dir netfilterqueue scapy \
+ && apt-get purge -y build-essential python3-dev && apt-get autoremove -y
+COPY lab/provision/inline-entrypoint.sh /usr/local/bin/inline-entrypoint.sh
+RUN chmod +x /usr/local/bin/inline-entrypoint.sh
+ENTRYPOINT ["/usr/local/bin/inline-entrypoint.sh"]

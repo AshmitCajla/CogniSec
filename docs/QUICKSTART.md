@@ -52,8 +52,13 @@ Enable **real enforcement**: set `NGFW_BACKEND=nftables` **and `NGFW_EXECUTE=1`*
 actually applies the rendered `nft` rules to the kernel — without it they are only logged;
 container needs `NET_ADMIN` + root) and `NGFW_SEGMENTATION=enforce`. Choose where it enforces
 with `NGFW_FW_MODE`: `forward` (default — inline gateway protecting hosts behind it) or `host`
-(the `input` chain — protect the machine it runs on). See `lab/` for ready-to-run live-attack
-demos of both (`lab/LAB_GUIDE.md`, `lab/HOST_FIREWALL.md`).
+(the `input` chain — protect the machine it runs on).
+
+Choose the **data plane** with `NGFW_DATAPLANE`: the default batched `tcpdump` tap, or `nfqueue`
+for a true **inline per-packet** path (the kernel asks CogniSecure for a verdict on each
+unclassified packet; enforced rules drop at line rate). See `lab/` for ready-to-run live-attack
+demos: `lab/LAB_GUIDE.md` (gateway, containers), `lab/HOST_FIREWALL.md` (protect one host),
+`lab/GATEWAY_DEPLOY.md` (real 3-PC A→B→C hardware), `lab/INLINE_DATAPLANE.md` (inline NFQUEUE).
 
 Set the **automation mode** with `NGFW_MODE` or `POST /api/v1/safety/mode`:
 `shadow` (decide + log, never enforce) · `assisted` (auto-execute safe actions, queue

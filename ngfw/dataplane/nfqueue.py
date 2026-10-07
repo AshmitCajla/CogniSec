@@ -1,0 +1,172 @@
+"""Inline NFQUEUE data plane (Linux) — the per-packet enforcement path.
+
+Enable with ``NGFW_DATAPLANE=nfqueue``. Instead of batching a pcap every few seconds, the kernel
+hands each not-yet-classified packet to this process for an immediate verdict, and every rule the
+firewall installs is then enforced by the kernel at line rate. This is what makes CogniSecure an
+*inline* firewall rather than a detect-and-block-a-few-seconds-later sensor.
+
+nftables layout (two chains on the same hook, run in priority order):
+
+    forward/input  priority -10   (chain "cognisecure")  -> the enforced DROP/RATE_LIMIT rules
+    forward/input  priority  0     (chain "cs_inspect")   -> ``queue num N bypass`` to userspace
+
+So a source that is already blocked is dropped at -10 and never reaches userspace (line rate);
+only unclassified packets are queued here. ``bypass`` fails open if this process dies, so a
+crash degrades to a plain forwarding box rather than a black hole.
+
+Requires Linux, root, ``nftables``, and the ``netfilterqueue`` + ``scapy`` Python packages
+(installed in the container image). The packet-path logic lives in :mod:`ngfw.dataplane.inline`
+and is unit-tested there; this module is the OS glue.
+
+  sudo NGFW_FW_MODE=forward python -m ngfw.dataplane.nfqueue --queue 0
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import threading
+import time
+import urllib.request
+
+log = logging.getLogger("ngfw.dataplane")
+
+TABLE = "inet cognisecure"
+
+
+def build_queue_rules(mode: str = "forward", queue_num: int = 0) -> list[str]:
+    """nft commands that funnel unclassified packets to the userspace queue. Pure/testable."""
+    hook = "input" if mode == "host" else "forward"
+    chain = "cs_inspect"
+    return [
+        f"add table {TABLE}",
+        f"add chain {TABLE} {chain} {{ type filter hook {hook} priority 0 ; policy accept ; }}",
+        f"flush chain {TABLE} {chain}",
+        f"add rule {TABLE} {chain} queue num {queue_num} bypass",
+    ]
+
+
+def _setup_nft(cmds: list[str]) -> None:
+    import subprocess
+    for c in cmds:
+        try:
+            subprocess.run(["nft", *c.split()], check=True, capture_output=True, timeout=5)
+        except Exception as e:  # pragma: no cover - needs root/nft
+            log.warning("nft setup failed: %s (%s)", c, e)
+
+
+def _parse(ip) -> "object | None":
+    """scapy IP packet -> dataplane.Packet (TCP/UDP only)."""
+    from scapy.layers.inet import IP, TCP, UDP
+
+    from .flowtracker import Packet
+    if IP not in ip:
+        return None
+    i = ip[IP]
+    if TCP in ip:
+        l4, proto = ip[TCP], "tcp"
+        fl = int(l4.flags)
+        return Packet(time.time(), i.src, i.dst, int(l4.sport), int(l4.dport), proto, int(len(ip)),
+                      syn=bool(fl & 0x02), ack=bool(fl & 0x10), rst=bool(fl & 0x04),
+                      fin=bool(fl & 0x01), psh=bool(fl & 0x08))
+    if UDP in ip:
+        l4 = ip[UDP]
+        return Packet(time.time(), i.src, i.dst, int(l4.sport), int(l4.dport), "udp", int(len(ip)))
+    return None
+
+
+def _ml_poster(url: str, batch: int = 100):
+    """Return an on_flow callback that batches completed flows and POSTs them to the API."""
+    buf: list[dict] = []
+    lock = threading.Lock()
+
+    def flush() -> None:
+        with lock:
+            if not buf:
+                return
+            payload, buf[:] = buf[:], []
+        try:
+            req = urllib.request.Request(url, json.dumps(payload).encode(), {"Content-Type": "application/json"})
+            urllib.request.urlopen(req, timeout=5).read()
+        except Exception as e:
+            log.warning("ML post failed (%d flows): %s", len(payload), e)
+
+    def on_flow(f: dict) -> None:
+        with lock:
+            buf.append(f)
+            n = len(buf)
+        if n >= batch:
+            flush()
+
+    on_flow.flush = flush  # type: ignore[attr-defined]
+    return on_flow
+
+
+def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cover - needs root/netfilter
+    from netfilterqueue import NetfilterQueue
+    from scapy.layers.inet import IP
+
+    from ..firewall.enforcer import Enforcer
+    from ..firewall.protections import ProtectionConfig, ProtectionEngine
+    from .inline import VERDICT_ACCEPT, InlineEngine
+
+    mode = mode or os.getenv("NGFW_FW_MODE", "forward")
+    if mode == "forward":
+        try:
+            import subprocess
+            subprocess.run(["sysctl", "-w", "net.ipv4.ip_forward=1"], check=False, capture_output=True)
+        except Exception:
+            pass
+
+    fw = Enforcer(backend="nftables", execute=True, mode=mode)        # creates the -10 chain + applies drops
+    _setup_nft(build_queue_rules(mode, queue_num))                    # creates the priority-0 queue chain
+    ml_url = os.getenv("NGFW_INLINE_ML_POST")
+    on_flow = _ml_poster(ml_url) if ml_url else None
+    engine = InlineEngine(enforcer=fw, protection=ProtectionEngine(ProtectionConfig.from_env()), on_flow=on_flow)
+
+    def _hk() -> None:
+        while True:
+            time.sleep(2.0)
+            try:
+                engine.housekeeping(time.time())
+                if on_flow is not None:
+                    on_flow.flush()  # type: ignore[attr-defined]
+            except Exception as e:
+                log.warning("housekeeping error: %s", e)
+
+    threading.Thread(target=_hk, daemon=True).start()
+
+    def cb(pkt) -> None:
+        try:
+            m = _parse(IP(pkt.get_payload()))
+            if m is None:
+                pkt.accept()
+                return
+            pkt.accept() if engine.on_packet(m) == VERDICT_ACCEPT else pkt.drop()
+        except Exception as e:  # fail open on parse/logic error — never black-hole the network
+            log.warning("packet cb error: %s", e)
+            pkt.accept()
+
+    nfq = NetfilterQueue()
+    nfq.bind(queue_num, cb)
+    log.info("inline data plane bound to NFQUEUE %d (mode=%s)", queue_num, mode)
+    try:
+        nfq.run()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        nfq.unbind()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="CogniSecure inline NFQUEUE data plane (Linux)")
+    ap.add_argument("--queue", type=int, default=int(os.getenv("NGFW_NFQUEUE", "0")))
+    ap.add_argument("--mode", default=os.getenv("NGFW_FW_MODE", "forward"), choices=["forward", "host"])
+    a = ap.parse_args()
+    logging.basicConfig(level=logging.INFO)
+    run(a.queue, a.mode)
+
+
+if __name__ == "__main__":
+    main()
