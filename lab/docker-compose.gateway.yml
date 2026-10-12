@@ -19,6 +19,7 @@ services:
     image: cognisecure/ngfw-sensor:latest
     container_name: cs-gateway
     network_mode: host                       # LINUX ONLY — real NICs + nft apply to PC A
+    user: "0:0"                        # root inside the container so NET_ADMIN/NET_RAW actually apply (tcpdump + nft)
     cap_add: [NET_ADMIN, NET_RAW]
     sysctls:
       net.ipv4.ip_forward: 1

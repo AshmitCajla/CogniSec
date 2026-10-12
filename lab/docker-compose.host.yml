@@ -13,6 +13,7 @@ services:
       dockerfile: lab/Dockerfile.host
     image: cognisecure/ngfw-host:latest
     network_mode: host               # LINUX ONLY — real host NIC + nft apply to this machine
+    user: "0:0"                        # root inside the container so NET_ADMIN/NET_RAW actually apply (tcpdump + nft)
     cap_add: [NET_ADMIN, NET_RAW]
     environment:
       AUTH_DISABLED: "1"

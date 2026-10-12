@@ -15,6 +15,7 @@ services:
     image: cognisecure/ngfw-inline:latest
     container_name: cs-inline
     network_mode: host
+    user: "0:0"                        # root inside the container so NET_ADMIN/NET_RAW actually apply (tcpdump + nft)
     cap_add: [NET_ADMIN, NET_RAW]
     sysctls:
       net.ipv4.ip_forward: 1
