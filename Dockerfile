@@ -12,7 +12,8 @@ ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends nftables && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
-RUN pip install torch --index-url https://download.pytorch.org/whl/cpu \
+# CPU torch: the /whl/cpu index is x86_64-only, so fall back to PyPI's wheel on arm64 (Apple Silicon)
+RUN (pip install torch --index-url https://download.pytorch.org/whl/cpu || pip install torch) \
  && pip install -r requirements.txt
 COPY ngfw/ ngfw/
 COPY scripts/ scripts/

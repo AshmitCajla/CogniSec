@@ -34,7 +34,10 @@ services:
       NGFW_SEGMENTATION: enforce
       NGFW_MODE: autonomous          # auto-enforce within guardrails (no human approval step)
       NGFW_AUDIT: /app/artifacts/audit/audit.jsonl
-      CAP_ROTATE: "5"               # seconds per capture slice (= max block latency)
+      CAP_ROTATE: "2"               # seconds per capture slice (= max block latency)
+      # inspect only traffic crossing into the protected (servers) segment — excludes the victim's
+      # own responses and Docker host/loopback noise, so the attacker (the source) is what gets blocked
+      CAP_FILTER: "dst net 10.20.0.0/24 and not dst host 10.20.0.2"
     volumes:
       - ../artifacts/model:/app/artifacts/model:ro   # use the bundled trained model
       - ./_audit:/app/artifacts/audit

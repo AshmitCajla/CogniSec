@@ -12,3 +12,6 @@ artifacts/*.log
 artifacts/fl_certs/         # generated CA + private keys — never commit
 artifacts/registry/
 config/indicators.json      # generated
+
+# lab demo runtime output
+lab/_audit/

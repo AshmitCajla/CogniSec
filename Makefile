@@ -59,3 +59,6 @@ all: install ui train rl run
 
 docker:
 	docker compose up --build
+
+demo:               ## live 3-container attack demo + metrics + report (needs Docker)
+	$(PY) -m scripts.demo $(ARGS)

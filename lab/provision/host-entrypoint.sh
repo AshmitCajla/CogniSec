@@ -16,6 +16,7 @@ echo "[firewall] API up. Protecting this host; dashboard on :8000"
 
 IFACE="${CAP_IFACE:-any}"
 echo "[firewall] tapping '${IFACE}' (rotate ${CAP_ROTATE:-5}s) -> pcap extractor -> /api/v1/flows"
-tcpdump -i "$IFACE" -n -s 0 -G "${CAP_ROTATE:-5}" -w '/caps/cap-%Y%m%d-%H%M%S.pcap' -z /usr/local/bin/ship.sh &
+# -Z root keeps tcpdump privileged so the -z post-rotate hook can write /caps and ship flows.
+tcpdump -Z root -i "$IFACE" -n -s 0 -G "${CAP_ROTATE:-5}" -w '/caps/cap-%Y%m%d-%H%M%S.pcap' -z /usr/local/bin/ship.sh &
 
 wait "$API_PID"

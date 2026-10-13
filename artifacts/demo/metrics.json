@@ -1,0 +1,68 @@
+{
+  "topology": {
+    "attacker": "10.10.2.10",
+    "victim": "10.20.0.10",
+    "gateway_api": "http://localhost:8000"
+  },
+  "timeline": {
+    "baseline_reachable": true,
+    "attack_start": 1791875068.654486,
+    "attack_end": 1791875215.753352,
+    "first_block_ts": 1791875074.834214,
+    "attacker_blocked_ts": 1791875074.834214,
+    "time_to_first_block_s": 6.18,
+    "time_to_attacker_blocked_s": 6.18
+  },
+  "detection": {
+    "attacker_flow_labels": {
+      "RULE_MATCH": 200
+    },
+    "protection_detector_trips": {
+      "PORTSCAN": 23
+    }
+  },
+  "enforcement": {
+    "attacker_blocked": true,
+    "attacker_rule": {
+      "action": "BLOCK",
+      "source": "soar:PB-02",
+      "reason": "port scan: 32 ports / 1 hosts in 10s"
+    },
+    "nft_rule_present": true,
+    "rules_created_during_attack": 2
+  },
+  "false_positives": {
+    "baseline_allowed": true,
+    "benign_blocked_during_run": false
+  },
+  "system": {
+    "flows_processed": 3349,
+    "throughput_flows_per_s": 20.9,
+    "latency_ms_p50": 4.612,
+    "latency_ms_p99": 111.274,
+    "samples": 159
+  },
+  "verification": [
+    {
+      "name": "Baseline: victim reachable before attack",
+      "pass": true
+    },
+    {
+      "name": "Attack detected (attacker flows flagged)",
+      "pass": true
+    },
+    {
+      "name": "Attacker blocked by a firewall rule",
+      "pass": true
+    },
+    {
+      "name": "Real nft drop rule present on the gateway",
+      "pass": true
+    },
+    {
+      "name": "Attacker cut off from victim after block",
+      "pass": true
+    }
+  ],
+  "generated": "2026-10-13T07:07:13+00:00"
+}

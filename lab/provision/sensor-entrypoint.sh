@@ -24,6 +24,12 @@ nft list table inet cognisecure 2>/dev/null || echo "  (table appears once the f
 IFACE="${CAP_IFACE:-any}"
 echo "[sensor] tapping '${IFACE}' forwarded traffic (rotate ${CAP_ROTATE:-5}s) -> pcap extractor -> /api/v1/flows"
 # -z runs ship.sh on each closed slice with the pcap path as $1; -s 0 keeps full headers.
-tcpdump -i "$IFACE" -n -s 0 -G "${CAP_ROTATE:-5}" -w '/caps/cap-%Y%m%d-%H%M%S.pcap' -z /usr/local/bin/ship.sh &
+# -Z root keeps tcpdump as root so the post-rotate hook can write /caps and ship flows (tcpdump
+# otherwise drops to the unprivileged 'tcpdump' user and the hook fails with EACCES).
+# CAP_FILTER is an optional BPF expression — on a gateway, scope the tap to ingress toward the
+# protected segment so only traffic crossing into it is inspected (and host/orchestrator noise
+# is excluded), exactly as an inline firewall protecting a server zone would.
+echo "[sensor] capture filter: '${CAP_FILTER:-<none>}'"
+tcpdump -Z root -i "$IFACE" -n -s 0 -G "${CAP_ROTATE:-5}" -w '/caps/cap-%Y%m%d-%H%M%S.pcap' -z /usr/local/bin/ship.sh ${CAP_FILTER:+$CAP_FILTER} &
 
 wait "$API_PID"
