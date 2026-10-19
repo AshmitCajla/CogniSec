@@ -1,6 +1,6 @@
 {
   "target": "http://localhost:8000",
-  "passed": 7,
+  "passed": 8,
   "total": 8,
   "results": [
     {
@@ -16,7 +16,7 @@
     {
       "name": "Throughput under load",
       "pass": true,
-      "detail": "248 flows/s over 2000 flows; healthy=True"
+      "detail": "245 flows/s over 2000 flows; healthy=True"
     },
     {
       "name": "Detection coverage (all attack classes)",
@@ -25,13 +25,13 @@
     },
     {
       "name": "Benign false-positive rate",
-      "pass": false,
-      "detail": "model FP 0.694 on policy-allowed benign (9 others denied by Zero-Trust policy)"
+      "pass": true,
+      "detail": "model FP 0.000 on 67 policy-allowed benign flows (224 others hit pre-existing attack rules)"
     },
     {
       "name": "Memory bound under spoofed-source flood",
       "pass": true,
-      "detail": "tracked_sources=2504 after 2000 spoofed sources (bounded)"
+      "detail": "tracked_sources=2630 after 2000 spoofed sources (bounded)"
     },
     {
       "name": "Deterministic block on port scan",
@@ -44,5 +44,5 @@
       "detail": "evasive scanner still blocked=True"
     }
   ],
-  "generated": "2026-10-19T04:45:34Z"
+  "generated": "2026-10-19T04:47:16Z"
 }
