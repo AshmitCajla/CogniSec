@@ -24,6 +24,7 @@ from ..xai.explain import explain
 from ..zerotrust.pdp import PolicyDecisionPoint
 from ..zerotrust.ueba import UEBA
 from .enforcer import Enforcer, Rule
+from .hosts import HostRegistry
 from .protections import ProtectionConfig, ProtectionEngine
 
 log = logging.getLogger("ngfw.pipeline")
@@ -50,6 +51,9 @@ class NGFW:
         # Deterministic fast-path: stops scans/floods/brute-force on behaviour alone, before the
         # AI engine, so coverage never depends on model confidence and can't be evaded per-flow.
         self.protect = ProtectionEngine(ProtectionConfig.from_env())
+        # Host inventory + admin allowlist (the "connected PCs" view). Trusted hosts bypass all
+        # blocking; blocking a host is a persistent Enforcer rule (see block_host / trust_host).
+        self.hosts = HostRegistry(store=store)
         self.siem = SiemForwarder()
         self.safety = safety
         self.soar = SOAREngine(self.fw, self.pdp, self.siem, safety=safety)
@@ -94,6 +98,8 @@ class NGFW:
         return "ALLOW", None
 
     def _event(self, ev: dict) -> dict:
+        if ev.get("type") == "flow":
+            self.hosts.observe_event(ev)          # keep the connected-hosts inventory current
         with self.lock:
             self.seq += 1
             ev["seq"] = self.seq
@@ -116,10 +122,14 @@ class NGFW:
         df = df.reset_index(drop=True)
         seqs = seqs if seqs is not None else np.zeros((len(df), SEQ_LEN, SEQ_CHANNELS), np.float32)
         t0 = time.perf_counter()
+        # 0) admin allowlist: trusted sources are never blocked or inspected for enforcement
+        trusted = self.hosts.refresh_trusted()
+        trusted_idx = {i for i in range(len(df)) if str(df.iloc[i]["src_ip"]) in trusted} if trusted else set()
         # 1) fast path: existing firewall rules
         verdict_rule: list[Rule | None] = [self.fw.check(str(r.src_ip), str(r.dst_ip), int(r.dst_port))
                                            for r in df[["src_ip", "dst_ip", "dst_port"]].itertuples()]
-        live = [i for i, r in enumerate(verdict_rule) if r is None or r.action not in ("BLOCK", "ISOLATE")]
+        live = [i for i, r in enumerate(verdict_rule)
+                if i not in trusted_idx and (r is None or r.action not in ("BLOCK", "ISOLATE"))]
         # 1b) deterministic protection fast-path (scans/floods/brute-force) — runs before the AI
         # engine on behaviour alone. A tripped flow is enforced and skips model inference entirely.
         prot: dict[int, object] = {}
@@ -162,6 +172,14 @@ class NGFW:
             if "label" in row:
                 base["ground_truth"] = row["label"]
             self.stats["flows"] += 1
+            # 0) admin-trusted source: force ALLOW, skip protections/AI/enforcement entirely
+            if i in trusted_idx:
+                self.stats["allowed"] += 1
+                self.stats["trusted_allows"] += 1
+                ev = {**base, "type": "flow", "label": "BENIGN", "action": "ALLOW", "severity": "info",
+                      "trusted": True, "rationale": "source is on the admin allowlist (trusted)"}
+                events.append(self._event(ev))
+                continue
             rule = verdict_rule[i]
             # 1b) deterministic protection trip: enforce by source and skip the AI engine
             if i in prot:
@@ -304,6 +322,82 @@ class NGFW:
             self._event({"type": "zt_session_revoked", "severity": "medium", "ts": time.time(), **r})
         return {"expired_rules": expired, "revoked_sessions": len(revoked), "pruned_protection_sources": pruned}
 
+    # ------------------------------------------------------------------ admin host management
+    def _rules_for(self, ip: str) -> list[dict]:
+        return [r.to_dict() for r in self.fw.rules.values() if ip in (r.src_ip, r.dst_ip)]
+
+    def _blocking_rules_for(self, ip: str) -> list:
+        return [r for r in list(self.fw.rules.values())
+                if r.action in ("BLOCK", "ISOLATE") and ip in (r.src_ip, r.dst_ip)]
+
+    def host_inventory(self) -> list[dict]:
+        """Every host the firewall has seen, enriched with trust + current enforcement status."""
+        trusted = self.hosts.refresh_trusted()
+        self.fw._refresh()
+        blocked_src = {r.src_ip for r in self.fw.rules.values() if r.action in ("BLOCK", "ISOLATE")}
+        isolated = {r.src_ip for r in self.fw.rules.values() if r.action == "ISOLATE"}
+        out = []
+        for h in self.hosts.records():
+            ip = h["ip"]
+            trusted_f = ip in trusted
+            blocked_f = ip in blocked_src
+            status = ("trusted" if trusted_f else "isolated" if ip in isolated else "blocked" if blocked_f
+                      else "threat" if h["max_threat"] >= self.engine.threshold else "active")
+            out.append({**h, "trusted": trusted_f, "blocked": blocked_f,
+                        "isolated": ip in isolated, "status": status, "rules": self._rules_for(ip)})
+        out.sort(key=lambda d: (not d["blocked"], not d["isolated"], -d["max_threat"], -d["last_seen"]))
+        return out
+
+    def trust_host(self, ip: str, by: str = "admin") -> dict:
+        """Mark a host safe: add to the allowlist and clear any block/isolate rules on it."""
+        rec = self.hosts.trust(ip, by=by)
+        removed = [r.rule_id for r in self._blocking_rules_for(ip)]
+        for rid in removed:
+            self.fw.remove(rid)
+        ev = {"type": "admin", "action": "TRUST", "src_ip": ip, "by": by, "ts": time.time(),
+              "severity": "info", "rationale": f"{by} marked {ip} trusted (safe); removed {len(removed)} block rule(s)"}
+        self.audit.append(ev)
+        self._event(ev)
+        return {"ip": ip, "trusted": True, "removed_rules": removed, **rec}
+
+    def untrust_host(self, ip: str, by: str = "admin") -> dict:
+        ok = self.hosts.untrust(ip)
+        self._event({"type": "admin", "action": "UNTRUST", "src_ip": ip, "by": by, "ts": time.time(),
+                     "severity": "info", "rationale": f"{by} removed {ip} from the allowlist"})
+        return {"ip": ip, "trusted": False, "was_trusted": ok}
+
+    def block_host(self, ip: str, by: str = "admin", isolate: bool = False, reason: str = "") -> dict:
+        """Mark a host harmful: install a persistent block (or isolate) rule and un-trust it."""
+        self.hosts.untrust(ip)
+        action = "ISOLATE" if isolate else "BLOCK"
+        rule = self.fw.add(Rule(action, src_ip=ip, reason=reason or f"admin {action.lower()}",
+                                source=f"admin:{by}", ttl_seconds=None))  # persistent until removed
+        ev = {"type": "admin", "action": action, "src_ip": ip, "by": by, "ts": time.time(),
+              "severity": "high", "rule_id": rule.rule_id,
+              "rationale": f"{by} marked {ip} harmful → {action}"}
+        self.audit.append(ev)
+        self.siem.send(ev)
+        self._event(ev)
+        self.stats["admin_blocks"] += 1
+        return {"ip": ip, "blocked": True, "isolated": isolate, "rule_id": rule.rule_id}
+
+    def unblock_host(self, ip: str, by: str = "admin") -> dict:
+        removed = [r.rule_id for r in self._blocking_rules_for(ip)]
+        for rid in removed:
+            self.fw.remove(rid)
+        self._event({"type": "admin", "action": "UNBLOCK", "src_ip": ip, "by": by, "ts": time.time(),
+                     "severity": "info", "rationale": f"{by} unblocked {ip} ({len(removed)} rule(s) removed)"})
+        return {"ip": ip, "blocked": False, "removed_rules": removed}
+
+    def forget_host(self, ip: str, by: str = "admin") -> dict:
+        """Remove a host from the inventory and drop its rules + trust entry."""
+        removed = [r.rule_id for r in self._blocking_rules_for(ip)]
+        for rid in removed:
+            self.fw.remove(rid)
+        self.hosts.untrust(ip)
+        existed = self.hosts.forget(ip)
+        return {"ip": ip, "forgotten": existed, "removed_rules": removed}
+
     # ------------------------------------------------------------------ read models
     def summary(self) -> dict:
         s = self.stats
@@ -315,6 +409,8 @@ class NGFW:
             "monitored": s["monitored"], "allowed": s["allowed"], "dropped_by_rule": s["dropped_by_rule"],
             "playbooks_run": s["playbooks_run"], "segmentation_violations": s["segmentation_violations"],
             "active_rules": len(self.fw.rules), "active_sessions": len(self.pdp.sessions),
+            "hosts_seen": self.hosts.count(), "trusted_hosts": len(self.hosts.refresh_trusted()),
+            "trusted_allows": s["trusted_allows"], "admin_blocks": s["admin_blocks"],
             "latency_ms_p50": round(float(np.percentile(lat, 50)), 3),
             "latency_ms_p99": round(float(np.percentile(lat, 99)), 3),
             "live_precision": round(tp / (tp + fp), 4) if tp + fp else None,

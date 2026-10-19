@@ -242,6 +242,47 @@ def delete_rule(rule_id: str, principal=Depends(require("admin"))) -> dict:
     return {"removed": rule_id}
 
 
+# ------------------------------------------------------------------ connected hosts (admin)
+class BlockIn(BaseModel):
+    isolate: bool = False                 # True = quarantine (cut both directions), False = drop inbound
+    reason: str = ""
+
+
+@app.get("/api/v1/hosts", tags=["hosts"])
+def hosts() -> list[dict]:
+    """Every host the firewall has seen, with trust + current enforcement status (admin console)."""
+    return ngfw().host_inventory()
+
+
+@app.post("/api/v1/hosts/{ip}/trust", tags=["hosts"])
+def host_trust(ip: str, principal=Depends(require("admin"))) -> dict:
+    """Mark a host SAFE: allowlist it (never blocked) and clear any block/isolate rules."""
+    return ngfw().trust_host(ip, by=principal.subject)
+
+
+@app.post("/api/v1/hosts/{ip}/untrust", tags=["hosts"])
+def host_untrust(ip: str, principal=Depends(require("admin"))) -> dict:
+    return ngfw().untrust_host(ip, by=principal.subject)
+
+
+@app.post("/api/v1/hosts/{ip}/block", tags=["hosts"])
+def host_block(ip: str, body: BlockIn | None = None, principal=Depends(require("admin"))) -> dict:
+    """Mark a host HARMFUL: install a persistent block (or isolate/quarantine) rule."""
+    body = body or BlockIn()
+    return ngfw().block_host(ip, by=principal.subject, isolate=body.isolate, reason=body.reason)
+
+
+@app.post("/api/v1/hosts/{ip}/unblock", tags=["hosts"])
+def host_unblock(ip: str, principal=Depends(require("admin"))) -> dict:
+    return ngfw().unblock_host(ip, by=principal.subject)
+
+
+@app.delete("/api/v1/hosts/{ip}", tags=["hosts"])
+def host_forget(ip: str, principal=Depends(require("admin"))) -> dict:
+    """Forget a host: remove it from the inventory and drop its rules + trust entry."""
+    return ngfw().forget_host(ip, by=principal.subject)
+
+
 # ------------------------------------------------------------------ zero trust
 @app.post("/api/v1/access/evaluate", tags=["zero-trust"])
 def access(req: AccessIn) -> dict:
@@ -507,3 +548,10 @@ if os.path.isfile(_ATTACK_HTML):
     @app.get("/attack", include_in_schema=False)
     def attack_dashboard():
         return FileResponse(_ATTACK_HTML)
+
+# Standalone admin console: connected hosts + trust/block/isolate/forget actions.
+_ADMIN_HTML = os.path.join(ROOT, "dashboard", "admin-console.html")
+if os.path.isfile(_ADMIN_HTML):
+    @app.get("/admin", include_in_schema=False)
+    def admin_console():
+        return FileResponse(_ADMIN_HTML)

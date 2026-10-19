@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>CogniSecure — Admin Console</title>
+<style>
+  :root{
+    --bg:#0a0e17; --panel:#111726; --panel2:#0d1320; --line:#1e2a3f; --txt:#e6edf6; --mut:#8aa0bd;
+    --green:#1fd68b; --amber:#ffb020; --red:#ff4d5e; --blue:#4da3ff; --violet:#a582ff;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 700px at 70% -10%,#13203a 0%,var(--bg) 55%);color:var(--txt);
+       font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif;min-height:100vh;padding:22px}
+  a{color:var(--blue)}
+  header{display:flex;align-items:center;gap:14px;margin-bottom:18px;flex-wrap:wrap}
+  .logo{width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,var(--violet),var(--blue));
+        display:flex;align-items:center;justify-content:center;font-weight:800}
+  h1{font-size:19px;margin:0} .sub{color:var(--mut);font-size:12px;margin-top:2px}
+  .spacer{flex:1}
+  .ctl{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut)}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--mut)} .dot.ok{background:var(--green)} .dot.bad{background:var(--red)}
+  input,select,button{font-family:inherit}
+  input[type=text],input[type=password]{background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+        border-radius:8px;padding:7px 10px;font-size:13px;outline:none}
+  input::placeholder{color:#5f738f}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+  .tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .tile .k{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+  .tile .v{font-size:24px;font-weight:800;margin-top:4px;font-family:var(--mono)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .phead{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .phead h2{font-size:14px;margin:0}
+  .count{background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:1px 9px;font-size:11px;color:var(--mut)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.05em;position:sticky;top:0;background:var(--panel)}
+  td.ip{font-family:var(--mono);font-weight:600}
+  .wrap{max-height:62vh;overflow:auto}
+  .badge{font-size:11px;font-weight:700;padding:2px 9px;border-radius:6px;font-family:var(--mono);display:inline-block}
+  .s-trusted{background:rgba(31,214,139,.16);color:#86efc0}
+  .s-active{background:rgba(77,163,255,.14);color:#9ccaff}
+  .s-threat{background:rgba(255,176,32,.18);color:#ffce7a}
+  .s-blocked{background:rgba(255,77,94,.18);color:#ff8d97}
+  .s-isolated{background:rgba(255,77,94,.28);color:#ff6b78}
+  .seg{color:var(--mut);font-family:var(--mono);font-size:12px}
+  .bar{position:relative;height:7px;width:90px;background:var(--panel2);border-radius:4px;overflow:hidden;display:inline-block;vertical-align:middle}
+  .bar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,var(--amber),var(--red));border-radius:4px}
+  .atk{font-family:var(--mono);font-size:11px;color:#ff9ba4}
+  .act{display:flex;gap:6px;flex-wrap:wrap}
+  button.b{border:1px solid var(--line);background:var(--panel2);color:var(--txt);border-radius:7px;
+           padding:5px 9px;font-size:12px;cursor:pointer;transition:.15s}
+  button.b:hover{border-color:var(--mut)}
+  button.trust:hover{border-color:var(--green);color:#86efc0}
+  button.block:hover{border-color:var(--red);color:#ff8d97}
+  button.iso:hover{border-color:var(--red);color:#ff6b78}
+  button.warn:hover{border-color:var(--amber);color:#ffce7a}
+  .muted{color:var(--mut)}
+  #toast{position:fixed;right:20px;bottom:20px;display:flex;flex-direction:column;gap:8px;z-index:50}
+  .toast{background:var(--panel);border:1px solid var(--line);border-left-width:4px;border-radius:10px;
+         padding:10px 14px;font-size:13px;max-width:360px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+  .toast.ok{border-left-color:var(--green)} .toast.err{border-left-color:var(--red)}
+  .empty{padding:40px;text-align:center;color:var(--mut)}
+  .hint{font-size:11px;color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">CS</div>
+  <div>
+    <h1>CogniSecure — Admin Console</h1>
+    <div class="sub">Connected hosts · trust / block / isolate / forget · live from the firewall</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="ctl">
+    <input type="text" id="search" placeholder="filter by IP / segment / label" style="width:200px"/>
+    <input type="password" id="token" placeholder="admin token (prod only)" style="width:150px" title="Bearer token; leave blank when AUTH_DISABLED=1"/>
+    <label class="ctl"><input type="checkbox" id="auto" checked/> auto</label>
+    <span class="dot" id="conn"></span><span id="connt">connecting…</span>
+  </div>
+</header>
+
+<div class="tiles" id="tiles"></div>
+
+<div class="panel">
+  <div class="phead">
+    <h2>Connected hosts</h2><span class="count" id="hostcount">0</span>
+    <span class="spacer" style="flex:1"></span>
+    <span class="hint">Trusted hosts are never blocked · blocking installs a persistent nftables rule · isolate quarantines both directions</span>
+  </div>
+  <div class="wrap">
+    <table>
+      <thead><tr>
+        <th>IP</th><th>Segment</th><th>Status</th><th>Flows</th><th>Bytes</th>
+        <th>Max threat</th><th>Attack types</th><th>Last seen</th><th>Actions</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" style="display:none">No hosts seen yet. Send traffic through the firewall (e.g. run the demo or simulator).</div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const API = (new URLSearchParams(location.search).get('api') || location.origin || 'http://localhost:8000').replace(/\/$/,'');
+const $ = id => document.getElementById(id);
+let TOKEN = localStorage.getItem('cs_token') || '';
+$('token').value = TOKEN;
+$('token').addEventListener('change', e => { TOKEN = e.target.value.trim(); localStorage.setItem('cs_token', TOKEN); });
+
+function headers(json){ const h = json ? {'Content-Type':'application/json'} : {}; if(TOKEN) h['Authorization']='Bearer '+TOKEN; return h; }
+function conn(ok){ $('conn').className = 'dot '+(ok?'ok':'bad'); $('connt').textContent = ok ? API.replace(/^https?:\/\//,'') : 'offline'; }
+function toast(msg, ok=true){ const d=document.createElement('div'); d.className='toast '+(ok?'ok':'err'); d.textContent=msg;
+  $('toast').appendChild(d); setTimeout(()=>d.remove(), 4200); }
+function ago(ts){ const s=Math.max(0,(Date.now()/1000)-ts); if(s<60)return Math.round(s)+'s'; if(s<3600)return Math.round(s/60)+'m'; return Math.round(s/3600)+'h'; }
+function fmtBytes(b){ if(b<1024)return b.toFixed(0)+'B'; if(b<1048576)return (b/1024).toFixed(1)+'K'; if(b<1073741824)return (b/1048576).toFixed(1)+'M'; return (b/1073741824).toFixed(2)+'G'; }
+
+async function act(ip, path, method='POST', body=null){
+  try{
+    const r = await fetch(`${API}/api/v1/hosts/${encodeURIComponent(ip)}${path}`,
+      {method, headers:headers(!!body), body: body?JSON.stringify(body):undefined});
+    const data = await r.json().catch(()=>({}));
+    if(!r.ok){ toast(`${r.status} ${data.detail||'action failed'}`, false); return; }
+    const verb = path.includes('trust')&&!path.includes('un')?'trusted':path.includes('untrust')?'un-trusted':
+                 path.includes('unblock')?'unblocked':path.includes('block')?(body&&body.isolate?'isolated':'blocked'):'forgotten';
+    toast(`${ip} ${verb}.`); refresh();
+  }catch(e){ toast('request failed: '+e.message, false); }
+}
+
+const S = {
+  trust: ip => act(ip,'/trust'),
+  untrust: ip => act(ip,'/untrust'),
+  block: ip => act(ip,'/block','POST',{isolate:false}),
+  isolate: ip => act(ip,'/block','POST',{isolate:true, reason:'admin quarantine'}),
+  unblock: ip => act(ip,'/unblock'),
+  forget: ip => { if(confirm('Forget '+ip+'? Removes it from the inventory and drops its rules.')) act(ip,'','DELETE'); },
+};
+window.S = S;
+
+function rowActions(h){
+  const b = [];
+  if(h.trusted) b.push(`<button class="b warn" onclick="S.untrust('${h.ip}')">Un-trust</button>`);
+  else b.push(`<button class="b trust" onclick="S.trust('${h.ip}')">Trust (safe)</button>`);
+  if(h.blocked || h.isolated) b.push(`<button class="b warn" onclick="S.unblock('${h.ip}')">Unblock</button>`);
+  else { b.push(`<button class="b block" onclick="S.block('${h.ip}')">Block</button>`);
+         b.push(`<button class="b iso" onclick="S.isolate('${h.ip}')">Isolate</button>`); }
+  b.push(`<button class="b" onclick="S.forget('${h.ip}')">Forget</button>`);
+  return `<div class="act">${b.join('')}</div>`;
+}
+
+function render(hosts){
+  const q = $('search').value.trim().toLowerCase();
+  const filtered = !q ? hosts : hosts.filter(h =>
+    h.ip.toLowerCase().includes(q) || (h.segment||'').toLowerCase().includes(q) ||
+    (h.worst_label||'').toLowerCase().includes(q) || (h.attack_types||[]).join(' ').toLowerCase().includes(q));
+  $('hostcount').textContent = filtered.length + (q ? ` / ${hosts.length}` : '');
+  $('empty').style.display = hosts.length ? 'none' : 'block';
+  $('rows').innerHTML = filtered.map(h => {
+    const pct = Math.round((h.max_threat||0)*100);
+    const atk = (h.attack_types||[]).length ? `<span class="atk">${h.attack_types.join(', ')}</span>` : '<span class="muted">—</span>';
+    return `<tr>
+      <td class="ip">${h.ip}</td>
+      <td><span class="seg">${h.segment||'?'}</span></td>
+      <td><span class="badge s-${h.status}">${h.status}</span></td>
+      <td title="in ${h.inbound} / out ${h.outbound}">${h.flows}</td>
+      <td class="muted">${fmtBytes(h.bytes||0)}</td>
+      <td><span class="bar"><i style="width:${pct}%"></i></span> <span class="muted">${pct}%</span></td>
+      <td>${atk}</td>
+      <td class="muted">${ago(h.last_seen)} ago</td>
+      <td>${rowActions(h)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function tiles(s){
+  const items = [
+    ['Hosts seen', s.hosts_seen ?? '—'],
+    ['Trusted', s.trusted_hosts ?? 0],
+    ['Active rules', s.active_rules ?? 0],
+    ['Threats', s.threats ?? 0],
+    ['Blocked', s.blocked ?? 0],
+    ['Admin blocks', s.admin_blocks ?? 0],
+  ];
+  $('tiles').innerHTML = items.map(([k,v]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+}
+
+async function refresh(){
+  try{
+    const [hostsR, sumR] = await Promise.all([
+      fetch(`${API}/api/v1/hosts`, {headers:headers(false)}),
+      fetch(`${API}/api/v1/summary`, {headers:headers(false)}),
+    ]);
+    conn(hostsR.ok);
+    if(hostsR.ok) render(await hostsR.json());
+    if(sumR.ok) tiles(await sumR.json());
+  }catch(e){ conn(false); }
+}
+
+$('search').addEventListener('input', refresh);
+refresh();
+setInterval(() => { if($('auto').checked) refresh(); }, 4000);
+</script>
+</body>
+</html>
