@@ -1,5 +1,5 @@
 # CogniSecure — Live Attack Demo Report
-_Generated 2026-10-13T07:07:13+00:00_
+_Generated 2026-10-19T04:39:26+00:00_
 
 ## 1. What this demonstrates
 A real attacker VM scans and brute-forces a victim VM **through** the CogniSecure inline gateway. The gateway inspects the forwarded traffic, detects the attack, and drops the attacker with real `nftables` rules — the victim is protected.
@@ -13,26 +13,27 @@ A real attacker VM scans and brute-forces a victim VM **through** the CogniSecur
 - Baseline victim reachable before attack: ✅
 - Attacker detected & blocked: ✅
 - Real `nft` drop rule installed: ✅
-- **Time to block the attacker:** 6.18 s (first enforcement at 6.18 s)
+- **Time to block the attacker:** 7.11 s (first enforcement at 7.11 s)
 
 ## 4. What the firewall detected (attacker's flows)
 | Label | Flows |
 |---|---|
-| RULE_MATCH | 200 |
+| RULE_MATCH | 3 |
 
 Deterministic protection-engine trips during the attack:
 | Detector | Trips |
 |---|---|
+| BRUTEFORCE | 1 |
 | PORTSCAN | 23 |
 
 The enforcing rule on the attacker: **BLOCK** (via `soar:PB-02`) — port scan: 32 ports / 1 hosts in 10s
 
 ## 5. System metrics
-- Flows processed during run: **3349**
-- Throughput: **20.9 flows/s**
-- Detection latency p50 / p99: **4.612 / 111.274 ms**
-- Rules created during attack: **2**
-- API snapshots collected: 159
+- Flows processed during run: **3982**
+- Throughput: **25.1 flows/s**
+- Detection latency p50 / p99: **0.763 / 11.161 ms**
+- Rules created during attack: **112**
+- API snapshots collected: 157
 
 ## 6. Model under test
 - Ensemble accuracy (held-out synthetic): **0.9961**, macro-F1 **0.9934**, FPR **0.0006**

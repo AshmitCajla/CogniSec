@@ -488,3 +488,10 @@ else:
     def index():
         return JSONResponse({"message": "Dashboard not built. cd dashboard && npm install && npm run build",
                              "docs": "/docs"})
+
+# Standalone, demo-focused attack dashboard (self-contained HTML, served same-origin).
+_ATTACK_HTML = os.path.join(ROOT, "dashboard", "attack-demo.html")
+if os.path.isfile(_ATTACK_HTML):
+    @app.get("/attack", include_in_schema=False)
+    def attack_dashboard():
+        return FileResponse(_ATTACK_HTML)

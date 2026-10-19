@@ -6,18 +6,19 @@
   },
   "timeline": {
     "baseline_reachable": true,
-    "attack_start": 1791875068.654486,
-    "attack_end": 1791875215.753352,
-    "first_block_ts": 1791875074.834214,
-    "attacker_blocked_ts": 1791875074.834214,
-    "time_to_first_block_s": 6.18,
-    "time_to_attacker_blocked_s": 6.18
+    "attack_start": 1792384604.212349,
+    "attack_end": 1792384749.2722108,
+    "first_block_ts": 1792384611.3191419,
+    "attacker_blocked_ts": 1792384611.3191419,
+    "time_to_first_block_s": 7.11,
+    "time_to_attacker_blocked_s": 7.11
   },
   "detection": {
     "attacker_flow_labels": {
-      "RULE_MATCH": 200
+      "RULE_MATCH": 3
     },
     "protection_detector_trips": {
+      "BRUTEFORCE": 1,
       "PORTSCAN": 23
     }
   },
@@ -29,18 +30,18 @@
       "reason": "port scan: 32 ports / 1 hosts in 10s"
     },
     "nft_rule_present": true,
-    "rules_created_during_attack": 2
+    "rules_created_during_attack": 112
   },
   "false_positives": {
     "baseline_allowed": true,
     "benign_blocked_during_run": false
   },
   "system": {
-    "flows_processed": 3349,
-    "throughput_flows_per_s": 20.9,
-    "latency_ms_p50": 4.612,
-    "latency_ms_p99": 111.274,
-    "samples": 159
+    "flows_processed": 3982,
+    "throughput_flows_per_s": 25.1,
+    "latency_ms_p50": 0.763,
+    "latency_ms_p99": 11.161,
+    "samples": 157
   },
   "verification": [
     {
@@ -64,5 +65,5 @@
       "pass": true
     }
   ],
-  "generated": "2026-10-13T07:07:13+00:00"
+  "generated": "2026-10-19T04:39:26+00:00"
 }

@@ -19,6 +19,7 @@ COPY ngfw/ ngfw/
 COPY scripts/ scripts/
 COPY config/ config/
 COPY --from=ui /ui/dist dashboard/dist
+COPY dashboard/attack-demo.html dashboard/attack-demo.html
 # Train + export ONNX at build time if no model is mounted (a few minutes on CPU)
 ARG TRAIN_AT_BUILD=1
 RUN mkdir -p artifacts && if [ "$TRAIN_AT_BUILD" = "1" ]; then \
