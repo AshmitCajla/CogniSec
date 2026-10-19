@@ -1,0 +1,20 @@
+# hostapd config for the CogniSecure Wi-Fi AP (rendered by setup-ap.sh; __TOKENS__ substituted).
+interface=__IFACE__
+driver=nl80211
+ssid=__SSID__
+hw_mode=g
+channel=__CHANNEL__
+ieee80211n=1
+wmm_enabled=1
+
+# WPA2-PSK (CCMP). Do not ship a default passphrase — setup-ap.sh requires one.
+auth_algs=1
+wpa=2
+wpa_key_mgmt=WPA-PSK
+rsn_pairwise=CCMP
+wpa_passphrase=__PASSPHRASE__
+
+# Keep clients reachable to each other through the host IP stack so the firewall's forward chain
+# can inspect east-west traffic. Set ap_isolate=1 to forbid client-to-client entirely (then an
+# attacker must sit on the uplink side — see WIFI_AP_DEPLOY.md for the two topologies).
+ap_isolate=0

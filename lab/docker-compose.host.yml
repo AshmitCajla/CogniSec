@@ -14,7 +14,9 @@ services:
     image: cognisecure/ngfw-host:latest
     network_mode: host               # LINUX ONLY — real host NIC + nft apply to this machine
     user: "0:0"                        # root inside the container so NET_ADMIN/NET_RAW actually apply (tcpdump + nft)
-    cap_add: [NET_ADMIN, NET_RAW]
+    cap_drop: [ALL]                    # least privilege: drop every capability...
+    cap_add: [NET_ADMIN, NET_RAW]      # ...then re-add only what nft + tcpdump need
+    security_opt: ["no-new-privileges:true"]
     environment:
       AUTH_DISABLED: "1"
       SIM_AUTOSTART: "0"

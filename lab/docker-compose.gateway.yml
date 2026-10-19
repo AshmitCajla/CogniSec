@@ -20,7 +20,9 @@ services:
     container_name: cs-gateway
     network_mode: host                       # LINUX ONLY — real NICs + nft apply to PC A
     user: "0:0"                        # root inside the container so NET_ADMIN/NET_RAW actually apply (tcpdump + nft)
-    cap_add: [NET_ADMIN, NET_RAW]
+    cap_drop: [ALL]                    # least privilege: drop every capability...
+    cap_add: [NET_ADMIN, NET_RAW]      # ...then re-add only what nft + tcpdump + ip_forward need
+    security_opt: ["no-new-privileges:true"]
     sysctls:
       net.ipv4.ip_forward: 1
     environment:

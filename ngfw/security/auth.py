@@ -28,6 +28,39 @@ ROLES = ["viewer", "analyst", "admin"]
 ROLE_RANK = {r: i for i, r in enumerate(ROLES)}
 ALGO = "HS256"
 
+# Secrets that must never protect a production deployment (shipped placeholders / common defaults).
+WEAK_SECRETS = {"", "dev-insecure-secret-change-me", "please-change-me", "changeme",
+                "change-me", "secret", "password", "admin"}
+
+
+def auth_enabled() -> bool:
+    """Auth is ON unless explicitly disabled. Disabling is refused in production."""
+    return not (os.getenv("AUTH_DISABLED") == "1" and os.getenv("NGFW_ENV", "dev") != "prod")
+
+
+def validate_startup() -> list[str]:
+    """Fatal auth misconfigurations for a production boot. Empty list means OK.
+
+    Enforced only when ``NGFW_ENV=prod`` so demos/dev stay frictionless, but a real deployment
+    refuses to start with auth off, a placeholder JWT secret, or a weak bootstrap password.
+    """
+    problems: list[str] = []
+    if os.getenv("NGFW_ENV", "dev") != "prod":
+        return problems
+    if os.getenv("AUTH_DISABLED") == "1":
+        problems.append("AUTH_DISABLED=1 is not allowed when NGFW_ENV=prod (auth must be on).")
+    sec = os.getenv("JWT_SECRET", "")
+    if not os.getenv("OIDC_JWKS_URL") and (sec in WEAK_SECRETS or len(sec) < 16):
+        problems.append("JWT_SECRET must be a strong value (>=16 chars, not a placeholder) in prod, "
+                        "or configure an external OIDC issuer.")
+    boot = os.getenv("BOOTSTRAP_ADMIN", "")
+    if ":" in boot:
+        _, pw = boot.split(":", 1)
+        if pw in WEAK_SECRETS or len(pw) < 8:
+            problems.append("BOOTSTRAP_ADMIN password is weak; set a strong one or omit it and "
+                            "create the admin via /api/v1/auth/users.")
+    return problems
+
 
 class _Pwd:
     """Thin bcrypt wrapper (passlib's bundled shim breaks on bcrypt 4.x)."""
@@ -144,7 +177,7 @@ def set_identity(identity: Identity) -> None:
 
 def current_principal(request: Request, authorization: str | None = Header(None),
                       x_api_key: str | None = Header(None)) -> Principal:
-    if os.getenv("AUTH_DISABLED") == "1":
+    if not auth_enabled():  # explicit demo/dev bypass; refused in prod (see validate_startup)
         return Principal(subject="anonymous", role="admin", kind="user")
     if x_api_key and _identity:
         role = _identity.role_for_key(x_api_key)

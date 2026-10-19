@@ -16,7 +16,9 @@ services:
     container_name: cs-inline
     network_mode: host
     user: "0:0"                        # root inside the container so NET_ADMIN/NET_RAW actually apply (tcpdump + nft)
+    cap_drop: [ALL]                    # least privilege: drop all, re-add only NFQUEUE/nft needs
     cap_add: [NET_ADMIN, NET_RAW]
+    security_opt: ["no-new-privileges:true"]
     sysctls:
       net.ipv4.ip_forward: 1
     environment:

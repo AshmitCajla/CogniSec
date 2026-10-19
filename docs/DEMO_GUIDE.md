@@ -119,9 +119,22 @@ retraining, input hardening + fail-safe, the automated live-attack demo with met
 attack dashboard.
 
 **Q: How would you take it to production?**
-See `docs/PRODUCTION_READINESS.md`: P0 is real-traffic calibration, a line-rate eBPF/XDP data
-plane, and auth/TLS on by default; P1 is HA/failover and a release pipeline; P2 is MLOps and scale
-validation. The hard research parts are done; the rest is productionization.
+See `docs/PRODUCTION_READINESS.md`. A lot of the productionization is already done: auth is on by
+default (prod refuses to boot insecure), TLS terminates at Caddy, the API sheds load under
+overload, containers run least-privilege (cap-drop + read-only rootfs), there's a signed-release
+pipeline with SBOM, Prometheus alert rules, and an XDP line-rate fast-path scaffold. The three
+things genuinely left are inherently beyond one repo: real-traffic calibration (needs the target
+network's baseline), certifying the XDP data plane at multi-Gbps (soak testing), and a proven
+HA/failover run. The hard research parts and most of the hardening are done.
+
+**Q: You said the dataset is synthetic — can that be a strength, not just a weakness?**
+Yes. I packaged the generator into a *publishable, versioned dataset* (CogniSecure-Synth) with a
+datasheet, reproducible seeds, checksums, and a benchmark harness (`scripts/export_dataset.py`,
+`scripts/dataset_benchmark.py`, `docs/DATASET_DATASHEET.md`). It's a citable artifact others can
+benchmark against, and it gives three aligned views — packet sequences, flow statistics, TLS
+metadata — that no single public dataset provides together. I'm honest that it *complements* real
+datasets (CIC-IDS2017/UNSW-NB15) rather than replacing them: synthetic for controlled, leak-free,
+fully-labeled experiments; real traces for external validity and final calibration.
 
 **Q: Trust and compliance?**
 Every decision has an XAI rationale and lands in a hash-chained, tamper-evident audit log

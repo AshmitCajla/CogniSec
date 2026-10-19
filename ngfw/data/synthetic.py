@@ -90,7 +90,9 @@ class Packets:
 def _entropy(s: str) -> float:
     if not s:
         return 0.0
-    p = np.array([s.count(c) for c in set(s)], dtype=float) / len(s)
+    # sorted() so the summation order (and thus the float result) is identical across processes,
+    # regardless of PYTHONHASHSEED — needed for a byte-reproducible dataset release.
+    p = np.array([s.count(c) for c in sorted(set(s))], dtype=float) / len(s)
     return float(-(p * np.log2(p)).sum())
 
 

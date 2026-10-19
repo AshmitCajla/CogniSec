@@ -65,3 +65,9 @@ demo:               ## live 3-container attack demo + metrics + report (needs Do
 
 brutal:             ## brutal stress/robustness battery against a running deployment
 	$(PY) -m scripts.brutal_test --api $(or $(API),http://localhost:8000)
+
+dataset:            ## freeze a publishable, versioned synthetic dataset release (dataset/)
+	$(PY) -m scripts.export_dataset $(ARGS)
+
+dataset-bench:      ## benchmark a model against a frozen dataset release (DS=path [BASELINE=1])
+	$(PY) -m scripts.dataset_benchmark --dataset $(or $(DS),dataset/cognisecure-synth-v1.0) $(if $(BASELINE),--baseline,)

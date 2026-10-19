@@ -5,13 +5,21 @@ __pycache__/
 .venv/
 .DS_Store
 dashboard/node_modules/
-data/                       # downloaded datasets (several GB)
+# downloaded datasets (several GB)
+data/
 # runtime output
 artifacts/audit*.jsonl
 artifacts/*.log
-artifacts/fl_certs/         # generated CA + private keys — never commit
+# generated CA + private keys — never commit
+artifacts/fl_certs/
 artifacts/registry/
-config/indicators.json      # generated
+# generated
+config/indicators.json
+# generated dataset releases (reproducible via scripts/export_dataset.py)
+dataset/
+# generated TLS certs/keys — never commit
+certs/
+artifacts/dataset_benchmark.json
 
 # lab demo runtime output
 lab/_audit/

@@ -5,9 +5,12 @@ severity and effort — so you can speak to it precisely in an interview and pla
 
 **Legend:** ✅ ready · 🟡 partial / prototype-grade · ❌ missing.
 **Overall:** a strong, working prototype with real enforcement and genuine production scaffolding
-(auth, metrics, Helm, HA state). The gaps that separate it from a shippable product are
-concentrated in the **data plane**, **real-world calibration**, and **operational hardening** —
-not in the core design.
+(auth on by default, TLS, load shedding, least-privilege containers, a signed-release pipeline with
+SBOM, Prometheus alert rules, and a publishable, benchmarked dataset). With the latest hardening
+pass the remaining gaps narrow to three things that are **inherently beyond code in one repo**:
+**real-world traffic calibration** (needs the target network), a **certified line-rate data plane**
+(the XDP path is scaffolded, not yet soak-tested at multi-Gbps), and **proven HA/failover** — not
+the core design.
 
 ---
 
@@ -27,8 +30,8 @@ not in the core design.
 |---|---|---|
 | Batch pcap tap (host/gateway) | ✅ | works, but adds ~1 capture-slice of latency (seconds) |
 | Inline NFQUEUE per-packet path | 🟡 | implemented + unit-tested; userspace NFQUEUE caps ~hundreds of Mbps |
-| **Line-rate inspection (eBPF/XDP or DPDK)** | ❌ | **required for multi-Gbps**; the proposal's stated future work |
-| Backpressure / graceful degradation under overload | 🟡 | fail-open `bypass` on NFQUEUE; no explicit load shedding |
+| **Line-rate inspection (eBPF/XDP or DPDK)** | 🟡 | **XDP fast-path scaffold** added (`ngfw/dataplane/xdp/xdp_drop.c` + `xdp_loader.py`, LRU drop map, kernel counters); needs IPv6/5-tuple, in-kernel TTL, libbpf/CO-RE build + line-rate soak for multi-Gbps (`lab/XDP_DATAPLANE.md`) |
+| Backpressure / graceful degradation under overload | ✅ | `LoadShedMiddleware` sheds heavy inference past `NGFW_MAX_INFLIGHT` with 503 + Retry-After; NFQUEUE fail-open `bypass` on the wire |
 
 ## 3. Reliability & availability — 🟡 designed, not proven
 | Item | Status | Notes |
@@ -42,13 +45,13 @@ not in the core design.
 ## 4. Security of the firewall itself — 🟡
 | Item | Status | Notes |
 |---|---|---|
-| AuthN/AuthZ (JWT, bcrypt, API keys, roles) | ✅ | `ngfw/security/auth.py`; **off in demos (`AUTH_DISABLED=1`)** |
+| AuthN/AuthZ (JWT, bcrypt, API keys, roles) | ✅ | `ngfw/security/auth.py`; **on by default** — `NGFW_ENV=prod` refuses to boot with auth off, a placeholder JWT secret, or a weak bootstrap password (`validate_startup`); `AUTH_DISABLED=1` works only in dev/demo |
 | API rate limiting | ✅ | token bucket per client |
 | Input hardening (bounded payloads) | ✅ | caps on batch/list/feature sizes |
-| **TLS on the API by default** | 🟡 | supported via ingress/Envoy; not enforced in the container by default |
-| Secrets management | 🟡 | env/helm secrets; no Vault integration |
-| Least-privilege runtime | 🟡 | runs as root for `nft`/capture; no seccomp profile |
-| Signed/verified releases, SBOM | ❌ | not set up |
+| **TLS on the API by default** | ✅ | Caddy TLS terminator (`--profile tls`, auto Let's Encrypt or internal CA) in `docker-compose.prod.yml`; `scripts/gen_certs.sh` + uvicorn `--ssl-*` for non-Docker; HSTS/security headers set |
+| Secrets management | 🟡 | env/compose/helm secrets, fail-fast if unset in prod; no Vault integration yet |
+| Least-privilege runtime | ✅ | API/workers `cap_drop: ALL` + `no-new-privileges` + read-only rootfs; enforcement containers drop all caps and re-add only `NET_ADMIN`/`NET_RAW`; default seccomp retained |
+| Signed/verified releases, SBOM | ✅ | `.github/workflows/release.yml`: multi-arch build, SPDX SBOM, cosign keyless signature + SBOM attestation, Trivy gate on CRITICAL |
 
 ## 5. Observability — ✅ good
 | Item | Status | Notes |
@@ -58,7 +61,7 @@ not in the core design.
 | Structured JSON logs | ✅ | `JSON_LOGS=1` |
 | Tamper-evident audit trail | ✅ | hash-chained, `GET /api/v1/audit/verify` |
 | SIEM forwarding (Splunk/Elastic) | ✅ | `ngfw/integrations/siem.py` |
-| Alerting rules (paging) | ❌ | metrics exist; no alert rules/escalation policy shipped |
+| Alerting rules (paging) | ✅ | `deploy/prometheus-alerts.yml`: availability, latency, load-shed, FP-storm, drift, enforcement-spike (wire to Alertmanager/PagerDuty) |
 
 ## 6. Deployment & packaging — 🟡
 | Item | Status | Notes |
@@ -66,7 +69,7 @@ not in the core design.
 | Docker images + compose | ✅ | dev, prod, and three firewall modes |
 | Helm chart / k8s manifests | ✅ | `deploy/` |
 | CI (tests on PR) | ✅ | `.github/workflows/ci.yml` |
-| **Versioned, published images / release pipeline** | ❌ | no registry pushes / tagged releases |
+| **Versioned, published images / release pipeline** | ✅ | `.github/workflows/release.yml` on `vX.Y.Z` tags → multi-arch GHCR push, SBOM, cosign signature |
 | One-click install (.deb / operator) | ❌ | not packaged |
 
 ## 7. Model lifecycle (MLOps) — 🟡
@@ -75,8 +78,9 @@ not in the core design.
 | Reproducible training + reports | ✅ | `scripts/train`, `training_report.json` |
 | Drift detection | ✅ | `ngfw/mlops/drift.py` |
 | Federated learning + secure aggregation | ✅ | 3-org demo, poisoning-resistant |
+| **Publishable dataset release + benchmark** | ✅ | `scripts/export_dataset.py` (versioned, checksummed, reproducible) + `scripts/dataset_benchmark.py`; datasheet in `docs/DATASET_DATASHEET.md` |
 | **Automated retraining / CD for models** | ❌ | manual retrain; no pipeline or model registry |
-| Real-dataset benchmark in CI | ❌ | needs `data/`; run manually |
+| Real-dataset benchmark in CI | 🟡 | synthetic-release benchmark harness ready; real datasets (CIC/UNSW) still need `data/`, run manually |
 
 ## 8. Testing & validation — ✅ strong for a prototype
 | Item | Status | Notes |
@@ -99,14 +103,14 @@ not in the core design.
 ## What's remaining for production — prioritized
 
 **P0 — blockers for a real deployment**
-1. **Real-traffic calibration.** Train/tune on the target network's own baseline traffic (or add an online-learning/allowlist warm-up) to kill false positives. Without this, it over-blocks real traffic.
-2. **Line-rate data plane.** Move the fast path to **eBPF/XDP** (or DPDK) for multi-Gbps; keep the ML as the slow path installing rules. NFQUEUE is the stepping stone, not the destination.
-3. **Turn auth on by default + TLS on the API.** Ship with `AUTH_DISABLED` unset, `JWT_SECRET` required, and TLS terminated at the gateway.
+1. **Real-traffic calibration.** Train/tune on the target network's own baseline traffic (or add an online-learning/allowlist warm-up) to kill false positives. Without this, it over-blocks real traffic. *(Still the #1 gap — inherently needs the target network's data.)*
+2. **Line-rate data plane.** ✅ *Scaffolded* (XDP drop path + loader, `lab/XDP_DATAPLANE.md`). Remaining: IPv6/5-tuple keys, in-kernel rule TTL, a libbpf/CO-RE build, native-driver attach, and line-rate soak to certify multi-Gbps.
+3. **Auth on by default + TLS.** ✅ *Done.* `NGFW_ENV=prod` refuses insecure boot; Caddy TLS profile + cert tooling shipped.
 
 **P1 — production hardening**
-4. **HA & failover**: redundant gateways (active/standby or bypass-on-fail NIC), Redis HA, and a tested failover/chaos run.
-5. **Release pipeline**: versioned signed images, SBOM, CD; alerting rules + on-call escalation.
-6. **Least-privilege runtime**: drop to a capability set + seccomp; secrets via Vault.
+4. **HA & failover**: redundant gateways (active/standby or bypass-on-fail NIC), Redis HA, and a tested failover/chaos run. *(Still open.)*
+5. **Release pipeline**: ✅ *Done* — versioned signed images, SBOM, Trivy gate (`release.yml`); ✅ alerting rules (`prometheus-alerts.yml`). Remaining: wire Alertmanager → on-call escalation.
+6. **Least-privilege runtime**: ✅ *Done* — `cap_drop: ALL` + `no-new-privileges` + read-only rootfs on API/workers, minimal caps on enforcement containers. Remaining: a custom seccomp profile and Vault-backed secrets.
 
 **P2 — operational maturity**
 7. **MLOps**: model registry + automated retraining/drift-triggered CD; real-dataset benchmarks in CI.

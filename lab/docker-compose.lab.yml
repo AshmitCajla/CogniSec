@@ -23,7 +23,9 @@ services:
     image: cognisecure/ngfw-sensor:latest
     container_name: cs-sensor
     user: "0:0"                       # nft needs root inside the container (+ NET_ADMIN)
+    cap_drop: [ALL]                   # least privilege: drop all, re-add only nft + tcpdump needs
     cap_add: [NET_ADMIN, NET_RAW]
+    security_opt: ["no-new-privileges:true"]
     sysctls:
       net.ipv4.ip_forward: 1
     environment:

@@ -25,8 +25,10 @@ from ..firewall.pipeline import NGFW
 from ..integrations import ext_authz
 from ..integrations.threatintel import ThreatIntel
 from ..models.engine import DetectionEngine
-from ..security.auth import Identity, current_principal, make_token, require, set_identity
+from ..security.auth import (Identity, auth_enabled, current_principal, make_token, require,
+                             set_identity, validate_startup)
 from ..security.ratelimit import RateLimitMiddleware
+from .loadshed import LoadShedMiddleware
 from ..simulator import CAMPAIGNS, Simulator
 from ..soar.playbooks import PLAYBOOKS
 from ..soar.safety import Guardrails, SafetyController
@@ -77,12 +79,22 @@ def ngfw() -> NGFW:
     return state["ngfw"]
 
 
+app.add_middleware(LoadShedMiddleware)
 app.add_middleware(RateLimitMiddleware)
 ext_authz.install(app, ngfw)
 
 
 @app.on_event("startup")
 def _startup() -> None:
+    # Refuse to boot a production deployment that is misconfigured for security.
+    problems = validate_startup()
+    if problems:
+        for p in problems:
+            log.error("startup refused: %s", p)
+        raise RuntimeError("insecure production configuration: " + "; ".join(problems))
+    if not auth_enabled():
+        log.warning("AUTH IS DISABLED (AUTH_DISABLED=1) — anyone who can reach this API has admin. "
+                    "This is for local demos only; never expose it. Set NGFW_ENV=prod to enforce auth.")
     try:
         ngfw()
     except HTTPException as e:

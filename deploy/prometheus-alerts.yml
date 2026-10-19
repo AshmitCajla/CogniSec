@@ -1,0 +1,65 @@
+# CogniSecure alerting rules. Loaded by Prometheus (see prometheus.yml rule_files) and routed to
+# Alertmanager / PagerDuty / Slack in a real deployment. Thresholds are starting points — tune to
+# the target network after calibration.
+groups:
+  - name: cognisecure.availability
+    rules:
+      - alert: CogniSecureApiDown
+        expr: up{job=~"cognisecure.*"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "CogniSecure instance {{ $labels.instance }} is down"
+          description: "Prometheus cannot scrape {{ $labels.instance }} for over 1 minute. Inline gateway down = traffic unprotected (or blocked, depending on fail mode)."
+
+      - alert: NoFlowsProcessed
+        expr: rate(cs_flows_total[5m]) == 0
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "No flows processed for 10 minutes"
+          description: "cs_flows_total is flat — the capture/tap or flow exporter may have stopped feeding the engine."
+
+  - name: cognisecure.performance
+    rules:
+      - alert: HighPipelineLatency
+        expr: histogram_quantile(0.95, sum(rate(cs_pipeline_latency_ms_bucket[5m])) by (le)) > 100
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "p95 pipeline latency > 100ms"
+          description: "Per-flow pipeline p95 latency is {{ $value | printf \"%.1f\" }}ms over 5m. Scale workers or check for overload."
+
+      - alert: RequestsBeingShed
+        expr: rate(ngfw_requests_shed_total[5m]) > 0
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "API is shedding load"
+          description: "Inference requests are being rejected with 503 (overload). Scale out workers or raise NGFW_MAX_INFLIGHT if capacity allows."
+
+  - name: cognisecure.detection
+    rules:
+      - alert: PossibleFalsePositiveStorm
+        expr: cs_benign_fraction_window < 0.3
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Benign fraction unusually low ({{ $value | printf \"%.2f\" }})"
+          description: "Under 30% of recent flows scored benign for 10m. Either a real mass attack, or the model is over-flagging (needs real-traffic calibration). Investigate before trusting autonomous blocks."
+
+      - alert: FeatureDriftHigh
+        expr: max(cs_feature_drift_psi) > 0.25
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: "Feature drift (PSI) high on {{ $labels.feature }}"
+          description: "PSI {{ $value | printf \"%.2f\" }} vs the training baseline (>0.25 = significant drift). Schedule retraining/recalibration."
+
+      - alert: EnforcementSpike
+        expr: rate(cs_actions_total{action=~"BLOCK|ISOLATE"}[5m]) > 5
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "High rate of block/isolate actions"
+          description: "{{ $value | printf \"%.1f\" }} blocks/isolates per second over 5m — active incident or a misfiring policy. Check the attack dashboard and audit trail."

@@ -1,0 +1,13 @@
+# dnsmasq config for the CogniSecure Wi-Fi AP (rendered by setup-ap.sh).
+interface=__IFACE__
+bind-interfaces
+# Only serve DHCP/DNS on the AP interface — never on the uplink.
+except-interface=lo
+dhcp-range=__DHCP_RANGE__
+dhcp-option=option:router,__AP_ADDR__
+dhcp-option=option:dns-server,__AP_ADDR__
+# Upstream resolver for clients (Cloudflare/Google; change as needed).
+server=1.1.1.1
+server=8.8.8.8
+domain-needed
+bogus-priv

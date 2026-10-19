@@ -1,6 +1,10 @@
 # Production-shaped stack: shared Redis state + stream bus, one API/dashboard, scalable
 # stateless inference workers, Prometheus + Grafana, and an Envoy PEP in front of a demo app.
-#   docker compose -f docker-compose.prod.yml up --build --scale worker=3
+#   JWT_SECRET=$(openssl rand -hex 32) BOOTSTRAP_ADMIN=admin:$(openssl rand -hex 12) \
+#     docker compose -f docker-compose.prod.yml up --build --scale worker=3
+#
+# TLS: add `--profile tls` to put Caddy (HTTPS) in front of the API on :443. The API itself
+# stays on the internal network; auth is enforced (NGFW_ENV=prod refuses weak/placeholder secrets).
 services:
   redis:
     image: redis:7-alpine
@@ -13,22 +17,42 @@ services:
     image: cognisecure/ngfw:latest
     depends_on: { redis: { condition: service_healthy } }
     ports: ["8000:8000"]
+    # Least privilege: the API never touches nftables (dryrun), so it keeps no capabilities.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp"]
     environment:
-      NGFW_ENV: prod
+      NGFW_ENV: prod                # refuses to boot with auth off or a placeholder JWT secret
       NGFW_STATE: redis
       NGFW_BUS: redis
       REDIS_URL: redis://redis:6379/0
       NGFW_MODE: assisted           # shadow | assisted | autonomous
       NGFW_BACKEND: dryrun          # nftables to enforce for real (needs NET_ADMIN)
       NGFW_SEGMENTATION: monitor
+      NGFW_MAX_INFLIGHT: "64"       # load-shed heavy inference past this concurrency
       SIM_AUTOSTART: "1"
       JSON_LOGS: "1"
-      JWT_SECRET: ${JWT_SECRET:-please-change-me}
-      BOOTSTRAP_ADMIN: ${BOOTSTRAP_ADMIN:-admin:changeme}
+      # Required — compose fails fast if unset. Generate: openssl rand -hex 32
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (openssl rand -hex 32) for a prod deployment}
+      BOOTSTRAP_ADMIN: ${BOOTSTRAP_ADMIN:?set BOOTSTRAP_ADMIN=user:strongpassword}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       # INTEL_STATIC: /app/config/indicators.json
       # OIDC_ISSUER / OIDC_JWKS_URL / OIDC_AUDIENCE  -> external IdP
     volumes: ["audit:/app/artifacts/audit"]
+
+  # TLS terminator (opt-in: `--profile tls`). Caddy serves HTTPS and proxies to the API.
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["tls"]
+    depends_on: [api]
+    ports: ["443:443", "80:80"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}   # a real domain here gets an auto Let's Encrypt cert
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
 
   worker:
     build: .
@@ -43,11 +67,15 @@ services:
       WORKER_ONNX: "1"
       WORKER_GNN: "0"               # enable per-partition; keep off for max throughput
       JSON_LOGS: "1"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     deploy: { replicas: 3 }         # docker compose up --scale worker=N
 
   prometheus:
     image: prom/prometheus:latest
-    volumes: ["./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    volumes:
+      - "./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro"
+      - "./deploy/prometheus-alerts.yml:/etc/prometheus/alerts.yml:ro"
     ports: ["9090:9090"]
 
   grafana:
@@ -65,3 +93,5 @@ services:
 
 volumes:
   audit:
+  caddy_data:
+  caddy_config:
