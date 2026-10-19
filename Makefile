@@ -62,3 +62,6 @@ docker:
 
 demo:               ## live 3-container attack demo + metrics + report (needs Docker)
 	$(PY) -m scripts.demo $(ARGS)
+
+brutal:             ## brutal stress/robustness battery against a running deployment
+	$(PY) -m scripts.brutal_test --api $(or $(API),http://localhost:8000)

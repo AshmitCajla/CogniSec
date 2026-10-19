@@ -1,0 +1,48 @@
+{
+  "target": "http://localhost:8000",
+  "passed": 7,
+  "total": 8,
+  "results": [
+    {
+      "name": "API health",
+      "pass": true,
+      "detail": "model_loaded=True"
+    },
+    {
+      "name": "Malformed-input resilience (no crash/DoS)",
+      "pass": true,
+      "detail": "6/7 payloads rejected; API healthy after=True"
+    },
+    {
+      "name": "Throughput under load",
+      "pass": true,
+      "detail": "248 flows/s over 2000 flows; healthy=True"
+    },
+    {
+      "name": "Detection coverage (all attack classes)",
+      "pass": true,
+      "detail": "detection rate 1.000 over 300 attack flows"
+    },
+    {
+      "name": "Benign false-positive rate",
+      "pass": false,
+      "detail": "model FP 0.694 on policy-allowed benign (9 others denied by Zero-Trust policy)"
+    },
+    {
+      "name": "Memory bound under spoofed-source flood",
+      "pass": true,
+      "detail": "tracked_sources=2504 after 2000 spoofed sources (bounded)"
+    },
+    {
+      "name": "Deterministic block on port scan",
+      "pass": true,
+      "detail": "deterministic block rule for scanner present=True"
+    },
+    {
+      "name": "Evasion resilience (feature perturbation)",
+      "pass": true,
+      "detail": "evasive scanner still blocked=True"
+    }
+  ],
+  "generated": "2026-10-19T04:45:34Z"
+}
