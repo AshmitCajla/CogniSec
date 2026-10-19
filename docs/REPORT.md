@@ -195,7 +195,7 @@ attacker being cut off from the victim afterwards.
 Enforcement is gated by `NGFW_BACKEND=nftables` + `NGFW_EXECUTE=1` (root + `NET_ADMIN`), with
 `NGFW_FW_MODE` (host/forward) and `NGFW_DATAPLANE` (tap/nfqueue) selecting the mode. Full
 deployment and wiring notes: `lab/GATEWAY_DEPLOY.md`, `lab/HOST_FIREWALL.md`,
-`lab/INLINE_DATAPLANE.md`, `docs/HARDENING.md`.
+`lab/INLINE_DATAPLANE.md`, `lab/WIFI_AP_DEPLOY.md`, `docs/ARCHITECTURE.md`.
 
 ---
 
