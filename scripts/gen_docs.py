@@ -72,22 +72,10 @@ def generate() -> str:
     os.environ["SIM_AUTOSTART"] = "0"
     from fastapi.routing import APIRoute
 
+    from ngfw.api.routes import walk
     from ngfw.api.server import app
-    found = []
-
-    def walk(routes, prefix=""):
-        for r in routes:
-            if isinstance(r, APIRoute):
-                if r.include_in_schema and (prefix + r.path).startswith("/api/"):
-                    found.append((prefix + r.path, r))
-            elif getattr(r, "routes", None):
-                walk(r.routes, prefix + getattr(r, "path", ""))
-    walk(app.routes)
-    if len(found) < 60:         # newer FastAPI versions nest included routers differently
-        seen = {id(r) for _, r in found}
-        from ngfw.api import server
-        router = server.make_router(server.ngfw, server.state, server.MODEL_DIR, server.POLICY, server.readiness)
-        found += [(r.path, r) for r in router.routes if id(r) not in seen]
+    found = [(path, r) for path, r in walk(app.routes)
+             if isinstance(r, APIRoute) and r.include_in_schema and path.startswith("/api/")]
     groups: dict[str, set] = {}
     for path, r in found:
         role = "none" if path == "/api/v1/auth/token" else role_of(r)

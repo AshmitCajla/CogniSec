@@ -13,17 +13,14 @@ FLOW = {"src_ip": "10.10.1.5", "dst_ip": "10.20.0.10", "dst_port": 443, "feature
 
 
 def endpoints(app):
-    """Every registered (method, path), including routes nested inside included routers."""
-    out = set()
-
-    def walk(routes, prefix=""):
-        for r in routes:
-            if getattr(r, "methods", None):
-                out.update((m, prefix + re.sub(r":path}", "}", r.path)) for m in r.methods
-                           if m not in ("HEAD", "OPTIONS"))
-            elif getattr(r, "routes", None):
-                walk(r.routes, prefix + getattr(r, "path", ""))
-    walk(app.routes)
+    """Every registered (method, path), checked against a second, independent source."""
+    from ngfw.api.routes import walk
+    out = {(m, re.sub(r":path}", "}", path)) for path, r in walk(app.routes) for m in r.methods
+           if m not in ("HEAD", "OPTIONS")}
+    # FastAPI's own schema must not know about any route that the walk missed
+    schema = {(m.upper(), p) for p, ops in app.openapi()["paths"].items() for m in ops if m != "head"}
+    missed = {(m, p) for m, p in schema if (m, re.sub(r":path}", "}", p)) not in out}
+    assert not missed, f"the route walk missed {missed}"
     return sorted(out)
 
 
@@ -35,7 +32,10 @@ def call(c, method, path, **kw):
 def test_every_route_needs_credentials(api):
     api.no_limits()
     eps = endpoints(api.app)
-    assert len(eps) > 55                                   # guards against an empty walk
+    assert len(eps) > 85                                   # guards against an incomplete walk
+    for must in (("POST", "/api/v1/firewall/emergency-stop"), ("POST", "/api/v1/system/backups"),
+                 ("GET", "/api/v1/system/logs"), ("PUT", "/api/v1/alerts/{flow_id}")):
+        assert must in eps
     open_routes = [(m, p) for m, p in eps if p not in PUBLIC and call(api, m, p).status_code != 401]
     assert open_routes == []
 
