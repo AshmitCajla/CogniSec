@@ -11,7 +11,7 @@ services:
     volumes: ["redis:/data"]
     networks: [internal]
   worker:
-    image: cognisecure/ngfw:1.2.0
+    image: cognisecure/ngfw:2.0.0-rc1
     command: ["python", "-m", "ngfw.serving.worker"]
     depends_on: [redis]
     environment:

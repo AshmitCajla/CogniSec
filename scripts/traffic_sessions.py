@@ -1,0 +1,76 @@
+"""Record every lab session for the dataset: a fixed plan, so it can be repeated.
+
+    python3 scripts/traffic_sessions.py OUT_DIR [--parallel 3]
+
+Uses only the standard library. Needs Docker. Existing sessions are kept, so it can be resumed.
+"""
+import argparse
+import concurrent.futures as cf
+import json
+import os
+import random
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+KNOWN = ["nmap_syn", "nmap_connect", "nmap_udp", "nmap_slow", "hping_syn_flood", "hping_udp_flood", "ab_http_flood",
+         "hydra_ssh", "dns_tunnel_b32"]
+HELD_OUT = ["py_random_scan", "nping_syn_flood", "slowloris", "py_conn_flood", "ssh_client_bruteforce",
+            "dns_tunnel_hex"]
+SPLITS = {"train": 12, "select": 4, "calibrate": 4, "test": 8}
+
+
+def plan() -> list[tuple[str, str, int, int, list[str]]]:
+    """(session, split, seed, seconds, attacks). Every split covers every known tool."""
+    rng, out, seed = random.Random(2026), [], 100
+    for split, count in SPLITS.items():
+        for i in range(count):
+            seed += 1
+            start = (i * 5) % len(KNOWN)
+            attacks = [KNOWN[(start + j) % len(KNOWN)] for j in range(5)]
+            if split == "test":
+                attacks = attacks[:3] + [HELD_OUT[(i * 3 + j) % len(HELD_OUT)] for j in range(3)]
+            rng.shuffle(attacks)
+            out.append((f"{split}-{i + 1:02d}", split, seed, 60, attacks))
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out")
+    ap.add_argument("--parallel", type=int, default=3)
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+
+    def run(s):
+        sid, split, seed, seconds, attacks = s
+        if os.path.exists(os.path.join(a.out, f"{sid}.json")):
+            return sid, 0, "kept"
+        r = subprocess.run([os.path.join(ROOT, "scripts", "traffic_lab.sh"), a.out, sid, split, str(seed),
+                            str(seconds), ",".join(attacks)], capture_output=True, text=True)
+        return sid, r.returncode, (r.stdout or r.stderr).strip()[-600:]
+
+    # build the image once, before the sessions start in parallel
+    subprocess.run(["docker", "build", "-q", "-t", "cstest-traffic", os.path.join(ROOT, "lab", "traffic")], check=True)
+    failed = 0
+    with cf.ThreadPoolExecutor(a.parallel) as ex:
+        for sid, code, text in ex.map(run, plan()):
+            failed += code != 0
+            note = text
+            if code == 0 and text.startswith("{"):
+                d = json.loads(text.splitlines()[-1]) if text.endswith("}") and text.count("{") else {}
+                note = f"{d.get('bytes', '?')} bytes" if d else "recorded"
+            print(f"{sid}: {'FAILED ' + text if code else note}", flush=True)
+    dropped = []
+    for name in sorted(os.listdir(a.out)):
+        if name.endswith(".json"):
+            with open(os.path.join(a.out, name)) as f:
+                m = json.load(f)
+            if not any(x.startswith("0 packets dropped") for x in m["tcpdump"]):
+                dropped.append((name, m["tcpdump"]))
+    print(f"{failed} failed; sessions with dropped packets: {dropped or 'none'}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

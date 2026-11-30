@@ -5,7 +5,7 @@
 services:
   cognisecure:
     build: .
-    image: cognisecure/ngfw:1.2.0
+    image: cognisecure/ngfw:2.0.0-rc1
     ports: ["127.0.0.1:8000:8000"]
     environment:
       NGFW_ENV: dev

@@ -184,8 +184,14 @@ class NftablesBackend:
         return set(expected)
 
     def counters(self) -> dict[str, int]:
-        """Packets matched per rule id since this process first applied it, from the kernel."""
-        return dict(self._totals + self._read_counters()) if self.execute else {}
+        """Packets matched per rule id since this process first applied it, from the kernel.
+
+        Zero means no packet has matched yet. A missing rule id means the count is unknown.
+        """
+        if not self.execute:
+            return {}
+        live = self._read_counters()
+        return {k: self._totals[k] + live[k] for k in {*self._totals, *live}}
 
     def _read_counters(self) -> Counter:
         hits: Counter = Counter()

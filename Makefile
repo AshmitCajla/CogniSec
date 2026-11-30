@@ -1,6 +1,6 @@
 # CogniSecure. Run `make help` to list the commands.
 PY ?= python3
-IMAGE ?= cognisecure/ngfw:1.2.0
+IMAGE ?= cognisecure/ngfw:2.0.0-rc1
 .DEFAULT_GOAL := help
 .PHONY: help install ui setup doctor run image demo-up demo-down test test-image test-security test-enforcement \
   test-e2e test-deploy validate-deploy security-test test-all lint audit measure sbom release \

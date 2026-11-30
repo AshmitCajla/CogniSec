@@ -26,6 +26,7 @@ from ..zerotrust.ueba import UEBA
 from .enforcer import Enforcer, Rule, RuleError, parse_network
 from .hosts import HostRegistry
 from .protections import ProtectionConfig, ProtectionEngine
+from .states import Lifecycle
 
 log = logging.getLogger("ngfw.pipeline")
 
@@ -57,6 +58,7 @@ class NGFW:
         # blocking; blocking a host is a persistent Enforcer rule (see block_host / trust_host).
         self.hosts = HostRegistry(store=store)
         self.sensors: dict[str, dict] = {}
+        self.lifecycle = Lifecycle(store)
         if safety is not None:
             safety.trusted = self.hosts.is_trusted
         self.siem = SiemForwarder()
@@ -559,6 +561,7 @@ class NGFW:
 
     def _housekeeping(self) -> dict:
         expired = self.fw.expire()
+        self._record_states()
         status = self.fw.status()
         if status["healthy"] != self._last_health:
             if self._last_health is not None or not status["healthy"]:
@@ -580,6 +583,21 @@ class NGFW:
             self.audit.append(ev)
             self._event(ev)
         return {"expired_rules": expired, "revoked_sessions": len(revoked), "pruned_protection_sources": pruned}
+
+    def _record_states(self) -> None:
+        """Audit every rule and approval that changed state, whoever or whatever changed it."""
+        if self.fw.state_error:     # rules missing because the store is down have not been removed
+            return
+        approvals = self.safety.all_approvals() if self.safety else []
+        for c in self.lifecycle.observe(self.fw.list(), approvals):
+            bad = c["to"] == "ENFORCEMENT_FAILED" or not c["valid"]
+            ev = {"type": "rule_state", "severity": "critical" if not c["valid"] else "high" if bad else "info",
+                  "rationale": f"{c['action']} {c['id']}: {c['from'] or 'new'} to {c['to']}" +
+                  ("" if c["valid"] else " (this change is not valid: please investigate)"), **c}
+            self.audit.append(ev)
+            if bad:
+                self.siem.send(ev)
+            self._event(ev)
 
     # ------------------------------------------------------------------ admin host management
     def _rules_for(self, ip: str) -> list[dict]:

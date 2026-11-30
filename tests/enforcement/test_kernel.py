@@ -9,7 +9,7 @@ from ngfw.firewall.enforcer import Enforcer, Rule, RuleError
 from ngfw.firewall.nft import EnforcementError
 from ngfw.state.store import MemoryStore
 
-from .conftest import (ATT4, ATT6, GW4, SRV4, SRV6, kernel, ping_ok, sh, tcp_ok, udp_echo_count,
+from .conftest import (ATT4, ATT6, GW4, SRV4, SRV6, in_ns, kernel, ping_ok, sh, tcp_ok, udp_echo_count,
                        udp_ok)
 
 
@@ -353,3 +353,118 @@ def test_command_line_stop_opens_traffic_with_broken_state_and_config():
     r = cli("emergency-stop", "--env", "/does/not/exist", NGFW_STATE="redis", REDIS_URL="redis://127.0.0.1:1/0")
     assert tcp_ok(SRV4)
     assert r.returncode == 1 and "STOP the CogniSecure service now" in r.stdout     # honest about the risk
+
+
+# ------------------------------------------------------------- awkward traffic (v2)
+def udp_big(dst):
+    """A 4,000-byte datagram, which must be split into fragments, echoed back whole."""
+    return in_ns("attacker", f"""
+import socket
+f = socket.AF_INET6 if ':' in {dst!r} else socket.AF_INET
+s = socket.socket(f, socket.SOCK_DGRAM); s.settimeout(1)
+try:
+    s.sendto(b'f' * 2000, ({dst!r}, 5353)); print(len(s.recv(9000)))
+except OSError:
+    print(0)""")
+
+
+@pytest.mark.parametrize("src,dst", [(ATT4, SRV4), (ATT6, SRV6)], ids=["ipv4", "ipv6"])
+def test_fragmented_traffic_is_blocked_and_restored(src, dst):
+    fw = live()
+    assert udp_big(dst) == "2000"                           # 2,000 bytes do not fit in one packet
+    assert sh(f"ip netns exec attacker ping -c1 -W1 -s 4000 {dst}", check=False).returncode == 0
+    r = fw.add(Rule("BLOCK", src_ip=src), strict=True)
+    assert udp_big(dst) == "0"
+    assert sh(f"ip netns exec attacker ping -c1 -W1 -s 4000 {dst}", check=False).returncode != 0
+    fw.remove(r.rule_id, strict=True)
+    assert udp_big(dst) == "2000"
+
+
+def test_malformed_packets_neither_pass_a_block_nor_break_the_firewall():
+    fw = live()
+    send = f"""
+import os, socket
+s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_RAW)
+src, dst = socket.inet_aton({ATT4!r}), socket.inet_aton({SRV4!r})
+for proto in (6, 17, 1, 47, 255):
+    for body in (b'', b'\\0', b'\\xff' * 7, os.urandom(60), b'\\0' * 12 + b'\\xf0\\xff' + b'\\0' * 6):
+        for frag in (0, 0x2000, 0x00ff):
+            n = 20 + len(body)
+            h = bytes([0x45, 0]) + n.to_bytes(2, 'big') + os.urandom(2) + frag.to_bytes(2, 'big') + bytes([64, proto, 0, 0])
+            try: s.sendto(h + src + dst + body, ({SRV4!r}, 0))
+            except OSError: pass
+print('sent')"""
+    assert in_ns("attacker", send) == "sent"
+    assert tcp_ok(SRV4) and udp_ok(SRV4)                    # normal traffic still works
+    r = fw.add(Rule("BLOCK", src_ip=ATT4), strict=True)
+    before = fw.backend.counters()[r.rule_id]
+    assert in_ns("attacker", send) == "sent"
+    assert fw.backend.counters()[r.rule_id] > before        # they reached the block and were dropped
+    assert not tcp_ok(SRV4) and tcp_ok(SRV6)
+    assert fw.reconcile() and fw.drift_repairs == 0
+
+
+def test_a_block_stops_a_connection_that_is_already_open():
+    fw = live()
+    code = f"""
+import socket, sys, time
+s = socket.create_connection(({SRV4!r}, 5999), timeout=2); s.settimeout(1.5)
+s.sendall(b'one'); print(s.recv(10).decode(), flush=True)
+sys.stdin.readline()
+s.sendall(b'two')
+try: print(s.recv(10).decode(), flush=True)
+except OSError: print('blocked', flush=True)"""
+    import subprocess
+    echo = subprocess.Popen(["ip", "netns", "exec", "server", "python", "-c", """
+import socket
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(('0.0.0.0', 5999)); s.listen()
+print('up', flush=True)
+c, _ = s.accept()
+while (d := c.recv(10)): c.sendall(d)"""], stdout=subprocess.PIPE, text=True)
+    try:
+        assert echo.stdout.readline().strip() == "up"
+        c = subprocess.Popen(["ip", "netns", "exec", "attacker", "python", "-c", code], text=True,
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        assert c.stdout.readline().strip() == "one"
+        fw.add(Rule("BLOCK", src_ip=ATT4), strict=True)
+        c.stdin.write("\n")
+        c.stdin.flush()
+        assert c.stdout.readline().strip() == "blocked"
+        c.wait(5)
+    finally:
+        echo.kill()
+
+
+def test_reused_source_ports_and_many_connections_at_once():
+    fw = live()
+    many = f"""
+import socket, concurrent.futures as cf
+def one(i):
+    s = socket.socket(); s.settimeout(1); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        if i < 5: s.bind(('', 45000 + i))
+        s.connect(({SRV4!r}, 80)); return s.recv(2) == b'ok'
+    except OSError: return False
+    finally: s.close()
+with cf.ThreadPoolExecutor(40) as ex: print(sum(ex.map(one, range(60))))"""
+    assert int(in_ns("attacker", many)) >= 55               # a reused port can briefly be in TIME_WAIT
+    r = fw.add(Rule("BLOCK", src_ip=ATT4), strict=True)
+    assert in_ns("attacker", many) == "0"
+    fw.remove(r.rule_id, strict=True)
+    assert int(in_ns("attacker", many)) >= 55
+
+
+def test_emergency_stop_state_in_the_kernel_and_after_restart():
+    store = MemoryStore()
+    fw = live(store=store)
+    r = fw.add(Rule("BLOCK", src_ip=ATT4), strict=True)
+    assert not tcp_ok(SRV4)
+    fw.emergency_disable()
+    assert state(fw, r) == "emergency_stop" and tcp_ok(SRV4) and "drop" not in kernel()
+    again = live(store=store)                               # a restarted process must not start blocking
+    for _ in range(3):
+        again.reconcile()
+        fw.expire()
+    assert state(again, r) == "emergency_stop" and tcp_ok(SRV4)
+    again.resume()
+    assert state(again, r) == "enforced" and not tcp_ok(SRV4)

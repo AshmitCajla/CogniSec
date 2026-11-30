@@ -4,7 +4,7 @@
 # Set FINAL=1 to rebuild the image first.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-export IMAGE="${IMAGE:-cognisecure/ngfw:1.2.0}"
+export IMAGE="${IMAGE:-cognisecure/ngfw:2.0.0-rc1}"
 OUT="${OUT:-$(mktemp -d)}"; mkdir -p "$OUT"; rows=(); worst=0
 run() { # name, command...
   local name=$1; shift; echo "== $name"

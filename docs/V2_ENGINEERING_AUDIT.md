@@ -53,7 +53,7 @@ working directory.
 | V21 | `capture/pcap_flows.py` | A second flow extractor differs from the live one: it guesses direction from the first packet and does not split flows when they close. (I) | Use one extractor |
 | V22 | `models/engine.py` | Whether each model in the ensemble helps was never measured against a simple baseline on realistic data. The old CIC results show Random Forest beating the ensemble on accuracy and macro F1. (I) | Ablation study. Serve only what helps |
 | V23 | Operations | No scheduled backups, log rotation or certificate-expiry warning. (I) | Implement and test |
-| V24 | Console | No automated browser tests, theme choice or separate pages for some required areas. (I) | Implement and test |
+| V24 | Console | No automated browser tests, or separate pages for some required areas. (I) *Corrected: this first said there was no theme choice. v1.2.0 already had light and dark themes.* | Implement and test |
 | V25 | Tests | Suites do not consistently fail when no tests run, or when a required test is skipped. (I) | Use one strict runner |
 | V26 | `integrations/connectors.py` | Nothing uses it. (I) | Keep it, and document it as unavailable |
 | V27 | DNS, TLS and QUIC | Live capture does not analyse DNS, or record TLS or QUIC details. (I) | Implement only what can be tested. Document the rest |

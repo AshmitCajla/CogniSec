@@ -5,7 +5,7 @@
 # One file covers watching an interface, protecting one machine and protecting a network.
 # The choice is in .env, made by setup:
 #   docker compose -f docker-compose.gateway.yml build
-#   docker run --rm -it --network host --user "$(id -u):$(id -g)" -v "$PWD:/out" cognisecure/ngfw:1.2.0 \
+#   docker run --rm -it --network host --user "$(id -u):$(id -g)" -v "$PWD:/out" cognisecure/ngfw:2.0.0-rc1 \
 #     python -m ngfw.cli setup --docker --mode gateway --interface eth1 \
 #       --data /var/lib/cognisecure --no-user --env /out/.env
 #   docker compose -f docker-compose.gateway.yml run --rm cognisecure python -m ngfw.cli doctor
@@ -20,7 +20,7 @@
 services:
   cognisecure:
     build: .
-    image: cognisecure/ngfw:1.2.0
+    image: cognisecure/ngfw:2.0.0-rc1
     network_mode: host
     user: "0:0"                             # nft, tcpdump and NFQUEUE need root, with only these rights:
     cap_drop: [ALL]

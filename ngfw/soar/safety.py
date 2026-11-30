@@ -231,9 +231,11 @@ class SafetyController:
     def reject(self, action_id: str, approver: str) -> PendingAction | None:
         return self._decide_once(action_id, "rejected", approver)
 
+    def all_approvals(self) -> list[dict]:
+        return self.store.hvals("approvals") if self.store else [p.to_dict() for p in self.pending.values()]
+
     def list_pending(self) -> list[dict]:
-        src = self.store.hvals("approvals") if self.store else [p.to_dict() for p in self.pending.values()]
-        return [p for p in src if p.get("status") == "pending"]
+        return [p for p in self.all_approvals() if p.get("status") == "pending"]
 
     def record_rollback(self, incident: str, rule_ids: list[str], revoked_user: str | None) -> None:
         self.rollback_log.append({"incident": incident, "rule_ids": rule_ids, "user": revoked_user, "ts": time.time()})

@@ -8,7 +8,7 @@ import jwt
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
-from .conftest import CSRF, PW
+from tests.conftest import CSRF, PW
 
 PUBLIC = {"/healthz", "/readyz", "/", "/attack", "/admin", "/api/v1/auth/token", "/authz/{path}"}
 FLOW = {"src_ip": "10.10.1.5", "dst_ip": "10.20.0.10", "dst_port": 443, "features": {"fwd_pkts": 3}}

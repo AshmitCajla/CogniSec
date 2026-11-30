@@ -84,8 +84,12 @@ def packets(pcap_path: str, skipped: Counter | None = None):
             yield raw, p
 
 
-def extract(pcap_path: str, idle_timeout_s: float = 120.0, skipped: Counter | None = None) -> list[dict]:
-    """Turn a capture into flows with the same tracker and settings as live monitoring.
+def extract(pcap_path: str, idle_timeout_s: float = 120.0, skipped: Counter | None = None,
+            as_reported: bool = False) -> list[dict]:
+    """Turn a capture into flows with the same tracker as live monitoring.
+
+    Flows are sorted by start time, or with ``as_reported`` kept in the order a live sensor would
+    report them. Features that depend on earlier flows need that order.
 
     TLS handshake details are attached as ``tls`` for investigation. They are not model features,
     because live capture does not provide them.
@@ -107,7 +111,8 @@ def extract(pcap_path: str, idle_timeout_s: float = 120.0, skipped: Counter | No
         if done:
             out.append(done)
     out.extend(tracker.prune_idle(float("inf")))
-    out.sort(key=lambda f: f["ts"])
+    if not as_reported:
+        out.sort(key=lambda f: f["ts"])
     for n, f in enumerate(out):
         f["flow_id"] = f"pcap-{n}"
     by_pair: dict[tuple, dict] = {}

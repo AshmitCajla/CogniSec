@@ -354,6 +354,8 @@ class Enforcer:
         return bool(self.mgmt_nets) and any(Rule._hit(n, ip) for n in self.mgmt_nets)
 
     def enforcement(self, rule_id: str) -> str:
+        if self.suspended:
+            return "emergency_stop"
         if not self.live:
             return "simulated"
         return "enforced" if rule_id in self._confirmed else "failed"

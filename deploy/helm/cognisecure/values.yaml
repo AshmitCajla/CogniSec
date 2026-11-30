@@ -1,6 +1,6 @@
 image:
   repository: cognisecure/ngfw
-  tag: "1.2.0"
+  tag: "2.0.0-rc1"
   pullPolicy: IfNotPresent
 
 # Create this Secret before installing (see docs/KUBERNETES_DEPLOYMENT.md). Required keys:

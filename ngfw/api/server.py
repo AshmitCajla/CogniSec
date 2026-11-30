@@ -18,6 +18,7 @@ import time
 
 import numpy as np
 import pandas as pd
+from collections import Counter
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
@@ -35,6 +36,7 @@ from .. import __version__
 from ..firewall.enforcer import Rule, RuleError
 from ..firewall.nft import EnforcementError
 from ..firewall.pipeline import NGFW
+from ..firewall.states import DECISIONS, FROM_ENFORCEMENT, RULE_STATES, TRANSITIONS
 from ..integrations import ext_authz
 from ..integrations.threatintel import ThreatIntel
 from ..models.engine import DetectionEngine
@@ -415,6 +417,18 @@ def delete_rule(rule_id: str, principal=Depends(require("admin"))) -> dict:
     if not ngfw().remove_rule(rule_id, principal.subject):
         raise HTTPException(404, "rule not found")
     return {"removed": rule_id}
+
+
+@app.get("/api/v1/firewall/states", tags=["firewall"])
+def firewall_states(limit: int = Query(100, ge=1, le=1000)) -> dict:
+    """What each state means, which changes are valid, and the most recent changes."""
+    n = ngfw()
+    counts = Counter(FROM_ENFORCEMENT[r["enforcement"]] for r in n.fw.list())
+    if n.safety:
+        counts["PENDING_APPROVAL"] = len(n.safety.list_pending())
+    return {"decisions": DECISIONS, "states": RULE_STATES, "counts": dict(counts),
+            "transitions": {k or "new": sorted(v) for k, v in TRANSITIONS.items()},
+            "history": n.lifecycle.history(limit)}
 
 
 @app.get("/api/v1/firewall/changes", tags=["firewall"])

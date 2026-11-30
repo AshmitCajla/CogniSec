@@ -98,6 +98,7 @@ Live events: WebSocket `/ws/events` (viewer role, same origin).
 | `POST /api/v1/firewall/changes/{change_id}/rollback` | admin | Rollback change |
 | `POST /api/v1/firewall/emergency-stop` | admin | Emergency stop |
 | `POST /api/v1/firewall/resume` | admin | Resume |
+| `GET /api/v1/firewall/states` | viewer | What each state means, which changes are valid, and the most recent changes. |
 | `GET /api/v1/firewall/status` | viewer | Firewall status |
 | `GET /api/v1/rules` | viewer | Rules |
 | `POST /api/v1/rules` | admin | Add rule |

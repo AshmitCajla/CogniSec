@@ -109,13 +109,14 @@ def test_full_journey(product):
     if p.plane == "capture":
         p.wait(lambda: any(a["src_ip"] == ATT4 and a.get("enforcement") == "suppressed" for a in p.get("/alerts")),
                40, "a shadow-mode alert")
-    else:
-        time.sleep(5)
+    else:       # v1.2.0 said nothing here: inline shadow-mode decisions were not reported
+        p.wait(lambda: any(e.get("src_ip") == ATT4 and e.get("enforcement") == "suppressed" and e.get("sensor")
+                           for e in p.get("/events?limit=2000")), 40, "an inline shadow-mode decision")
     assert tcp_ok(SRV4) and not p.rule_for(ATT4)
 
     # the administrator turns on assisted mode; the next scan is really blocked
     assert p.http("/api/v1/safety/mode?mode=assisted", {})[0] == 200
-    time.sleep(13)                          # the data plane picks up the mode; the old scan ages out
+    time.sleep(16)                          # the data plane picks up the mode; the old scan ages out
     started = time.time()
     scan(SRV4, 2000)
     p.wait(lambda: p.rule_for(ATT4), 40, "the attacker to be blocked")
@@ -167,6 +168,73 @@ def test_normal_traffic_is_never_blocked(product):
           f"misclassified {wrong}")
     assert sum(s["class_counts"].values()) >= 40            # traffic really was analysed
     assert p.get("/rules") == [] and tcp_ok(SRV4) and tcp_ok(SRV6)
+
+
+BROWSE = """
+import concurrent.futures as cf, socket, sys, time
+hosts = sys.argv[1:]
+def visit(i):
+    h = hosts[i % len(hosts)]
+    try:
+        s = socket.create_connection((h, 8088), timeout=3)
+        s.sendall(b'GET / HTTP/1.1\\r\\nHost: x\\r\\n\\r\\n'); ok = s.recv(100)[:2] == b'ok'; s.close(); return ok
+    except OSError: return False
+with cf.ThreadPoolExecutor(20) as ex: print(sum(ex.map(visit, range(240))))
+"""
+
+
+SITES = """
+import socket, threading, time
+def serve(f, a):
+    s = socket.socket(f); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    if f == socket.AF_INET6: s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+    s.bind((a, 8088)); s.listen(256)
+    if f == socket.AF_INET6: print('ready', flush=True)
+    while True:
+        c, _ = s.accept(); threading.Thread(target=reply, args=(c,), daemon=True).start()
+def reply(c):
+    c.recv(1000); c.sendall(b'ok' + b'x' * 5000); c.close()
+threading.Thread(target=serve, args=(socket.AF_INET, '0.0.0.0'), daemon=True).start()
+serve(socket.AF_INET6, '::')
+"""
+
+
+def test_busy_browsing_is_never_blocked(product):
+    """240 successful connections to 40 servers, 20 at a time. v1.2.0 blocked this in inline mode."""
+    p = product
+    p.http("/api/v1/safety/mode?mode=autonomous", {})
+    time.sleep(4)
+    more4, more6 = [f"10.99.2.{n}" for n in range(10, 30)], [f"fd99:2::{n}" for n in range(10, 30)]
+    for ip in more4:
+        subprocess.run(["ip", "-n", "server", "addr", "replace", f"{ip}/24", "dev", "eth0"], check=True)
+    for ip in more6:
+        subprocess.run(["ip", "-n", "server", "-6", "addr", "replace", f"{ip}/64", "dev", "eth0", "nodad"], check=True)
+    web = subprocess.Popen(["ip", "netns", "exec", "server", sys.executable, "-c", SITES],
+                           stdout=subprocess.PIPE, text=True)
+    try:
+        assert web.stdout.readline().strip() == "ready"
+        r = subprocess.run(["ip", "netns", "exec", "attacker", sys.executable, "-c", BROWSE, *more4, *more6],
+                           capture_output=True, text=True, timeout=60)
+    finally:
+        web.kill()
+    assert r.returncode == 0, r.stderr
+    done = int(r.stdout)
+    time.sleep(20)          # long enough for timeouts, idle flows and the API's own rules
+    print(f"\n{p.plane}: {done} of 240 connections succeeded, rules: {p.get('/rules')}")
+    assert done >= 235 and p.get("/rules") == []
+    assert tcp_ok(SRV4) and tcp_ok(SRV6)
+    sensor = p.get("/sensors")[0]
+    assert not sensor["stale"] and sensor["stats"]["flows_lost"] == 0 and sensor["stats"]["flows_sent"] > 200
+
+
+def test_trusted_device_is_never_blocked_even_when_scanning(product):
+    p = product
+    p.http("/api/v1/safety/mode?mode=autonomous", {})
+    assert p.http(f"/api/v1/hosts/{ATT4}/trust", {})[0] == 200
+    time.sleep(5)
+    scan(SRV4, 4000, 100)
+    time.sleep(22)
+    assert not p.rule_for(ATT4) and tcp_ok(SRV4)
 
 
 def test_ipv6_scan_is_blocked(product):
