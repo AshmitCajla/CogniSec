@@ -5,10 +5,22 @@ __pycache__/
 .venv/
 .DS_Store
 dashboard/node_modules/
+# built by `make ui` and by the Docker image
+dashboard/dist/
+# local configuration, state and backups: may hold secrets
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+artifacts/state/
+artifacts/backups/
+artifacts/audit/
 # downloaded datasets (several GB)
 data/
 # runtime output
-artifacts/audit*.jsonl
+artifacts/audit*.jsonl*
 artifacts/*.log
 # generated CA + private keys — never commit
 artifacts/fl_certs/

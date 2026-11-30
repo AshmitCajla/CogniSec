@@ -1,0 +1,281 @@
+import { useState } from 'react'
+import { api, num, pct, useApi, when, words } from '../api'
+import { Bars } from '../charts'
+import { Badge, Card, Field, Form, KeyValues, Load, Modal, Status, Table, Tile, useCan, useUi } from '../ui'
+import { enforcementState } from './monitor'
+
+const EXPIRY = [['300', '5 minutes'], ['3600', '1 hour'], ['86400', '1 day'], ['604800', '1 week'], ['', 'Never']]
+
+/* ------------------------------------------------------------------------------ firewall */
+function RuleForm({ rule, onSaved }) {
+  const ui = useUi()
+  const ttl = rule ? String(rule.ttl_seconds ?? '') : '3600'
+  return (
+    <Form submit={rule ? 'Save changes' : 'Add rule'} onSubmit={async (d) => {
+      const body = { action: d.action, src_ip: d.src_ip.trim() || null, dst_ip: d.dst_ip.trim() || null, proto: d.proto || null,
+        dst_port: d.dst_port ? Number(d.dst_port) : null, ttl_seconds: d.ttl ? Number(d.ttl) : null, reason: d.reason || 'manual' }
+      const disruptive = !['ALLOW', 'MONITOR'].includes(body.action)
+      const out = await ui.run(() => api(rule ? `/rules/${rule.rule_id}` : '/rules', { method: rule ? 'PUT' : 'POST', body }), {
+        confirm: disruptive && { title: `${words(body.action)} this traffic?`, action: 'Apply',
+          body: `${body.src_ip || 'Any source'} → ${body.dst_ip || 'any destination'}${body.dst_port ? `, port ${body.dst_port}` : ''}. Legitimate traffic that matches is affected too.` },
+        done: (r) => (r.enforcement === 'enforced' ? 'Rule is in the kernel.' : [`Rule saved as ${r.enforcement}. It does not affect traffic.`, 'warning']),
+      })
+      if (out) onSaved()
+      return out
+    }}>
+      <Field label="Action"><select name="action" defaultValue={rule?.action || 'BLOCK'}>
+        {['BLOCK', 'RATE_LIMIT', 'ISOLATE', 'MONITOR', 'ALLOW'].map((a) => <option key={a} value={a}>{words(a)}</option>)}</select></Field>
+      <Field label="Source" hint="IP address or network, for example 203.0.113.0/24"><input name="src_ip" maxLength={64} defaultValue={rule?.src_ip || ''} /></Field>
+      <Field label="Destination" hint="Leave blank to isolate a host"><input name="dst_ip" maxLength={64} defaultValue={rule?.dst_ip || ''} /></Field>
+      <Field label="Protocol"><select name="proto" defaultValue={rule?.proto || ''}><option value="">Any</option><option value="tcp">TCP</option><option value="udp">UDP</option><option value="icmp">ICMP</option></select></Field>
+      <Field label="Destination port"><input name="dst_port" type="number" min="1" max="65535" defaultValue={rule?.dst_port || ''} /></Field>
+      <Field label="Expires after"><select name="ttl" defaultValue={ttl}>
+        {!EXPIRY.some(([v]) => v === ttl) && <option value={ttl}>{num(ttl)} seconds (current)</option>}
+        {EXPIRY.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></Field>
+      <Field label="Reason"><input name="reason" maxLength={500} defaultValue={rule?.reason || ''} /></Field>
+    </Form>
+  )
+}
+
+export function Firewall() {
+  const rules = useApi('/rules', 4000)
+  const status = useApi('/firewall/status', 4000)
+  const changes = useApi('/firewall/changes', 8000)
+  const can = useCan()
+  const ui = useUi()
+  const [editing, setEditing] = useState(null)
+  const admin = can('admin')
+  const reload = () => { rules.reload(); status.reload(); changes.reload() }
+  const packets = status.data?.kernel_packets
+  return (
+    <>
+      <Load of={status}>{(s) => {
+        const [kind, text] = enforcementState(s)
+        return (
+          <Card title="Enforcement" sub={s.live ? 'Rules are applied to real traffic.' : 'Rules are recorded but do not affect traffic.'}
+            actions={admin && (s.suspended
+              ? <button className="danger" onClick={async () => { await ui.run(() => api('/firewall/resume', { method: 'POST', body: { confirm: 'RESUME' } }), {
+                confirm: { title: 'Resume enforcement?', type: 'RESUME', action: 'Resume', body: `${s.rules_desired} rules will be applied again. First fix the problem that led to the emergency stop.` },
+                done: (r) => (!r.healthy ? ['Enforcement could not resume. See the error on this page.', 'critical']
+                  : r.live ? 'Enforcement resumed.' : ['The stop is cancelled, but this server is not set up to enforce rules.', 'warning']) }); reload() }}>Resume enforcement</button>
+              : <button className="danger" onClick={async () => { await ui.run(() => api('/firewall/emergency-stop', { method: 'POST' }), {
+                confirm: { title: 'Stop all enforcement?', type: 'STOP', action: 'Stop enforcement', body: 'Removes every CogniSecure rule from the kernel, so blocked and isolated devices can communicate again. This lasts until someone resumes it, even after a restart.' },
+                done: ['Enforcement is stopped. The network is not protected by CogniSecure.', 'warning'] }); reload() }}>Emergency stop</button>)}>
+            <div className="tiles">
+              <Tile label="State" value={text} kind={kind} sub={s.kernel_error || s.state_error} />
+              <Tile label="Rules in the kernel" value={`${num(s.rules_enforced)} of ${num(s.rules_desired)}`} sub={s.last_sync ? `Last updated ${when(s.last_sync)}` : 'Never updated'} />
+              <Tile label="Outside changes repaired" value={num(s.drift_repairs)} sub="Since the service started" />
+              <Tile label="Protected management networks" value={num(s.management_networks.length)} sub={s.management_networks.join(', ') || 'None set'} />
+            </div>
+            {status.data.kernel_packets_error && <p className="notice critical">{status.data.kernel_packets_error}</p>}
+          </Card>)
+      }}</Load>
+      {admin && <Card title="Add a rule" sub="If several rules match, the most severe wins: isolate, block, rate limit, monitor, allow."><RuleForm onSaved={reload} /></Card>}
+      <Card title="Rules">
+        <Load of={rules}>{(rows) => (
+          <Table caption="Firewall rules" rows={rows} rowKey={(r) => r.rule_id} empty="No rules." columns={[
+            ['Action', (r) => <Status value={r.action} />, (r) => r.action],
+            ['Source', (r) => <code>{r.src_ip || 'any'}</code>, (r) => r.src_ip], ['Destination', (r) => <code>{r.dst_ip || 'any'}</code>, (r) => r.dst_ip],
+            ['Service', (r) => `${r.proto || 'any'}${r.dst_port ? ` / ${r.dst_port}` : ''}`],
+            ['Result', (r) => <Status value={r.enforcement} />, (r) => r.enforcement],
+            ['Packets matched', (r) => num(packets?.[r.rule_id]), (r) => packets?.[r.rule_id] ?? -1],
+            ['Created by', (r) => r.source, (r) => r.source], ['Reason', (r) => <span className="clip">{r.reason}</span>],
+            ['Expires', (r) => (r.expires ? when(r.expires) : 'Never'), (r) => r.expires ?? Infinity],
+            ['', (r) => admin && <div className="actions"><button className="ghost" onClick={() => setEditing(r)}>Edit</button>
+              <button className="ghost" onClick={async () => { if (await ui.run(() => api(`/rules/${r.rule_id}`, { method: 'DELETE' }), { done: 'Rule deleted.',
+                confirm: { title: 'Delete this rule?', action: 'Delete', body: 'Traffic it blocks or limits will flow again.' } })) reload() }}>Delete</button></div>],
+          ]} />)}</Load>
+      </Card>
+      <Card title="Operator changes" sub="Rolling back records a new change. It is refused if the rule no longer exists.">
+        <Load of={changes}>{(rows) => (
+          <Table caption="Rule changes" rows={rows} rowKey={(c) => c.id} empty="No operator changes in the last 90 days." columns={[
+            ['Time', (c) => when(c.ts)], ['By', (c) => c.by], ['Change', (c) => words(c.op)],
+            ['Before', (c) => <RuleText r={c.before} />], ['After', (c) => <RuleText r={c.after} />],
+            ['', (c) => admin && <button className="ghost" onClick={async () => { if (await ui.run(() => api(`/firewall/changes/${c.id}/rollback`, { method: 'POST' }), { done: 'Change rolled back.',
+              confirm: { title: 'Roll back this change?', action: 'Roll back', body: 'This can start or stop blocking traffic.' } })) reload() }}>Roll back</button>],
+          ]} />)}</Load>
+      </Card>
+      {editing && <Modal title="Edit rule" onClose={() => setEditing(null)}><RuleForm rule={editing} onSaved={() => { setEditing(null); reload() }} /></Modal>}
+    </>
+  )
+}
+const RuleText = ({ r }) => (r ? <span>{words(r.action)} <code>{r.src_ip || 'any'} → {r.dst_ip || 'any'}</code>{r.dst_port ? ` port ${r.dst_port}` : ''}</span> : '—')
+
+/* ---------------------------------------------------------------------------- zero trust */
+export function ZeroTrust() {
+  const can = useCan()
+  const ui = useUi()
+  const policy = useApi('/policy', 0)
+  const ids = useApi('/access/identities', 10000)
+  const posture = useApi('/posture', 10000)
+  const grants = useApi('/access/grants', 5000)
+  const sessions = useApi('/access/sessions', 5000)
+  const decisions = useApi('/access/decisions', 5000)
+  const risk = useApi('/risk?n=20', 8000)
+  const [result, setResult] = useState(null)
+  const act = async (path, opts, done, ...also) => {
+    const ok = await ui.run(() => api(path, opts), { done, confirm: opts.confirm })
+    if (ok) also.forEach((x) => x.reload())
+    return ok
+  }
+  const resources = Object.entries(policy.data?.resources || {})
+  const roles = Object.keys(policy.data?.roles || {})
+  const actions = [...new Set(resources.flatMap(([, r]) => r.actions))]
+  const Resource = () => <Field label="Resource"><select name="resource">{resources.map(([k]) => <option key={k}>{k}</option>)}</select></Field>
+  const Action = ({ name }) => <Field label="Action"><select name={name}>{actions.map((a) => <option key={a} value={a}>{words(a)}</option>)}</select></Field>
+  return (
+    <div className="grid">
+      <Card className="span-6" title="Identities" sub="Roles come from here, never from the request. Unknown people are denied.">
+        <Load of={ids}>{(rows) => <Table caption="Identities" rows={rows} rowKey={(i) => i.user} empty="No identities yet, so every access request is denied." columns={[
+          ['User', (i) => i.user, (i) => i.user], ['Role', (i) => words(i.role), (i) => i.role],
+          ['Status', (i) => <Badge kind={i.enabled ? 'good' : 'neutral'}>{i.enabled ? 'enabled' : 'disabled'}</Badge>],
+          ['', (i) => can('admin') && <div className="actions">
+            <button className="ghost" onClick={() => act('/access/identities', { method: 'PUT', body: { ...i, enabled: !i.enabled } }, 'Identity updated.', ids, sessions, grants)}>{i.enabled ? 'Disable' : 'Enable'}</button>
+            <button className="ghost" onClick={() => act(`/access/identities/${encodeURIComponent(i.user)}`, { method: 'DELETE', confirm: {
+              title: `Remove ${i.user}?`, action: 'Remove', body: 'Their sessions and grants end immediately.' } }, 'Identity removed.', ids, sessions, grants)}>Remove</button></div>],
+        ]} />}</Load>
+        {can('admin') && <Form submit="Save identity" onSubmit={(d) => act('/access/identities', { method: 'PUT', body: d }, 'Identity saved.', ids, sessions, grants)}>
+          <Field label="User"><input name="user" required maxLength={256} /></Field>
+          <Field label="Role"><select name="role">{roles.map((r) => <option key={r} value={r}>{words(r)}</option>)}</select></Field></Form>}
+      </Card>
+      <Card className="span-6" title="Device posture" sub="Devices with no record count as non-compliant.">
+        <Load of={posture}>{(rows) => <Table caption="Device posture" rows={rows} rowKey={(d) => d.device} columns={[
+          ['Device', (d) => <code>{d.device}</code>, (d) => d.device],
+          ['Posture', (d) => <Badge kind={d.compliant ? 'good' : 'critical'}>{d.compliant ? 'compliant' : 'non-compliant'}</Badge>, (d) => d.compliant],
+          ['Issue', (d) => d.issue || '—'], ['Reported by', (d) => d.source]]} />}</Load>
+        {can('analyst') && <Form submit="Save posture" onSubmit={(d) => act('/posture', { method: 'POST', body: [{ device: d.device, compliant: d.compliant === 'yes', issue: d.issue || null }] }, 'Posture saved.', posture, sessions)}>
+          <Field label="Device"><input name="device" required maxLength={256} /></Field>
+          <Field label="Compliant"><select name="compliant"><option value="yes">Yes</option><option value="no">No (ends its sensitive sessions)</option></select></Field>
+          <Field label="Issue"><input name="issue" maxLength={500} /></Field></Form>}
+      </Card>
+      <Card className="span-6" title="Resources" sub="Least-privilege roles and actions. Edit config/policy.yaml to change them.">
+        <Load of={policy}>{() => <Table caption="Protected resources" rows={resources} rowKey={(r) => r[0]} columns={[
+          ['Resource', (r) => r[0]], ['Sensitivity', (r) => words(r[1].sensitivity)], ['Roles', (r) => r[1].roles.join(', ')], ['Actions', (r) => r[1].actions.join(', ')],
+          ['Extra checks', (r) => [r[1].require_mfa && 'MFA', r[1].jit_only && 'temporary grant'].filter(Boolean).join(', ') || '—']]} />}</Load>
+      </Card>
+      <Card className="span-6" title="Behaviour risk" sub="People whose activity differs from their own normal pattern">
+        <Load of={risk}>{(rows) => <Table caption="Behaviour risk" rows={rows} rowKey={(r) => r.entity} columns={[
+          ['User', (r) => r.entity, (r) => r.entity], ['Risk (0–100)', (r) => num(r.risk), (r) => r.risk], ['Observations', (r) => num(r.observations), (r) => r.observations],
+          ['Why', (r) => Object.entries(r.factors).map(([k, v]) => `${words(k)} ${pct(v, 0)}`).join(', ') || '—']]} />}</Load>
+      </Card>
+      <Card className="span-12" title="Temporary access grants" sub="Just-in-time access that expires on its own">
+        <Load of={grants}>{(rows) => <Table caption="Grants" rows={rows} rowKey={(g) => g.grant_id} columns={[
+          ['User', (g) => g.user], ['Resource', (g) => g.resource], ['Actions', (g) => g.actions.join(', ')], ['Justification', (g) => g.justification],
+          ['Status', (g) => <Status value={g.status === 'APPROVED' && g.expires_at * 1000 < Date.now() ? 'EXPIRED' : g.status} />], ['Approved by', (g) => g.approver || '—'], ['Expires', (g) => when(g.expires_at)],
+          ['', (g) => can('analyst') && g.expires_at * 1000 > Date.now() && <div className="actions">
+            {g.status === 'PENDING' && <button onClick={() => act(`/access/jit/${g.grant_id}/approve`, { method: 'POST' }, 'Grant approved.', grants)}>Approve</button>}
+            {['PENDING', 'APPROVED'].includes(g.status) && <button className="ghost" onClick={() => act(`/access/jit/${g.grant_id}/revoke`, { method: 'POST', confirm: {
+              title: 'Revoke this grant?', action: 'Revoke', body: 'Sessions that depend on it end immediately.' } }, 'Grant revoked.', grants, sessions)}>Revoke</button>}</div>],
+        ]} />}</Load>
+        {can('analyst') && <Form submit="Request access" onSubmit={async (d) => {
+          const out = await ui.run(() => api('/access/jit', { method: 'POST', body: { ...d, actions: [d.action], minutes: Number(d.minutes) } }), {
+            done: (g) => (g.status === 'APPROVED' ? 'Access granted.' : g.status === 'PENDING' ? ['Waiting for someone to approve it.', 'warning'] : ['Refused: this person is not entitled to that access.', 'critical']) })
+          if (out) grants.reload()
+          return out
+        }}>
+          <Field label="User"><input name="user" required maxLength={256} /></Field><Resource /><Action name="action" />
+          <Field label="Minutes"><input name="minutes" type="number" min="1" max="120" defaultValue="30" required /></Field>
+          <Field label="Justification"><input name="justification" required minLength={3} maxLength={500} /></Field></Form>}
+      </Card>
+      <Card className="span-6" title="Active sessions">
+        <Load of={sessions}>{(rows) => <Table caption="Access sessions" rows={rows} rowKey={(s) => s.session_id} empty="No active sessions." columns={[
+          ['User', (s) => s.user], ['Resource', (s) => s.resource], ['Device', (s) => s.device], ['Expires', (s) => when(s.expires)],
+          ['', (s) => can('analyst') && <button className="ghost" onClick={() => act(`/access/sessions/${s.session_id}`, { method: 'DELETE', confirm: {
+            title: 'End this session?', action: 'End session', body: `${s.user} loses access to ${s.resource}.` } }, 'Session ended.', sessions)}>End</button>]]} />}</Load>
+      </Card>
+      <Card className="span-6" title="Access decisions" sub="Decided by this server since it started. The audit log keeps full history.">
+        <Load of={decisions}>{(rows) => <Table caption="Access decisions" rows={rows} rowKey={(d) => `${d.ts}${d.user}`} columns={[
+          ['Time', (d) => when(d.ts)], ['User', (d) => d.user], ['Resource', (d) => d.resource], ['Decision', (d) => <Status value={d.decision} />], ['Reason', (d) => d.reasons.at(-1)]]} />}</Load>
+      </Card>
+      {can('analyst') && <Card className="span-12" title="Evaluate an access request" sub="This is a real decision: if it is allowed, a session starts.">
+        <Form submit="Evaluate" onSubmit={async (d) => {
+          const out = await ui.run(() => api('/access/evaluate', { method: 'POST', body: { ...d, mfa_passed: d.mfa === 'yes' } }))
+          if (out) { setResult(out); decisions.reload(); sessions.reload() }
+        }}>
+          <Field label="User"><input name="user" required maxLength={256} /></Field><Field label="Device"><input name="device" required maxLength={256} /></Field>
+          <Resource /><Action name="action" /><Field label="MFA completed"><select name="mfa"><option value="no">No</option><option value="yes">Yes</option></select></Field></Form>
+        {result && <p className="notice" role="status"><Status value={result.decision} /> {result.reasons.join('. ')}</p>}
+      </Card>}
+    </div>
+  )
+}
+
+/* ---------------------------------------------------------------------------------- model */
+export function Model() {
+  const m = useApi('/model/status', 8000)
+  return (
+    <Load of={m}>{(d) => (<>
+      <div className="tiles">
+        <Tile label="Model version" value={<code>{d.version}</code>} sub={`${d.verified_files} files match the manifest${d.digest_pinned ? ', digest pinned' : ''}`} />
+        <Tile label="Health" value={d.errors ? `${num(d.errors)} errors` : 'No errors'} kind={d.errors ? 'critical' : 'good'} sub="Since the service started" />
+        <Tile label="Time per flow" value={`${num(d.latency_ms_p50, 2)} ms`} sub={`Median. 99th percentile ${num(d.latency_ms_p99, 2)} ms`} />
+        <Tile label="Input drift" value={!d.drift.configured ? 'Not set up' : !d.drift.ready ? 'Collecting data' : d.drift.retrain_recommended ? 'Retraining advised' : 'Within limits'}
+          kind={d.drift.ready ? (d.drift.retrain_recommended ? 'serious' : 'good') : undefined}
+          sub={d.drift.ready ? `${Object.keys(d.drift.drifted_features).length} inputs have drifted` : d.drift.configured ? `${num(d.drift.n)} of 500 flows` : 'No baseline for this model'} />
+      </div>
+      <div className="grid">
+        <Card className="span-6" title="Detections by type" sub="Since the service started"><Bars items={Object.entries(d.class_counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ key: words(k), value: v }))} /></Card>
+        <Card className="span-6" title="Confidence of recent decisions" sub="Number of flows in each confidence range"><Bars items={d.confidence_histogram.map((b) => ({ key: `${b.from * 100}–${b.to * 100}%`, value: b.count }))} /></Card>
+        {d.drift.ready && <Card className="span-6" title="Inputs that differ most from training" sub="Population stability index. Above 0.2 counts as drift."><Bars items={d.drift.worst.map(([k, v]) => ({ key: words(k), value: v }))} format={(v) => num(v, 2)} /></Card>}
+        <Card className="span-6" title="Test results from training" sub={`Measured on held-out ${d.dataset.name || ''} data. This is not a measurement of your network.`}>
+          <KeyValues items={[['Accuracy', pct(d.evaluation.accuracy, 2)], ['Threats detected', pct(d.evaluation.detection_rate, 2)], ['False positive rate', pct(d.evaluation.false_positive_rate, 2)],
+            ['Training flows', `${num(d.dataset.train)} (including balancing samples)`], ['Validation / test flows', `${num(d.dataset.val)} / ${num(d.dataset.test)}`], ['Alert threshold', num(d.threshold, 2)], ['Models combined', d.members.join(', ')], ['Built', when(d.created)]]} />
+          {d.evaluation.member_accuracy && <><h3>Accuracy of each model</h3><Bars max={1} items={Object.entries(d.evaluation.member_accuracy).map(([k, v]) => ({ key: k, value: v }))} format={(v) => pct(v)} /></>}
+          <p className="muted">Models cannot be trained or replaced from here. See the maintenance guide.</p>
+        </Card>
+      </div>
+    </>)}</Load>
+  )
+}
+
+/* ------------------------------------------------------------------------------- response */
+const MODES = { shadow: 'Records decisions. Never acts.', assisted: 'Acts on lower-impact steps. Asks before disruptive playbook steps.', autonomous: 'Acts on every step the guardrails allow.' }
+
+export function Response() {
+  const can = useCan()
+  const ui = useUi()
+  const summary = useApi('/summary', 4000)
+  const approvals = useApi(can('analyst') ? '/approvals' : null, 4000)
+  const runs = useApi('/soar/runs?limit=50', 5000)
+  const tickets = useApi('/soar/tickets?limit=50', 8000)
+  const books = useApi('/soar/playbooks', 0)
+  const [open, setOpen] = useState(null)
+  return (
+    <div className="grid">
+      <Card className="span-12" title="Automation level" sub="Guardrails apply in every mode. Scan and flood protections act without approval except in shadow mode.">
+        <Load of={summary}>{(s) => <div className="choices">{Object.entries(MODES).map(([mode, text]) => (
+          <button key={mode} className={`choice ${s.safety_mode === mode ? 'on' : ''}`} aria-pressed={s.safety_mode === mode} disabled={!can('admin') || s.safety_mode === mode}
+            onClick={async () => { if (await ui.run(() => api(`/safety/mode?mode=${mode}`, { method: 'POST' }), { done: `Automation is now ${mode}.`,
+              confirm: { title: `Switch to ${mode}?`, action: 'Switch', type: mode === 'autonomous' ? 'AUTONOMOUS' : undefined, safe: mode === 'shadow', body: text } })) summary.reload() }}>
+            <b>{words(mode)}{s.safety_mode === mode && ' (current)'}</b><span>{text}</span></button>))}</div>}</Load>
+      </Card>
+      {can('analyst') && <Card className="span-12" title="Waiting for approval">
+        <Load of={approvals}>{(rows) => <Table caption="Pending approvals" rows={rows} rowKey={(p) => p.id} empty="Nothing is waiting for approval." columns={[
+          ['Action', (p) => words(p.action)], ['Because of', (p) => words(p.event.label)], ['Source', (p) => <code>{p.event.src_ip}</code>], ['Destination', (p) => <code>{p.event.dst_ip}</code>],
+          ['Confidence', (p) => pct(p.event.confidence, 0)], ['Requested', (p) => when(p.proposed_at)],
+          ['', (p) => <div className="actions">
+            <button onClick={async () => { await ui.run(() => api(`/approvals/${p.id}/approve`, { method: 'POST' }), {
+              done: (r) => (r.status === 'executed' ? `Done: ${r.result}` : [`Failed: ${r.result}`, 'critical']),
+              confirm: { title: `${words(p.action)}?`, action: 'Approve', body: `Responds to ${words(p.event.label).toLowerCase()} between ${p.event.src_ip} and ${p.event.dst_ip}. This may interrupt legitimate traffic.` } }); approvals.reload() }}>Approve</button>
+            <button className="ghost" onClick={async () => { await ui.run(() => api(`/approvals/${p.id}/reject`, { method: 'POST' }), { done: 'Rejected. Nothing was changed.' }); approvals.reload() }}>Reject</button></div>]]} />}</Load>
+      </Card>}
+      <Card className="span-12" title="Response history" sub="This server, since it started. Failed firewall rules are retried automatically.">
+        <Load of={runs}>{(rows) => <Table caption="Playbook runs" rows={rows} rowKey={(r) => r.run_id} onRow={setOpen} empty="No playbooks have run." columns={[
+          ['Playbook', (r) => r.name], ['Trigger', (r) => words(r.trigger.label)], ['Source', (r) => <code>{r.trigger.src_ip}</code>],
+          ['Result', (r) => { const n = (s) => r.steps.filter((x) => x.status === s).length
+            return n('error') ? <Badge kind="critical">{n('error')} failed</Badge> : n('awaiting_approval') ? <Badge kind="warning">needed approval</Badge>
+              : n('ok') ? <Badge kind="good">completed</Badge> : <Badge>not executed</Badge> }],
+          ['Time', (r) => when(r.started), (r) => r.started],
+          ['', (r) => can('analyst') && <button className="ghost" onClick={() => ui.run(() => api(`/soar/rollback/${encodeURIComponent(r.trigger.flow_id)}`, { method: 'POST' }), {
+            done: (x) => (x.rules_removed ? `${x.rules_removed} rules removed.` : ['No active rules remain from this response.', 'warning']),
+            confirm: { title: 'Undo this response?', action: 'Undo', body: 'Removes the firewall rules it created. Ended sessions are not restored.' } })}>Undo rules</button>]]} />}</Load>
+      </Card>
+      <Card className="span-6" title="Incident tickets" sub="Kept in memory on this server. Track progress using the alert's status."><Load of={tickets}>{(rows) => <Table caption="Tickets" rows={rows} rowKey={(t) => `${t.ticket}${t.ts}`} empty="No tickets." columns={[
+        ['Ticket', (t) => t.ticket], ['Priority', (t) => t.priority, (t) => t.priority], ['Title', (t) => t.title], ['Opened', (t) => when(t.ts)]]} />}</Load></Card>
+      <Card className="span-6" title="Playbooks"><Load of={books}>{(rows) => <Table caption="Playbooks" rows={rows} rowKey={(p) => p.id} columns={[
+        ['Playbook', (p) => p.name], ['Runs for', (p) => p.triggers.map(words).join(', ')], ['Steps', (p) => p.steps.map(words).join(', ')]]} />}</Load></Card>
+      {open && <Modal wide title={open.name} onClose={() => setOpen(null)}><Table caption="Steps" rows={open.steps} rowKey={(s) => s.action} columns={[
+        ['Step', (s) => words(s.action)], ['Result', (s) => <Status value={s.status} />], ['Details', (s) => s.detail]]} /></Modal>}
+    </div>
+  )
+}

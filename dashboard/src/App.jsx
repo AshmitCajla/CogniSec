@@ -1,74 +1,108 @@
-import { useState } from 'react'
-import { api, usePoll, useEvents } from './api'
-import { Heatmap, Timeline, Topology } from './components/Charts'
-import { AccessPanel, AlertDetail, AlertFeed, ApprovalsPanel, IntelPanel, Kpis, ModelPanel, RiskTable, RulesPanel, SoarPanel } from './components/Panels'
+import { useEffect, useState } from 'react'
+import { api, setSignedOutHandler, useApi, useEvents } from './api'
+import { Audit, System } from './pages/admin'
+import { Firewall, Model, Response, ZeroTrust } from './pages/control'
+import { Devices, enforcementState, Network, Overview, Threats } from './pages/monitor'
+import { Badge, Field, Icon, Session, UiProvider } from './ui'
 
-function Card({ title, sub, children, className = '' }) {
+const PAGES = {
+  overview: ['Overview', Overview], network: ['Network', Network], threats: ['Threats', Threats], firewall: ['Firewall', Firewall],
+  devices: ['Devices', Devices], access: ['Zero Trust', ZeroTrust], model: ['AI model', Model], response: ['Response', Response],
+  audit: ['Audit', Audit], system: ['System', System],
+}
+
+const Logo = () => <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path className="logo" d="M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z" /><path d="m11 16 4 4 7-8" stroke="#fff" strokeWidth="2.6" fill="none" /></svg>
+
+function usePage() {
+  const read = () => (PAGES[location.hash.slice(2)] ? location.hash.slice(2) : 'overview')
+  const [page, set] = useState(read)
+  useEffect(() => {
+    const on = () => set(read())
+    addEventListener('hashchange', on)
+    return () => removeEventListener('hashchange', on)
+  }, [])
+  return page
+}
+
+function useTheme() {
+  const [theme, set] = useState(() => localStorage.getItem('cs-theme')
+    || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'))
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem('cs-theme', theme)       // a display preference; never credentials
+  }, [theme])
+  return [theme, () => set((t) => (t === 'dark' ? 'light' : 'dark'))]
+}
+
+function Login({ onDone }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
   return (
-    <section className={`card ${className}`}>
-      <header><h2>{title}</h2>{sub && <span className="muted small">{sub}</span>}</header>
-      {children}
-    </section>
+    <main className="login">
+      <form className="card form" onSubmit={async (e) => {
+        e.preventDefault()
+        const body = Object.fromEntries(new FormData(e.currentTarget))
+        setBusy(true); setError('')
+        try { await api('/auth/token', { method: 'POST', body }); onDone() } catch (err) { setError(err.message) } finally { setBusy(false) }
+      }}>
+        <div className="brand"><Logo /><h1>CogniSecure</h1></div>
+        {error && <p className="notice critical" role="alert"><Icon kind="critical" /> {error}</p>}
+        <Field label="Username"><input name="username" autoComplete="username" required autoFocus maxLength={64} /></Field>
+        <Field label="Password"><input name="password" type="password" autoComplete="current-password" required maxLength={256} /></Field>
+        <button disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+      </form>
+    </main>
+  )
+}
+
+function Shell({ me, onSignOut, theme, toggleTheme }) {
+  const page = usePage()
+  const stream = useEvents()
+  const fw = useApi('/firewall/status', 5000)
+  const [menu, setMenu] = useState(false)
+  const [title, Page] = PAGES[page]
+  const [kind, text] = fw.error ? ['critical', 'Status unavailable'] : fw.data ? enforcementState(fw.data) : ['neutral', 'Checking']
+  useEffect(() => { document.title = `${title} · CogniSecure`; setMenu(false) }, [title])
+  return (
+    <div className="shell">
+      <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main').focus() }}>Skip to content</a>
+      <aside className={menu ? 'open' : ''}>
+        <div className="brand"><Logo /><b>CogniSecure</b></div>
+        <nav aria-label="Main">{Object.entries(PAGES).map(([k, [t]]) => <a key={k} href={`#/${k}`} aria-current={k === page ? 'page' : undefined}>{t}</a>)}</nav>
+        <p className="muted">Version {me.version}</p>
+      </aside>
+      <div className="content">
+        <header className="topbar">
+          <button className="ghost menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>Menu</button>
+          <h1>{title}</h1>
+          <Badge kind={kind}>{text}</Badge>
+          {me.environment !== 'prod' && <Badge kind="warning">Non-production</Badge>}
+          <span className="spacer" />
+          <button className="ghost" onClick={toggleTheme}>{theme === 'dark' ? 'Light' : 'Dark'} theme</button>
+          <span className="muted">{me.username} ({me.role})</span>
+          {me.auth_enabled && <button className="ghost" onClick={onSignOut}>Sign out</button>}
+        </header>
+        {!me.auth_enabled && <p className="notice critical"><Icon kind="critical" /> Sign-in is turned off. Anyone who can open this page has full control. Use this only for local demos.</p>}
+        <main id="main" tabIndex={-1}><Page key={page} stream={stream} /></main>
+      </div>
+    </div>
   )
 }
 
 export default function App() {
-  const [summary, err] = usePoll('/summary', 1500)
-  const [timeline] = usePoll('/timeline?minutes=20', 3000)
-  const [heat] = usePoll('/heatmap', 3000)
-  const [topo] = usePoll('/topology?limit=140', 4000)
-  const [campaigns] = usePoll('/simulator/campaigns', 60000, [])
-  const events = useEvents()
-  const [sel, setSel] = useState(null)
-  const [filter, setFilter] = useState('threats')
-  const [camp, setCamp] = useState('')
-  const running = summary?.simulator?.running
-
+  const [theme, toggleTheme] = useTheme()
+  const [me, setMe] = useState(undefined)         // undefined: checking; null: signed out
+  const [error, setError] = useState('')
+  const check = () => api('/auth/me').then((m) => { setMe(m); setError('') })
+    .catch((e) => { if (e.status === 401) { setMe(null); setError('') } else setError(e.message) })
+  useEffect(() => { setSignedOutHandler(() => setMe(null)); check() }, [])
+  if (error && !me) return <main className="login"><div className="card"><p className="notice critical" role="alert">{error}</p><button onClick={check}>Try again</button></div></main>
+  if (me === undefined) return <main className="login" aria-busy="true"><p className="muted">Loading…</p></main>
+  if (me === null) return <Login onDone={check} />
   return (
-    <div className="app">
-      <header className="top">
-        <div className="brand">
-          <svg width="26" height="26" viewBox="0 0 32 32"><path d="M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z" fill="#22d3ee" /><path d="m11 16 4 4 7-8" stroke="#0b1220" strokeWidth="2.6" fill="none" /></svg>
-          <div><b>CogniSecure</b> <span className="muted">AI-Driven NGFW · Security Operations Center</span></div>
-        </div>
-        <div className="controls">
-          {err && <span className="err">backend: {err}</span>}
-          <span className={`status ${running ? 'on' : ''}`}>{running ? 'LIVE' : 'PAUSED'}</span>
-          {summary?.simulator?.campaign && <span className="muted small">last campaign: {summary.simulator.campaign}</span>}
-          <select value={camp} onChange={(e) => setCamp(e.target.value)}>
-            <option value="">Random attack</option>
-            {campaigns.map((c) => <option key={c}>{c}</option>)}
-          </select>
-          <button onClick={() => api(`/simulator/attack${camp ? `?campaign=${encodeURIComponent(camp)}` : ''}`, { method: 'POST' })}>Launch attack</button>
-          <button className="ghost" onClick={() => api(`/simulator/${running ? 'stop' : 'start'}`, { method: 'POST' })}>{running ? 'Pause' : 'Resume'} traffic</button>
-          <a className="ghost btnlink" href="/docs" target="_blank" rel="noreferrer">API</a>
-        </div>
-      </header>
-
-      <Kpis s={summary} />
-
-      <div className="grid">
-        <Card title="Threat activity" sub="flows per minute by detected class" className="span-8"><Timeline data={timeline} /></Card>
-        <Card title="Where threats land" sub="network segment × attack class" className="span-4"><Heatmap data={heat} /></Card>
-
-        <Card title="Network topology" sub="hosts clustered by segment · click a node to filter" className="span-7">
-          <Topology data={topo} onSelect={(ip) => setSel(events.threats.find((e) => e.type === 'flow' && (e.src_ip === ip || e.dst_ip === ip) && e.label !== 'BENIGN') || null)} />
-        </Card>
-        <Card title="Live alerts" sub="click an alert for the AI explanation" className="span-5">
-          <AlertFeed events={events} onSelect={setSel} filter={filter} setFilter={setFilter} />
-        </Card>
-
-        <Card title="Automated response (SOAR)" sub="playbook executions" className="span-4"><SoarPanel /></Card>
-        <Card title="Dynamic firewall rules" sub="AI & SOAR generated, auto-expiring" className="span-4"><RulesPanel /></Card>
-        <Card title="Detection model" sub="hybrid deep-learning ensemble" className="span-4"><ModelPanel s={summary} /></Card>
-
-        <Card title="Safe automation" sub="human-in-the-loop approvals · guardrails" className="span-4"><ApprovalsPanel /></Card>
-        <Card title="Threat intelligence & platform" sub="STIX/TAXII · MISP · shared state" className="span-4"><IntelPanel /></Card>
-        <Card title="Entity risk (UEBA)" sub="continuous behavioural risk scoring" className="span-4"><RiskTable /></Card>
-        <Card title="Zero Trust access" sub="policy decision point · JIT / JEA" className="span-6"><AccessPanel /></Card>
-      </div>
-      <footer className="muted small">CogniSecure · Capstone CPG 188 · Thapar Institute of Engineering & Technology</footer>
-      <AlertDetail e={sel} onClose={() => setSel(null)} />
-    </div>
+    <Session.Provider value={me}><UiProvider>
+      <Shell me={me} theme={theme} toggleTheme={toggleTheme}
+        onSignOut={() => api('/auth/logout', { method: 'POST' }).then(() => setMe(null)).catch((e) => setError(e.message))} />
+    </UiProvider></Session.Provider>
   )
 }
