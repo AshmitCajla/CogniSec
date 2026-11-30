@@ -1,0 +1,3 @@
+# Not a secret: an unsigned {"alg":"none"} token used to test that the API refuses such tokens.
+# This ignores one finding in one old commit. It does not turn off any rule.
+f856b4f0baf1098d31b8ff264f8415f3b07a7ec2:tests/security/test_api_security.py:jwt:55

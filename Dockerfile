@@ -20,7 +20,8 @@ FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PATH=/venv/bin:$PATH \
     NGFW_BIND=0.0.0.0 NGFW_AUDIT=/data/audit/audit.jsonl NGFW_STATE=sqlite NGFW_STATE_PATH=/data/state/cognisecure.db
 WORKDIR /app
-RUN apt-get update \
+# The base image can be older than Debian's latest security fixes, so install those too.
+RUN apt-get update && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends nftables iproute2 tcpdump libnetfilter-queue1 tini \
  && rm -rf /var/lib/apt/lists/* \
  && useradd -u 1000 -m app && install -d -o app -g app -m 0700 /data /data/audit /data/state

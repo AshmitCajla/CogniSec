@@ -96,7 +96,10 @@ def test_operations_api(api):
     assert api.get("/api/v1/system/interfaces", headers=root).json()
     assert isinstance(api.get("/api/v1/system/logs", headers=root).json(), list)
     m = api.get("/api/v1/model/status", headers=root).json()
-    assert m["version"] and m["verified_files"] == 11 and m["drift"]["configured"]
+    from ngfw.models.integrity import verify_model
+    shipped = verify_model(api.server.MODEL_DIR)
+    assert m["version"] == shipped["model_version"] and m["verified_files"] == len(shipped["files"]) >= 11
+    assert m["drift"]["configured"]
     assert api.post("/api/v1/firewall/emergency-stop", headers=root).json()["suspended"]
     assert api.post("/api/v1/firewall/resume", json={"confirm": "yes"}, headers=root).status_code == 422
     assert not api.post("/api/v1/firewall/resume", json={"confirm": "RESUME"}, headers=root).json()["suspended"]

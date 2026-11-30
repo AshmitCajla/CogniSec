@@ -234,7 +234,7 @@ def orchestrate(api: str, keep_up: bool) -> dict:
     os.makedirs(DEMO_DIR, exist_ok=True)
     marks: dict = {"api": api}
     print("[demo] building + starting the lab (attacker / gateway / victim)…")
-    subprocess.run([_docker(), "build", "-t", "cognisecure/ngfw:latest", "--build-arg", "TRAIN_AT_BUILD=0", "."],
+    subprocess.run([_docker(), "build", "-t", "cognisecure/ngfw:1.2.0", "."],
                    cwd=ROOT, check=True)
     _dc("up", "-d", "--build")
     try:

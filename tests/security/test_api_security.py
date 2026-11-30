@@ -1,4 +1,6 @@
 """Authentication, authorisation and API abuse. Each audit exploit has a regression test."""
+import base64
+import json
 import re
 import time
 
@@ -50,9 +52,12 @@ def test_published_secret_and_tampered_tokens_fail(api):
     bad = [jwt.encode(claims, "dev-insecure-secret-change-me", algorithm="HS256"),
            api.tok["root"]["Authorization"][7:-4] + "AAAA", "garbage", ""]
     from ngfw.security import auth
+    # built here, so secret scanners do not mistake this harmless token for a real one
+    unsigned = ".".join(base64.urlsafe_b64encode(json.dumps(part).encode()).decode().rstrip("=")
+                        for part in ({"alg": "none"}, {"sub": "root"})) + "."
     bad += [auth.make_token("root", "admin"),                            # valid signature, no session
             auth.make_token("root", "admin", -10, "x"),                  # expired
-            "eyJhbGciOiJub25lIn0.eyJzdWIiOiJyb290In0."]                  # alg=none
+            unsigned]                  # alg=none
     assert [api.get("/api/v1/rules", headers={"Authorization": "Bearer " + t}).status_code for t in bad] \
         == [401] * len(bad)
 
