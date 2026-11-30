@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import threading
 import time
 from typing import Any, Iterable
@@ -105,6 +106,67 @@ class MemoryStore(StateStore):
                 time.sleep(0.1)
 
 
+class SQLiteStore(MemoryStore):
+    """Durable single-node store (one file, no server). Safe across processes on one machine.
+
+    Rules, trust, users and approvals survive a restart. Publish/subscribe stays in-process.
+    """
+
+    def __init__(self, path: str) -> None:
+        super().__init__()
+        self.path = path
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        # create with owner-only permission before SQLite writes password hashes into it
+        os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
+        os.chmod(path, 0o600)
+        self._db = sqlite3.connect(path, timeout=10, check_same_thread=False, isolation_level=None)
+        self._db.execute("PRAGMA journal_mode=WAL")
+        self._db.execute("PRAGMA synchronous=FULL")
+        self._db.execute("CREATE TABLE IF NOT EXISTS kv (ns TEXT, k TEXT, v TEXT NOT NULL, exp REAL, "
+                         "PRIMARY KEY (ns, k))")
+        self._db.execute("CREATE TABLE IF NOT EXISTS ctr (ns TEXT, k TEXT, n INTEGER NOT NULL, PRIMARY KEY (ns, k))")
+        self._db.execute("PRAGMA user_version=1")       # schema version, for future migrations
+
+    def _q(self, sql: str, args: tuple = ()):
+        with self._lock:
+            return self._db.execute(sql, args).fetchall()
+
+    def hset(self, ns, key, value, ttl=None):
+        self._q("INSERT INTO kv VALUES (?,?,?,?) ON CONFLICT(ns,k) DO UPDATE SET v=excluded.v, exp=excluded.exp",
+                (ns, key, json.dumps(value), time.time() + ttl if ttl else None))
+
+    def hget(self, ns, key):
+        row = self._q("SELECT v FROM kv WHERE ns=? AND k=? AND (exp IS NULL OR exp>=?)", (ns, key, time.time()))
+        return json.loads(row[0][0]) if row else None
+
+    def hdel(self, ns, key):
+        return bool(self._q("DELETE FROM kv WHERE ns=? AND k=? RETURNING 1", (ns, key)))
+
+    def hvals(self, ns):
+        return [json.loads(v) for (v,) in
+                self._q("SELECT v FROM kv WHERE ns=? AND (exp IS NULL OR exp>=?)", (ns, time.time()))]
+
+    def expire_due(self, ns):
+        return len(self._q("DELETE FROM kv WHERE ns=? AND exp<? RETURNING 1", (ns, time.time())))
+
+    def incr(self, ns, key, by=1):
+        return self._q("INSERT INTO ctr VALUES (?,?,?) ON CONFLICT(ns,k) DO UPDATE SET n=n+excluded.n RETURNING n",
+                       (ns, key, by))[0][0]
+
+    def counters(self, ns):
+        return dict(self._q("SELECT k, n FROM ctr WHERE ns=?", (ns,)))
+
+    def backup(self, dest: str) -> None:
+        """Consistent copy while the service is running (uses SQLite's online backup)."""
+        os.close(os.open(dest, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600))
+        out = sqlite3.connect(dest)
+        try:
+            with self._lock:
+                self._db.backup(out)
+        finally:
+            out.close()
+
+
 class RedisStore(StateStore):
     def __init__(self, url: str | None = None, prefix: str = "cs") -> None:
         import redis
@@ -177,4 +239,8 @@ def make_store(backend: str | None = None) -> StateStore:
     backend = backend or os.getenv("NGFW_STATE", "memory")
     if backend == "redis":
         return RedisStore()
+    if backend == "sqlite":
+        return SQLiteStore(os.getenv("NGFW_STATE_PATH", "artifacts/state/cognisecure.db"))
+    if backend != "memory":
+        raise ValueError(f"NGFW_STATE must be memory, sqlite or redis, not {backend!r}")
     return MemoryStore()

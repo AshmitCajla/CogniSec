@@ -318,6 +318,9 @@ class Enforcer:
                 return str(net)
         return None
 
+    def is_mgmt(self, ip: str) -> bool:
+        return bool(self.mgmt_nets) and any(Rule._hit(n, ip) for n in self.mgmt_nets)
+
     def enforcement(self, rule_id: str) -> str:
         if not self.live:
             return "simulated"

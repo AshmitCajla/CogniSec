@@ -23,7 +23,7 @@ from ..soar.playbooks import SOAREngine
 from ..xai.explain import explain
 from ..zerotrust.pdp import PolicyDecisionPoint
 from ..zerotrust.ueba import UEBA
-from .enforcer import Enforcer, Rule
+from .enforcer import Enforcer, Rule, RuleError
 from .hosts import HostRegistry
 from .protections import ProtectionConfig, ProtectionEngine
 
@@ -67,6 +67,7 @@ class NGFW:
         self.ctx_seq: deque = deque(maxlen=context_window)
         self.src_alerts: Counter = Counter()
         self.lock = threading.Lock()
+        self.process_lock = threading.RLock()
         # dashboard state
         self.events: deque = deque(maxlen=2000)
         self.seq = 0
@@ -115,8 +116,41 @@ class NGFW:
                                                                  "src_ip", "dst_ip", "ts")})
         return ev
 
+    def _auto_rule(self, **kw) -> dict:
+        """The only way the pipeline may create a rule. Returns what really happened.
+
+        ``enforcement`` is enforced | simulated | failed | suppressed; only the first two count
+        towards the blocked and rate-limited totals.
+        """
+        try:
+            rule = Rule(**kw)
+            if self.safety is not None:
+                # destination-only rules act on the destination; otherwise the source is affected
+                ok, why = self.safety.gate_rule(rule.action, [rule.src_ip or rule.dst_ip])
+                if not ok:
+                    self.stats["suppressed"] += 1
+                    return {"enforcement": "suppressed", "enforcement_detail": why}
+            rule = self.fw.add(rule)
+        except RuleError as e:
+            self.stats["suppressed"] += 1
+            return {"enforcement": "suppressed", "enforcement_detail": str(e)}
+        state = self.fw.enforcement(rule.rule_id)
+        out = {"enforcement": state, "rule_id": rule.rule_id}
+        if state == "failed":
+            self.stats["enforcement_failures"] += 1
+            out["enforcement_detail"] = self.fw.kernel_error
+        else:
+            self.stats["rate_limited" if rule.action == "RATE_LIMIT" else "blocked"] += 1
+        return out
+
     # ------------------------------------------------------------------ main entry
     def process(self, df: pd.DataFrame, seqs: np.ndarray | None = None) -> list[dict]:
+        # Requests and the simulator run on different threads, and the model's graph context, the
+        # detectors and the counters are all shared, so batches are processed one at a time.
+        with self.process_lock:
+            return self._process(df, seqs)
+
+    def _process(self, df: pd.DataFrame, seqs: np.ndarray | None = None) -> list[dict]:
         if len(df) == 0:
             return []
         df = df.reset_index(drop=True)
@@ -184,11 +218,11 @@ class NGFW:
             # 1b) deterministic protection trip: enforce by source and skip the AI engine
             if i in prot:
                 v = prot[i]
-                self.fw.add(Rule(v.action, src_ip=src, reason=v.reason, source="protection",
-                                 ttl_seconds=v.ttl_seconds))
-                self.stats["blocked" if v.action in ("BLOCK", "ISOLATE") else "rate_limited"] += 1
+                outcome = self._auto_rule(action=v.action, src_ip=src, reason=v.reason, source="protection",
+                                          ttl_seconds=v.ttl_seconds)
                 self.stats["threats"] += 1
-                self.stats["protection_blocks"] += 1
+                if outcome["enforcement"] in ("enforced", "simulated"):
+                    self.stats["protection_blocks"] += 1
                 if "ground_truth" in base:
                     self.stats["tp" if base["ground_truth"] != "BENIGN" else "fp"] += 1
                 self.class_counts[v.label] += 1
@@ -197,7 +231,7 @@ class NGFW:
                            v.label)] += 1
                 ev = {**base, "type": "flow", "label": v.label, "action": v.action, "severity": "high",
                       "detector": v.detector, "confidence": 1.0, "threat_score": 1.0,
-                      "rationale": f"deterministic protection — {v.reason}"}
+                      "rationale": f"deterministic protection — {v.reason}", **outcome}
                 self.audit.append(ev)
                 self.siem.send(ev)
                 events.append(self._event(ev))
@@ -270,18 +304,25 @@ class NGFW:
                     ev["playbook"] = {"id": pb.pb_id, "name": pb.name, "run_id": run.run_id,
                                       "duration_ms": run.duration_ms, "steps": run.steps}
                     self.stats["playbooks_run"] += 1
+                    states = [s["status"] for s in run.steps if s["action"].startswith(("block_", "isolate_"))]
+                    if "error" in states:
+                        self.stats["enforcement_failures"] += 1
+                        ev["enforcement"] = "failed"
+                    elif "ok" in states:
+                        self.stats["blocked"] += 1
+                        ev["enforcement"] = "enforced" if self.fw.live else "simulated"
+                    else:
+                        ev["enforcement"] = ("awaiting_approval" if "awaiting_approval" in states else "suppressed")
                 else:
-                    self.fw.add(Rule("BLOCK", src_ip=src, dst_ip=dst, reason=f"{det.label} (policy)", source="rl",
-                                     ttl_seconds=1800))
-                self.stats["blocked"] += 1
+                    ev.update(self._auto_rule(action="BLOCK", src_ip=src, dst_ip=dst, reason=f"{det.label} (policy)",
+                                              source="rl", ttl_seconds=1800))
             elif action == "BLOCK":  # segmentation / threat-intel enforcement
                 reason = "threat-intel match" if ev.get("threat_intel") else f"{det.label} (segmentation)"
-                self.fw.add(Rule("BLOCK", src_ip=src, dst_ip=dst, reason=reason,
-                                 source="intel" if ev.get("threat_intel") else "segmentation", ttl_seconds=3600))
-                self.stats["blocked"] += 1
+                ev.update(self._auto_rule(action="BLOCK", src_ip=src, dst_ip=dst, reason=reason, ttl_seconds=3600,
+                                          source="intel" if ev.get("threat_intel") else "segmentation"))
             elif action == "RATE_LIMIT":
-                self.fw.add(Rule("RATE_LIMIT", src_ip=src, reason=f"{det.label} (policy)", source="rl", ttl_seconds=600))
-                self.stats["rate_limited"] += 1
+                ev.update(self._auto_rule(action="RATE_LIMIT", src_ip=src, reason=f"{det.label} (policy)",
+                                          source="rl", ttl_seconds=600))
             elif action == "MONITOR":
                 self.stats["monitored"] += 1
             else:
@@ -421,7 +462,8 @@ class NGFW:
             "audit_records": self.audit.count,
             "protection": {"blocks": s["protection_blocks"], "by_detector": dict(self.protect.stats),
                            "tracked_sources": self.protect.tracked_sources},
-            "model_errors": s["model_errors"],
+            "model_errors": s["model_errors"], "suppressed": s["suppressed"],
+            "enforcement_failures": s["enforcement_failures"], "enforcement": self.fw.status(),
         }
 
     def timeline_series(self, minutes: int = 30) -> list[dict]:

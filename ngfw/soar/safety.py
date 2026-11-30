@@ -16,10 +16,14 @@ firewall caused. This module adds the controls a real deployment needs before it
 from __future__ import annotations
 
 import ipaddress
+import os
+import threading
 import time
 import uuid
 from collections import deque
 from dataclasses import asdict, dataclass, field
+
+from ..netutil import is_internal
 
 DESTRUCTIVE = {"isolate_internal_host", "revoke_user_sessions", "block_destination",
                "rate_limit_internal_host", "block_source_to_service"}
@@ -47,10 +51,40 @@ class Guardrails:
             return False
         return any(a in n for n in self._nets)
 
+    @classmethod
+    def from_env(cls) -> "Guardrails":
+        """NGFW_PROTECTED_CIDRS and NGFW_ALLOWLIST_IPS are comma separated."""
+        def items(name):
+            return [v.strip() for v in os.getenv(name, "").split(",") if v.strip()]
+        kw = {"protected_cidrs": items("NGFW_PROTECTED_CIDRS")} if os.getenv("NGFW_PROTECTED_CIDRS") else {}
+        return cls(allowlist_ips=items("NGFW_ALLOWLIST_IPS"), **kw)
+
+    def check_rule(self, action: str, targets: list[str]) -> tuple[bool, str]:
+        """Guardrails for rules created outside a playbook (protections, policy, intel, ...)."""
+        for ip in targets:
+            if ip in self.allowlist_ips:
+                return False, f"{ip} is allow-listed; refusing automated {action}"
+            if self._protected(ip):
+                return False, f"{ip} is a protected asset; refusing automated {action}"
+        if action in ("BLOCK", "ISOLATE"):
+            return self._block_budget()
+        return True, "ok"
+
+    def _block_budget(self) -> tuple[bool, str]:
+        now = time.time()
+        self._blk = deque([t for t in self._blk if now - t < 60], maxlen=2000)
+        if len(self._blk) >= self.max_blocks_per_min:
+            return False, "rate cap: too many blocks per minute"
+        self._blk.append(now)
+        return True, "ok"
+
     def check(self, action: str, target_ip: str | None) -> tuple[bool, str]:
         now = time.time()
         if target_ip and target_ip in self.allowlist_ips:
             return False, f"{target_ip} is allow-listed; refusing to {action}"
+        if action in ("rate_limit_internal_host", "block_source_to_service", "rate_limit_source") \
+                and target_ip and self._protected(target_ip):
+            return False, f"{target_ip} is a protected asset; refusing automated {action}"
         if action == "isolate_internal_host":
             if target_ip and self._protected(target_ip):
                 return False, f"{target_ip} is a protected asset; isolation requires manual action"
@@ -61,10 +95,7 @@ class Guardrails:
         if action in ("block_source", "block_destination"):
             if target_ip and self._protected(target_ip):
                 return False, f"{target_ip} is a protected asset; refusing automated block"
-            self._blk = deque([t for t in self._blk if now - t < 60], maxlen=2000)
-            if len(self._blk) >= self.max_blocks_per_min:
-                return False, "rate cap: too many blocks per minute"
-            self._blk.append(now)
+            return self._block_budget()
         return True, "ok"
 
 
@@ -94,15 +125,34 @@ class SafetyController:
         self.pending: dict[str, PendingAction] = {}
         self.rollback_log: deque = deque(maxlen=1000)
         self.blocked_by_guardrail: deque = deque(maxlen=500)
+        self.lock = threading.RLock()
+
+    def gate_rule(self, action: str, targets: list[str]) -> tuple[bool, str]:
+        """Decide whether a rule created outside a playbook may be installed.
+
+        Every automated rule passes through here or :meth:`decide`, so ``shadow`` really means
+        nothing is enforced, and no detector can bypass the guardrails.
+        """
+        with self.lock:
+            if self.mode == "shadow":
+                return False, "shadow mode: decision recorded, not enforced"
+            ok, why = self.guardrails.check_rule(action, targets)
+            if not ok:
+                self.blocked_by_guardrail.append({"action": action, "target": ", ".join(targets), "reason": why,
+                                                  "ts": time.time()})
+            return ok, why
 
     def decide(self, action: str, params: dict, event: dict) -> tuple[str, PendingAction | None]:
         """Returns (disposition, pending?) where disposition is execute | queue | skip."""
+        if self.mode == "shadow":       # first, so simulated actions do not use up the rate caps
+            self.blocked_by_guardrail.append({"action": action, "target": None, "ts": time.time(),
+                                              "reason": "shadow mode: decision recorded, not enforced"})
+            return "skip", None
         target = self._target(action, params, event)
-        ok, why = self.guardrails.check(action, target)
+        with self.lock:
+            ok, why = self.guardrails.check(action, target)
         if not ok:
             self.blocked_by_guardrail.append({"action": action, "target": target, "reason": why, "ts": time.time()})
-            return "skip", None
-        if self.mode == "shadow":
             return "skip", None
         if self.mode == "assisted" and action in DESTRUCTIVE:
             pa = PendingAction(id=f"appr-{uuid.uuid4().hex[:8]}", playbook=event.get("playbook_id", "?"),
@@ -116,28 +166,44 @@ class SafetyController:
         return "execute", None
 
     def _target(self, action: str, params: dict, event: dict) -> str | None:
-        internal = event.get("src_ip", "")
+        src = event.get("src_ip", "")
         if action in ("isolate_internal_host", "rate_limit_internal_host", "revoke_user_sessions"):
-            return internal if str(internal).startswith("10.") else event.get("dst_ip")
+            return src if is_internal(src) else event.get("dst_ip")
+        if action == "block_external_peer":
+            return event.get("dst_ip") if is_internal(src) else src
         if action in ("block_destination",):
             return event.get("dst_ip")
         return event.get("src_ip")
 
+    def _get(self, action_id: str) -> PendingAction | None:
+        if self.store:                      # another worker may have decided it already
+            rec = self.store.hget("approvals", action_id)
+            return PendingAction(**rec) if rec else None
+        return self.pending.get(action_id)
+
+    def save(self, pa: PendingAction) -> None:
+        self.pending[pa.id] = pa
+        if self.store:
+            self.store.hset("approvals", pa.id, pa.to_dict(), ttl=86400)
+
+    def _decide_once(self, action_id: str, status: str, approver: str) -> PendingAction | None:
+        """Move a *pending* action to a final decision exactly once; otherwise return None."""
+        with self.lock:
+            pa = self._get(action_id)
+            if pa is None or pa.status != "pending":
+                return None
+            # atomic across workers: only the first caller gets 1
+            if self.store and self.store.incr("approval_claims", action_id) != 1:
+                return None
+            pa.status, pa.approver = status, approver
+            self.save(pa)
+            return pa
+
     def approve(self, action_id: str, approver: str) -> PendingAction | None:
-        pa = self.pending.get(action_id) or (PendingAction(**self.store.hget("approvals", action_id))
-                                             if self.store and self.store.hget("approvals", action_id) else None)
-        if pa and pa.status == "pending":
-            pa.status, pa.approver = "approved", approver
-            self.pending[action_id] = pa
-            if self.store:
-                self.store.hset("approvals", action_id, pa.to_dict(), ttl=86400)
-        return pa
+        return self._decide_once(action_id, "approved", approver)
 
     def reject(self, action_id: str, approver: str) -> PendingAction | None:
-        pa = self.pending.get(action_id)
-        if pa:
-            pa.status, pa.approver = "rejected", approver
-        return pa
+        return self._decide_once(action_id, "rejected", approver)
 
     def list_pending(self) -> list[dict]:
         src = self.store.hvals("approvals") if self.store else [p.to_dict() for p in self.pending.values()]

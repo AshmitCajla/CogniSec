@@ -13,6 +13,8 @@ from collections import deque
 from dataclasses import asdict, dataclass, field
 
 from ..firewall.enforcer import Enforcer, Rule
+from ..firewall.nft import EnforcementError
+from ..netutil import is_internal as _internal
 
 
 @dataclass
@@ -72,6 +74,7 @@ PLAYBOOKS: list[Playbook] = [
         Step("notify", {"channel": "appsec"}),
     ], "Block the attacker against the targeted service until the application is fixed."),
 ]
+ALLOWED_ACTIONS = frozenset(s.action for p in PLAYBOOKS for s in p.steps)
 PLAYBOOK_BY_LABEL = {lbl: pb for pb in PLAYBOOKS for lbl in pb.triggers}
 
 
@@ -88,10 +91,6 @@ class PlaybookRun:
 
     def to_dict(self) -> dict:
         return asdict(self)
-
-
-def _internal(ip: str) -> bool:
-    return ip.startswith("10.") or ip.startswith("192.168.") or ip.startswith("172.16.")
 
 
 class SOAREngine:
@@ -134,8 +133,7 @@ class SOAREngine:
                                   "detail": f"queued for analyst approval ({pa.id})", "ms": 0.0})
                     continue
             try:
-                detail = getattr(self, f"_a_{st.action}")(event, pb, **{k: v for k, v in st.params.items()
-                                                                        if k != "min_confidence"})
+                detail = self.execute(st.action, event, pb, st.params)
                 status = "ok"
             except Exception as e:  # a failing step must not stop containment
                 detail, status = str(e), "error"
@@ -150,11 +148,36 @@ class SOAREngine:
         return run
 
     # ------------------------------------------------------------------ actions
+    def execute(self, action: str, event: dict, pb, params: dict) -> str:
+        """Run one playbook action. Only actions named in a shipped playbook can ever run."""
+        if action not in ALLOWED_ACTIONS:
+            raise ValueError(f"unknown action {action!r}")
+        return getattr(self, f"_a_{action}")(event, pb, **{k: v for k, v in params.items()
+                                                           if k != "min_confidence"})
+
+    def execute_approved(self, pa) -> None:
+        """Run an approved action once, recording its real outcome and how to undo it."""
+        pb = next((p for p in PLAYBOOKS if p.pb_id == pa.playbook), None)
+        self._run_rules = []
+        try:
+            if pb is None:
+                raise ValueError(f"unknown playbook {pa.playbook!r}")
+            pa.result = self.execute(pa.action, pa.event, pb, pa.params)
+            pa.status = "executed"
+        except Exception as e:
+            pa.status, pa.result = "failed", str(e)
+        if self._run_rules:
+            self.safety.record_rollback(pa.event.get("flow_id") or pa.id, self._run_rules, pa.event.get("user"))
+        self.safety.save(pa)
+
     def _rule(self, action, pb, reason, ttl, **m) -> str:
         r = self.fw.add(Rule(action=action, reason=reason, source=f"soar:{pb.pb_id}", ttl_seconds=ttl, **m))
         if hasattr(self, "_run_rules"):
             self._run_rules.append(r.rule_id)
-        return f"{r.action} rule {r.rule_id}"
+        state = self.fw.enforcement(r.rule_id)
+        if state == "failed":       # housekeeping retries it, but it is not a successful block
+            raise EnforcementError(f"{r.action} rule {r.rule_id} is not in the kernel: {self.fw.kernel_error}")
+        return f"{r.action} rule {r.rule_id} ({state})"
 
     def _a_block_source(self, ev, pb, ttl=3600):
         return self._rule("BLOCK", pb, f"{ev['label']} source", ttl, src_ip=ev["src_ip"])

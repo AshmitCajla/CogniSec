@@ -61,7 +61,7 @@ def ngfw() -> NGFW:
             raise HTTPException(503, f"No trained model in {MODEL_DIR}. Run: python -m scripts.train")
         eng = DetectionEngine.load(MODEL_DIR)
         store = make_store(os.getenv("NGFW_STATE", "memory"))
-        safety = SafetyController(mode=os.getenv("NGFW_MODE", "assisted"), guardrails=Guardrails(), store=store)
+        safety = SafetyController(mode=os.getenv("NGFW_MODE", "assisted"), guardrails=Guardrails.from_env(), store=store)
         intel = ThreatIntel(store=store)
         if os.getenv("INTEL_STATIC") or os.getenv("TAXII_URL") or os.getenv("MISP_URL"):
             intel.start()
@@ -426,17 +426,11 @@ def approvals(principal=Depends(require("analyst"))) -> list[dict]:
 
 @app.post("/api/v1/approvals/{action_id}/approve", tags=["safety"])
 def approve(action_id: str, principal=Depends(require("analyst"))) -> dict:
-    pa = ngfw().safety.approve(action_id, principal.subject)
-    if not pa:
-        raise HTTPException(404, "no such pending action")
-    # execute the now-approved action via SOAR
     n = ngfw()
-    ev = pa.event
-    try:
-        detail = getattr(n.soar, f"_a_{pa.action}")(ev, type("P", (), {"pb_id": pa.playbook})(), **pa.params)
-        pa.status, pa.result = "executed", detail
-    except Exception as e:
-        pa.result = f"execution failed: {e}"
+    pa = n.safety.approve(action_id, principal.subject)
+    if not pa:
+        raise HTTPException(409, "not pending: it does not exist or has already been decided")
+    n.soar.execute_approved(pa)
     return pa.to_dict()
 
 
@@ -444,7 +438,7 @@ def approve(action_id: str, principal=Depends(require("analyst"))) -> dict:
 def reject(action_id: str, principal=Depends(require("analyst"))) -> dict:
     pa = ngfw().safety.reject(action_id, principal.subject)
     if not pa:
-        raise HTTPException(404, "no such pending action")
+        raise HTTPException(409, "not pending: it does not exist or has already been decided")
     return pa.to_dict()
 
 
