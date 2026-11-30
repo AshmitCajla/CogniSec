@@ -505,7 +505,9 @@ def test_health_shows_sensors_and_model_page_is_honest(open_as):
     expect(row(pg, "Sensors", "gw-inline")).to_contain_text("4")
     visit(pg, "model")
     main = pg.locator("main")
-    expect(main).to_contain_text("This is not a measurement of your network")
+    expect(main.get_by_text("This is not a measurement of your network").first).to_be_visible()
+    expect(main).to_contain_text("attacker shares an address with a normal user")
+    expect(main).to_contain_text("other networks may have many more false alarms")
     expect(main).to_contain_text("No, it only recommends")
     expect(main).to_contain_text("It cannot recognise any other kind of attack")
 

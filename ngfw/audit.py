@@ -60,6 +60,7 @@ class AuditLog:
         self.lost = 0               # records dropped because the backlog was full
         self.write_error: str | None = None
         self.backlog: deque = deque()
+        self._head_behind = False   # records are written, but the .head file is not up to date yet
         with self._exclusive():
             self._catch_up(repair=True)
             if self.count and not os.path.exists(path + ".head"):
@@ -121,7 +122,7 @@ class AuditLog:
     def flush(self) -> str:
         """Try to write everything that is waiting. Returns the last hash, or "" on failure."""
         with self.lock:
-            if not self.backlog and not self.lost:
+            if not self.backlog and not self.lost and not self._head_behind:
                 return ""
             try:
                 with self._exclusive():
@@ -131,10 +132,16 @@ class AuditLog:
                         self._write({"type": "audit_gap", "severity": "critical", "ts": time.time(), "lost_records": lost,
                                      "rationale": f"{lost} audit record(s) were lost while the log could not be written"})
                         self.lost -= lost
+                        self._update_head()
                     h = self.prev
                     while self.backlog:
                         h = self._write(self.backlog[0])
+                        # It is in the log now, so it must never be written again, even if the next
+                        # step fails. (On a full disk, the small .head file can fail by itself.)
                         self.backlog.popleft()
+                        self._update_head()
+                    if self._head_behind:
+                        self._update_head()
                 if self.write_error:
                     log.warning("the audit log can be written again")
                 self.write_error = None
@@ -162,8 +169,12 @@ class AuditLog:
         self._offset += len(line)
         self.prev = h
         self.count += 1
-        self._write_head()
         return h
+
+    def _update_head(self) -> None:
+        self._head_behind = True
+        self._write_head()
+        self._head_behind = False
 
     def status(self) -> dict:
         return {"healthy": self.write_error is None and not self.lost, "error": self.write_error,

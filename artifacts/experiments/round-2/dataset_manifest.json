@@ -1,0 +1,1604 @@
+{
+ "feature_version": "flow-v2.0",
+ "features": [
+  "duration_ms",
+  "fwd_pkts",
+  "bwd_pkts",
+  "fwd_data_bytes",
+  "bwd_data_bytes",
+  "fwd_data_per_pkt",
+  "bwd_data_per_pkt",
+  "data_per_s",
+  "pkts_per_s",
+  "iat_mean_ms",
+  "iat_std_ms",
+  "iat_max_ms",
+  "rst_cnt",
+  "fin_cnt",
+  "psh_ratio",
+  "proto_udp",
+  "outcome_established",
+  "outcome_empty",
+  "outcome_refused",
+  "outcome_unanswered",
+  "outcome_half_open",
+  "outcome_answered",
+  "outcome_one_way",
+  "dns_name_len",
+  "dns_name_entropy",
+  "ctx_flows_10s",
+  "ctx_flows_60s",
+  "ctx_hosts_60s",
+  "ctx_ports_60s",
+  "ctx_failed_ratio",
+  "ctx_same_target",
+  "ctx_same_target_data",
+  "ctx_dns_names"
+ ],
+ "provenance": {
+  "duration_ms": "last packet time - first packet time",
+  "fwd_pkts": "packets from the client",
+  "bwd_pkts": "packets from the server",
+  "fwd_data_bytes": "TCP/UDP payload bytes from the client",
+  "bwd_data_bytes": "TCP/UDP payload bytes from the server",
+  "fwd_data_per_pkt": "fwd_data_bytes / fwd_pkts",
+  "bwd_data_per_pkt": "bwd_data_bytes / bwd_pkts",
+  "data_per_s": "all payload bytes / duration (at least 1 ms)",
+  "pkts_per_s": "all packets / duration (at least 1 ms)",
+  "iat_mean_ms": "mean gap between packets, both directions",
+  "iat_std_ms": "standard deviation of the gaps",
+  "iat_max_ms": "longest gap",
+  "rst_cnt": "packets with RST",
+  "fin_cnt": "packets with FIN",
+  "psh_ratio": "packets with PSH / all packets",
+  "proto_udp": "1 for UDP, 0 for TCP",
+  "outcome_established": "1 if the flow ended as established",
+  "outcome_empty": "1 if the flow ended as empty",
+  "outcome_refused": "1 if the flow ended as refused",
+  "outcome_unanswered": "1 if the flow ended as unanswered",
+  "outcome_half_open": "1 if the flow ended as half_open",
+  "outcome_answered": "1 if the flow ended as answered",
+  "outcome_one_way": "1 if the flow ended as one_way",
+  "dns_name_len": "length of the first DNS name asked for, or 0",
+  "dns_name_entropy": "Shannon entropy of that name's characters, or 0",
+  "ctx_flows_10s": "this source's earlier flows in the last 10 s",
+  "ctx_flows_60s": "this source's earlier flows in the last 60 s",
+  "ctx_hosts_60s": "distinct servers in those 60 s",
+  "ctx_ports_60s": "distinct server ports in those 60 s (a count, not which ports)",
+  "ctx_failed_ratio": "share of those flows that failed",
+  "ctx_same_target": "those flows to this flow's server and port",
+  "ctx_same_target_data": "mean payload bytes of the flows to the same target",
+  "ctx_dns_names": "distinct DNS names asked for in those 60 s"
+ },
+ "idle_timeout_s": 15.0,
+ "class_ids": {
+  "BENIGN": 0,
+  "DOS": 1,
+  "DDOS": 2,
+  "PORTSCAN": 3,
+  "BRUTEFORCE": 4,
+  "WEB_ATTACK": 5,
+  "BOTNET_C2": 6,
+  "EXFILTRATION": 7,
+  "MALWARE_DELIVERY": 8,
+  "DNS_TUNNEL": 9,
+  "LATERAL_MOVEMENT": 10
+ },
+ "captures": [
+  {
+   "name": "calibrate-01",
+   "split": "calibrate",
+   "sha256": "595c10db75b7790dface540d4ef4e98bb808f2eed562708ed91f41d933886a0d",
+   "bytes": 52616639,
+   "flows": 10402,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "not_ip": 75,
+    "icmp": 144
+   },
+   "benign_outcomes": {
+    "established": 1649,
+    "refused": 39,
+    "answered": 227
+   },
+   "labels_by_tool": {
+    "hping_syn_flood": 4359,
+    "nmap_connect": 610,
+    "nmap_slow": 75,
+    "nmap_syn": 1115,
+    "nmap_udp": 227,
+    "normal": 4016
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 1.35,
+     "jitter_ms": 0.19,
+     "loss_pct": 0.67,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 44.38,
+     "jitter_ms": 5.07,
+     "loss_pct": 0.26,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 3.35,
+     "jitter_ms": 0.14,
+     "loss_pct": 0.35,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "calibrate-02",
+   "split": "calibrate",
+   "sha256": "db80f7916fba8c5d58be5ac1cec2717f28ca924dbed90fa1038fe3de19dd4d1e",
+   "bytes": 21850627,
+   "flows": 12748,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "icmp": 150,
+    "not_ip": 80
+   },
+   "benign_outcomes": {
+    "established": 1004,
+    "answered": 79,
+    "refused": 17
+   },
+   "labels_by_tool": {
+    "ab_http_flood": 5100,
+    "dns_tunnel_b32": 142,
+    "hping_udp_flood": 4919,
+    "hydra_ssh": 20,
+    "nmap_syn": 264,
+    "normal": 2303
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.56,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.49,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 36.31,
+     "jitter_ms": 5.3,
+     "loss_pct": 0.12,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "calibrate-03",
+   "split": "calibrate",
+   "sha256": "7f0360b56654b62495ffb836fdfa07ac5037801d53e152876e8a9ea39300bda0",
+   "bytes": 37109418,
+   "flows": 10689,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "not_ip": 61,
+    "icmp": 200
+   },
+   "benign_outcomes": {
+    "refused": 15,
+    "established": 1009,
+    "answered": 111
+   },
+   "labels_by_tool": {
+    "hping_syn_flood": 2948,
+    "hping_udp_flood": 4734,
+    "nmap_connect": 247,
+    "nmap_slow": 53,
+    "nmap_udp": 332,
+    "normal": 2375
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 14.89,
+     "jitter_ms": 2.81,
+     "loss_pct": 0.53,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 3.83,
+     "jitter_ms": 0.23,
+     "loss_pct": 0.5,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 1.06,
+     "jitter_ms": 0.15,
+     "loss_pct": 0.17,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "calibrate-04",
+   "split": "calibrate",
+   "sha256": "e09ddfd579a521df324f751aaab08ce31ae53e3ca51090638558f089c7f5d23e",
+   "bytes": 25739840,
+   "flows": 7564,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "not_ip": 74,
+    "icmp": 107
+   },
+   "benign_outcomes": {
+    "established": 972,
+    "refused": 4,
+    "answered": 168
+   },
+   "labels_by_tool": {
+    "ab_http_flood": 4318,
+    "dns_tunnel_b32": 84,
+    "hydra_ssh": 20,
+    "nmap_connect": 531,
+    "nmap_syn": 219,
+    "normal": 2392
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 15.38,
+     "jitter_ms": 2.58,
+     "loss_pct": 0.59,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.18,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.56,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "r2test-01",
+   "split": "test",
+   "sha256": "9e7d693be68e21cb252efc17cc0b5f7dc0bebc2de68eefefb6b5b587b202e79f",
+   "bytes": 64034784,
+   "flows": 10412,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "icmp": 155,
+    "not_ip": 67
+   },
+   "benign_outcomes": {
+    "established": 1362,
+    "refused": 25,
+    "answered": 291
+   },
+   "labels_by_tool": {
+    "hping_syn_flood": 4698,
+    "nmap_slow": 46,
+    "nmap_udp": 367,
+    "normal": 3548,
+    "nping_syn_flood": 1109,
+    "py_random_scan": 322,
+    "slowloris": 322
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 18.92,
+     "jitter_ms": 3.88,
+     "loss_pct": 0.2,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 7.98,
+     "jitter_ms": 1.23,
+     "loss_pct": 0.71,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 2.78,
+     "jitter_ms": 0.41,
+     "loss_pct": 0.23,
+     "applied": true
+    }
+   },
+   "held_out_tools": [
+    "nping_syn_flood",
+    "py_random_scan",
+    "slowloris"
+   ]
+  },
+  {
+   "name": "r2test-02",
+   "split": "test",
+   "sha256": "cbeed81a83e8f4a6ef4b28800525161c0afabdeb46cc928936ca010638636d46",
+   "bytes": 27509027,
+   "flows": 11211,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "icmp": 133,
+    "not_ip": 70
+   },
+   "benign_outcomes": {
+    "established": 1436,
+    "refused": 21,
+    "answered": 238
+   },
+   "labels_by_tool": {
+    "ab_http_flood": 5182,
+    "dns_tunnel_b32": 103,
+    "dns_tunnel_hex": 89,
+    "hydra_ssh": 28,
+    "normal": 3531,
+    "py_conn_flood": 2199,
+    "ssh_client_bruteforce": 79
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.3,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.79,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 0.36,
+     "jitter_ms": 0.01,
+     "loss_pct": 0.43,
+     "applied": true
+    }
+   },
+   "held_out_tools": [
+    "dns_tunnel_hex",
+    "py_conn_flood",
+    "ssh_client_bruteforce"
+   ]
+  },
+  {
+   "name": "r2test-03",
+   "split": "test",
+   "sha256": "cc1f8ffc1b4ed7620b97cc1a1d2eee718c30ff2ea926d97d652bb6c7c439d0ed",
+   "bytes": 29132800,
+   "flows": 5458,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "not_ip": 73,
+    "icmp": 119
+   },
+   "benign_outcomes": {
+    "established": 1176,
+    "refused": 27,
+    "answered": 122
+   },
+   "labels_by_tool": {
+    "nmap_connect": 543,
+    "nmap_slow": 58,
+    "nmap_udp": 421,
+    "normal": 2761,
+    "nping_syn_flood": 1090,
+    "py_random_scan": 411,
+    "slowloris": 174
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.05,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 38.8,
+     "jitter_ms": 2.94,
+     "loss_pct": 0.44,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 23.23,
+     "jitter_ms": 4.21,
+     "loss_pct": 0.28,
+     "applied": true
+    }
+   },
+   "held_out_tools": [
+    "nping_syn_flood",
+    "py_random_scan",
+    "slowloris"
+   ]
+  },
+  {
+   "name": "r2test-04",
+   "split": "test",
+   "sha256": "4fd77d7785f78a91ffe1b130a80d0b84f8a7eda270b8a4ebc2aee319fa8c4928",
+   "bytes": 83242264,
+   "flows": 14430,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "icmp": 185,
+    "not_ip": 73
+   },
+   "benign_outcomes": {
+    "established": 2003,
+    "refused": 55,
+    "answered": 267
+   },
+   "labels_by_tool": {
+    "ab_http_flood": 3235,
+    "dns_tunnel_hex": 143,
+    "hping_udp_flood": 4252,
+    "hydra_ssh": 26,
+    "normal": 4867,
+    "py_conn_flood": 1843,
+    "ssh_client_bruteforce": 64
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.24,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.09,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.39,
+     "applied": true
+    }
+   },
+   "held_out_tools": [
+    "dns_tunnel_hex",
+    "py_conn_flood",
+    "ssh_client_bruteforce"
+   ]
+  },
+  {
+   "name": "r2test-05",
+   "split": "test",
+   "sha256": "0b8a8c2a5a51ea9b8a76ecd0420e50678b2280a97d4853db0847034ed768bcc0",
+   "bytes": 46561867,
+   "flows": 5369,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "icmp": 131,
+    "not_ip": 73
+   },
+   "benign_outcomes": {
+    "refused": 29,
+    "established": 1276,
+    "answered": 197
+   },
+   "labels_by_tool": {
+    "nmap_connect": 231,
+    "nmap_syn": 902,
+    "nmap_udp": 168,
+    "normal": 3140,
+    "nping_syn_flood": 564,
+    "py_random_scan": 238,
+    "slowloris": 126
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 1.88,
+     "jitter_ms": 0.01,
+     "loss_pct": 0.08,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 1.8,
+     "jitter_ms": 0.38,
+     "loss_pct": 0.68,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 38.81,
+     "jitter_ms": 8.81,
+     "loss_pct": 0.35,
+     "applied": true
+    }
+   },
+   "held_out_tools": [
+    "nping_syn_flood",
+    "py_random_scan",
+    "slowloris"
+   ]
+  },
+  {
+   "name": "r2test-06",
+   "split": "test",
+   "sha256": "c8d092fe198f589320732227c5f2d15d671e406f7c775cd06f393ed0b3b9d928",
+   "bytes": 31088639,
+   "flows": 17803,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "icmp": 151,
+    "not_ip": 76
+   },
+   "benign_outcomes": {
+    "established": 1404,
+    "refused": 22,
+    "answered": 277
+   },
+   "labels_by_tool": {
+    "ab_http_flood": 4811,
+    "dns_tunnel_hex": 97,
+    "hping_syn_flood": 3165,
+    "hping_udp_flood": 3927,
+    "normal": 3577,
+    "py_conn_flood": 2156,
+    "ssh_client_bruteforce": 70
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 4.73,
+     "jitter_ms": 0.02,
+     "loss_pct": 0.14,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 58.41,
+     "jitter_ms": 0.37,
+     "loss_pct": 0.53,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 38.75,
+     "jitter_ms": 8.92,
+     "loss_pct": 0.48,
+     "applied": true
+    }
+   },
+   "held_out_tools": [
+    "dns_tunnel_hex",
+    "py_conn_flood",
+    "ssh_client_bruteforce"
+   ]
+  },
+  {
+   "name": "r2test-07",
+   "split": "test",
+   "sha256": "ad6dd1c2b70718818aa23017c2a78e4e6830275492a4766629aeae41dc3d75d8",
+   "bytes": 23446747,
+   "flows": 5926,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "icmp": 116,
+    "not_ip": 69
+   },
+   "benign_outcomes": {
+    "established": 1090,
+    "refused": 16,
+    "answered": 214
+   },
+   "labels_by_tool": {
+    "dns_tunnel_b32": 138,
+    "nmap_connect": 584,
+    "nmap_syn": 1040,
+    "normal": 2769,
+    "nping_syn_flood": 781,
+    "py_random_scan": 343,
+    "slowloris": 271
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.8,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.55,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 17.0,
+     "jitter_ms": 1.33,
+     "loss_pct": 0.4,
+     "applied": true
+    }
+   },
+   "held_out_tools": [
+    "nping_syn_flood",
+    "py_random_scan",
+    "slowloris"
+   ]
+  },
+  {
+   "name": "r2test-08",
+   "split": "test",
+   "sha256": "f8e27d8a2ab9c7ad55946b9680338efa51f364e76f79a00f62338390bc17c9db",
+   "bytes": 94371825,
+   "flows": 13181,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "not_ip": 67,
+    "icmp": 165
+   },
+   "benign_outcomes": {
+    "refused": 21,
+    "established": 1687,
+    "answered": 299
+   },
+   "labels_by_tool": {
+    "dns_tunnel_hex": 112,
+    "hping_syn_flood": 3255,
+    "hping_udp_flood": 2730,
+    "nmap_slow": 52,
+    "normal": 4229,
+    "py_conn_flood": 2756,
+    "ssh_client_bruteforce": 47
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 3.1,
+     "jitter_ms": 0.19,
+     "loss_pct": 0.53,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 25.82,
+     "jitter_ms": 0.14,
+     "loss_pct": 0.01,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 44.17,
+     "jitter_ms": 6.51,
+     "loss_pct": 0.42,
+     "applied": true
+    }
+   },
+   "held_out_tools": [
+    "dns_tunnel_hex",
+    "py_conn_flood",
+    "ssh_client_bruteforce"
+   ]
+  },
+  {
+   "name": "select-01",
+   "split": "select",
+   "sha256": "ec3a10a1287cadfe61b1810d81e450c39426c07e807e24b7adb46c9befa5875a",
+   "bytes": 25958260,
+   "flows": 7201,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "not_ip": 66,
+    "icmp": 126
+   },
+   "benign_outcomes": {
+    "established": 925,
+    "refused": 9,
+    "answered": 98
+   },
+   "labels_by_tool": {
+    "hping_syn_flood": 2749,
+    "nmap_connect": 565,
+    "nmap_slow": 54,
+    "nmap_syn": 1222,
+    "nmap_udp": 447,
+    "normal": 2164
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 52.72,
+     "jitter_ms": 6.31,
+     "loss_pct": 0.22,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.68,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 3.07,
+     "jitter_ms": 0.26,
+     "loss_pct": 0.24,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "select-02",
+   "split": "select",
+   "sha256": "b963763eb4574bd530582302d287a5746c76cd569925834dabbb534d906d842c",
+   "bytes": 50811702,
+   "flows": 11115,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "icmp": 130,
+    "not_ip": 73
+   },
+   "benign_outcomes": {
+    "established": 1402,
+    "refused": 23,
+    "answered": 300
+   },
+   "labels_by_tool": {
+    "ab_http_flood": 2467,
+    "dns_tunnel_b32": 121,
+    "hping_udp_flood": 4472,
+    "hydra_ssh": 30,
+    "nmap_syn": 423,
+    "normal": 3602
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 10.38,
+     "jitter_ms": 1.63,
+     "loss_pct": 0.77,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 33.53,
+     "jitter_ms": 2.47,
+     "loss_pct": 0.54,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 0.51,
+     "jitter_ms": 0.01,
+     "loss_pct": 0.27,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "select-03",
+   "split": "select",
+   "sha256": "aa914a3af69d630b72a76ed491e1c09ad005dfcfc4b1cd8f75698156ab9305e3",
+   "bytes": 19451380,
+   "flows": 8706,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "icmp": 187,
+    "not_ip": 60
+   },
+   "benign_outcomes": {
+    "established": 672,
+    "answered": 108,
+    "refused": 9
+   },
+   "labels_by_tool": {
+    "hping_syn_flood": 3868,
+    "hping_udp_flood": 2476,
+    "nmap_connect": 346,
+    "nmap_slow": 58,
+    "nmap_udp": 297,
+    "normal": 1661
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.43,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 4.39,
+     "jitter_ms": 0.7,
+     "loss_pct": 0.54,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 31.56,
+     "jitter_ms": 1.22,
+     "loss_pct": 0.44,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "select-04",
+   "split": "select",
+   "sha256": "0e52a2524e8e80bea675cd828196a7acf882bcf530df2b01d9bac5c308182f20",
+   "bytes": 35296970,
+   "flows": 8078,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "icmp": 88,
+    "not_ip": 70
+   },
+   "benign_outcomes": {
+    "refused": 12,
+    "established": 704,
+    "answered": 115
+   },
+   "labels_by_tool": {
+    "ab_http_flood": 5019,
+    "dns_tunnel_b32": 113,
+    "hydra_ssh": 14,
+    "nmap_connect": 350,
+    "nmap_syn": 841,
+    "normal": 1741
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 37.99,
+     "jitter_ms": 7.15,
+     "loss_pct": 0.24,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 0.78,
+     "jitter_ms": 0.05,
+     "loss_pct": 0.76,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 28.3,
+     "jitter_ms": 0.45,
+     "loss_pct": 0.06,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "train-01",
+   "split": "train",
+   "sha256": "1e995383a9a9e8192e562910205d796db498835cd8595cb5645f59ae339db4b8",
+   "bytes": 53201032,
+   "flows": 6930,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "icmp": 128,
+    "not_ip": 69
+   },
+   "benign_outcomes": {
+    "established": 1254,
+    "refused": 10,
+    "answered": 120
+   },
+   "labels_by_tool": {
+    "hping_syn_flood": 1917,
+    "nmap_connect": 583,
+    "nmap_slow": 68,
+    "nmap_syn": 1093,
+    "nmap_udp": 350,
+    "normal": 2919
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 15.71,
+     "jitter_ms": 1.83,
+     "loss_pct": 0.74,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.73,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 3.96,
+     "jitter_ms": 0.19,
+     "loss_pct": 0.06,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "train-02",
+   "split": "train",
+   "sha256": "0d6b7490284a475be4501106cd52ea6590524a0a1f93755c88a3db05be1de5a2",
+   "bytes": 36249508,
+   "flows": 9117,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "not_ip": 67,
+    "icmp": 121
+   },
+   "benign_outcomes": {
+    "refused": 13,
+    "established": 956,
+    "answered": 157
+   },
+   "labels_by_tool": {
+    "ab_http_flood": 1843,
+    "dns_tunnel_b32": 139,
+    "hping_udp_flood": 4206,
+    "hydra_ssh": 33,
+    "nmap_syn": 525,
+    "normal": 2371
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.44,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 1.08,
+     "jitter_ms": 0.01,
+     "loss_pct": 0.45,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 39.08,
+     "jitter_ms": 1.81,
+     "loss_pct": 0.71,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "train-03",
+   "split": "train",
+   "sha256": "e8de38f670d94c97e2b679c41503b45508ebc9d32a9d39c0b11e8935bedfd9df",
+   "bytes": 18723594,
+   "flows": 11192,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "icmp": 226,
+    "not_ip": 74
+   },
+   "benign_outcomes": {
+    "established": 849,
+    "refused": 5,
+    "answered": 261
+   },
+   "labels_by_tool": {
+    "hping_syn_flood": 3529,
+    "hping_udp_flood": 4525,
+    "nmap_connect": 460,
+    "nmap_slow": 60,
+    "nmap_udp": 268,
+    "normal": 2350
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 30.1,
+     "jitter_ms": 6.16,
+     "loss_pct": 0.56,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 55.18,
+     "jitter_ms": 5.27,
+     "loss_pct": 0.1,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.39,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "train-04",
+   "split": "train",
+   "sha256": "2b999e91f543042748072ef3b285cf299e43dde7cbde076854cb95b6bde387a5",
+   "bytes": 31716910,
+   "flows": 6126,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "icmp": 115,
+    "not_ip": 67
+   },
+   "benign_outcomes": {
+    "refused": 20,
+    "established": 1057,
+    "answered": 167
+   },
+   "labels_by_tool": {
+    "ab_http_flood": 1885,
+    "dns_tunnel_b32": 125,
+    "hydra_ssh": 22,
+    "nmap_connect": 706,
+    "nmap_syn": 756,
+    "normal": 2632
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 52.95,
+     "jitter_ms": 5.18,
+     "loss_pct": 0.62,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.73,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 0.91,
+     "jitter_ms": 0.01,
+     "loss_pct": 0.29,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "train-05",
+   "split": "train",
+   "sha256": "67517038df1d5d98859b3164f2eb695b5c44db24b109ad45ad04f8bab8e86653",
+   "bytes": 45808521,
+   "flows": 15705,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "not_ip": 70,
+    "icmp": 122
+   },
+   "benign_outcomes": {
+    "established": 1548,
+    "refused": 29,
+    "answered": 254
+   },
+   "labels_by_tool": {
+    "ab_http_flood": 5175,
+    "hping_syn_flood": 2735,
+    "hping_udp_flood": 3684,
+    "nmap_slow": 79,
+    "nmap_udp": 185,
+    "normal": 3847
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.76,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.68,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 4.47,
+     "jitter_ms": 0.19,
+     "loss_pct": 0.28,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "train-06",
+   "split": "train",
+   "sha256": "5807fb1fda59251a9ec69adeb12cc3b72efe1e6bc0b661cbd3d7fbdd7324383c",
+   "bytes": 62633295,
+   "flows": 6561,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "icmp": 175,
+    "not_ip": 81
+   },
+   "benign_outcomes": {
+    "established": 1833,
+    "refused": 31,
+    "answered": 328
+   },
+   "labels_by_tool": {
+    "dns_tunnel_b32": 145,
+    "hydra_ssh": 34,
+    "nmap_connect": 649,
+    "nmap_syn": 890,
+    "nmap_udp": 230,
+    "normal": 4613
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.44,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 2.49,
+     "jitter_ms": 0.12,
+     "loss_pct": 0.64,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 4.86,
+     "jitter_ms": 0.34,
+     "loss_pct": 0.59,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "train-07",
+   "split": "train",
+   "sha256": "243d2d2b89085a2924ad0ff5b75d553fe7a7b03060a0b3bb2b7e801881431742",
+   "bytes": 42110544,
+   "flows": 16587,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "not_ip": 72,
+    "icmp": 146
+   },
+   "benign_outcomes": {
+    "established": 1290,
+    "refused": 11,
+    "answered": 269
+   },
+   "labels_by_tool": {
+    "ab_http_flood": 4767,
+    "hping_syn_flood": 4621,
+    "hping_udp_flood": 3828,
+    "hydra_ssh": 20,
+    "nmap_slow": 53,
+    "normal": 3298
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 36.97,
+     "jitter_ms": 4.46,
+     "loss_pct": 0.53,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 12.58,
+     "jitter_ms": 0.79,
+     "loss_pct": 0.6,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 3.05,
+     "jitter_ms": 0.15,
+     "loss_pct": 0.68,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "train-08",
+   "split": "train",
+   "sha256": "a46ee0c01c2f7fe16b63761036529e95af6830fb797a7f452ec51d866b49fbe2",
+   "bytes": 30813663,
+   "flows": 4134,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "not_ip": 70,
+    "icmp": 143
+   },
+   "benign_outcomes": {
+    "refused": 17,
+    "established": 1089,
+    "answered": 258
+   },
+   "labels_by_tool": {
+    "dns_tunnel_b32": 132,
+    "nmap_connect": 325,
+    "nmap_slow": 47,
+    "nmap_syn": 421,
+    "nmap_udp": 357,
+    "normal": 2852
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 49.86,
+     "jitter_ms": 3.45,
+     "loss_pct": 0.31,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.14,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.74,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "train-09",
+   "split": "train",
+   "sha256": "49e947515878a12e093d99360bae8e2f3f62587b4dd0da01897952095b358465",
+   "bytes": 51938178,
+   "flows": 9115,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "icmp": 149,
+    "not_ip": 61
+   },
+   "benign_outcomes": {
+    "established": 1131,
+    "refused": 17,
+    "answered": 200
+   },
+   "labels_by_tool": {
+    "ab_http_flood": 1989,
+    "dns_tunnel_b32": 86,
+    "hping_syn_flood": 1861,
+    "hping_udp_flood": 2345,
+    "hydra_ssh": 15,
+    "normal": 2819
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 30.26,
+     "jitter_ms": 1.72,
+     "loss_pct": 0.05,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 21.43,
+     "jitter_ms": 1.26,
+     "loss_pct": 0.06,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 28.54,
+     "jitter_ms": 6.34,
+     "loss_pct": 0.13,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "train-10",
+   "split": "train",
+   "sha256": "b12c30ea21297464b1a455f5fd2fec82f2bee84fe41ca4a67f8a00b19876e572",
+   "bytes": 53862157,
+   "flows": 8755,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "not_ip": 70,
+    "icmp": 213
+   },
+   "benign_outcomes": {
+    "established": 1124,
+    "refused": 19,
+    "answered": 139
+   },
+   "labels_by_tool": {
+    "hping_syn_flood": 4583,
+    "nmap_connect": 460,
+    "nmap_slow": 67,
+    "nmap_syn": 649,
+    "nmap_udp": 298,
+    "normal": 2698
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 26.34,
+     "jitter_ms": 3.17,
+     "loss_pct": 0.2,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.44,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 11.4,
+     "jitter_ms": 0.43,
+     "loss_pct": 0.73,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "train-11",
+   "split": "train",
+   "sha256": "3a5d0f5b530878a7aba758a26c0c284d27b86f410146c1a37563079abfd9a87a",
+   "bytes": 55932166,
+   "flows": 12791,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "not_ip": 70,
+    "icmp": 99
+   },
+   "benign_outcomes": {
+    "refused": 20,
+    "established": 1376,
+    "answered": 219
+   },
+   "labels_by_tool": {
+    "ab_http_flood": 3710,
+    "dns_tunnel_b32": 126,
+    "hping_udp_flood": 4307,
+    "hydra_ssh": 20,
+    "nmap_syn": 1228,
+    "normal": 3400
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 4.17,
+     "jitter_ms": 0.41,
+     "loss_pct": 0.4,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 0,
+     "jitter_ms": 0.0,
+     "loss_pct": 0.56,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 1.08,
+     "jitter_ms": 0.1,
+     "loss_pct": 0.57,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "train-12",
+   "split": "train",
+   "sha256": "b52c4b16814a8c6c8b5fd40f07545f4688eaf3ba903af655536a5f87a51f6624",
+   "bytes": 23363507,
+   "flows": 11448,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "icmp": 139,
+    "not_ip": 70
+   },
+   "benign_outcomes": {
+    "established": 761,
+    "refused": 14,
+    "answered": 131
+   },
+   "labels_by_tool": {
+    "hping_syn_flood": 4860,
+    "hping_udp_flood": 4005,
+    "nmap_connect": 351,
+    "nmap_slow": 62,
+    "nmap_udp": 284,
+    "normal": 1886
+   },
+   "kind": "lab",
+   "network": {
+    "client": {
+     "delay_ms": 41.63,
+     "jitter_ms": 4.84,
+     "loss_pct": 0.24,
+     "applied": true
+    },
+    "attacker": {
+     "delay_ms": 2.22,
+     "jitter_ms": 0.25,
+     "loss_pct": 0.18,
+     "applied": true
+    },
+    "server": {
+     "delay_ms": 57.96,
+     "jitter_ms": 3.81,
+     "loss_pct": 0.36,
+     "applied": true
+    }
+   },
+   "held_out_tools": []
+  },
+  {
+   "name": "ctu-normal-20",
+   "split": "train",
+   "sha256": "c78a00728f115ab8fc495fd395894c43fd90cb61054eb9ef4f2d024658d5ffc5",
+   "bytes": 282415864,
+   "flows": 22796,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "not_ip": 105,
+    "icmp": 12
+   },
+   "benign_outcomes": {
+    "established": 5164,
+    "one_way": 85,
+    "answered": 14870,
+    "empty": 547,
+    "half_open": 8,
+    "unanswered": 17
+   },
+   "labels_by_tool": {
+    "normal": 22796
+   },
+   "kind": "public benign capture"
+  },
+  {
+   "name": "ctu-normal-27",
+   "split": "external_test",
+   "sha256": "41573eaf8775540e059e79bac4a683df02755f051646b54d368bdc5ea2390823",
+   "bytes": 444866158,
+   "flows": 41983,
+   "unlabelled_flows_left_out": 0,
+   "packets_not_inspected": {
+    "not_ip": 27,
+    "icmp": 14
+   },
+   "benign_outcomes": {
+    "established": 11032,
+    "one_way": 122,
+    "answered": 26025,
+    "empty": 1054,
+    "half_open": 9,
+    "unanswered": 61
+   },
+   "labels_by_tool": {
+    "normal": 41983
+   },
+   "kind": "public benign capture"
+  }
+ ],
+ "splits": {
+  "train": {
+   "flows": 124438,
+   "duplicates_removed": 16819,
+   "also_in_train": 0,
+   "identical_features_with_different_labels": 14,
+   "classes": {
+    "0": 47277,
+    "1": 66078,
+    "3": 10188,
+    "4": 143,
+    "9": 752
+   },
+   "captures": [
+    "ctu-normal-20",
+    "train-01",
+    "train-02",
+    "train-03",
+    "train-04",
+    "train-05",
+    "train-06",
+    "train-07",
+    "train-08",
+    "train-09",
+    "train-10",
+    "train-11",
+    "train-12"
+   ]
+  },
+  "select": {
+   "flows": 35100,
+   "duplicates_removed": 0,
+   "also_in_train": 539,
+   "identical_features_with_different_labels": 5,
+   "classes": {
+    "0": 9168,
+    "1": 21051,
+    "3": 4603,
+    "4": 44,
+    "9": 234
+   },
+   "captures": [
+    "select-01",
+    "select-02",
+    "select-03",
+    "select-04"
+   ]
+  },
+  "calibrate": {
+   "flows": 41403,
+   "duplicates_removed": 0,
+   "also_in_train": 640,
+   "identical_features_with_different_labels": 6,
+   "classes": {
+    "0": 11086,
+    "1": 26378,
+    "3": 3673,
+    "4": 40,
+    "9": 226
+   },
+   "captures": [
+    "calibrate-01",
+    "calibrate-02",
+    "calibrate-03",
+    "calibrate-04"
+   ]
+  },
+  "test": {
+   "flows": 83790,
+   "duplicates_removed": 0,
+   "also_in_train": 969,
+   "identical_features_with_different_labels": 14,
+   "classes": {
+    "0": 28422,
+    "1": 48646,
+    "3": 5726,
+    "4": 314,
+    "9": 682
+   },
+   "captures": [
+    "r2test-01",
+    "r2test-02",
+    "r2test-03",
+    "r2test-04",
+    "r2test-05",
+    "r2test-06",
+    "r2test-07",
+    "r2test-08"
+   ]
+  },
+  "external_test": {
+   "flows": 41983,
+   "duplicates_removed": 0,
+   "also_in_train": 69,
+   "identical_features_with_different_labels": 0,
+   "classes": {
+    "0": 41983
+   },
+   "captures": [
+    "ctu-normal-27"
+   ]
+  }
+ },
+ "files": {
+  "train.npz": "80f2c1981cedba663ff699443265d2c055e29a1e36fc037c0cda1474d0893576",
+  "select.npz": "2c8cdf0fdae3a8583940aa625bc9fed037dcdcfcd5f13906c978aa02e0a6f7e7",
+  "calibrate.npz": "aba608d086ef18eb70098d890062d7b9ca1278f6e33dd6df21d6e87e57f9bbb7",
+  "test.npz": "bc0b7bbb1ba0b4a73741be45455ee0ff379ed9f8210e523bbf8cf5cb8742968d",
+  "external_test.npz": "be788188fa8157cae2ef3954ce8bc6e121da7863a2e04702cdf0933573e8bcb4"
+ },
+ "dataset_id": "93173955a7e7"
+}

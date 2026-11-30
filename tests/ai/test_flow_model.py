@@ -229,7 +229,7 @@ def test_ai_verdicts_do_not_block_or_end_sessions_by_default(api, monkeypatch):
 
 # ------------------------------------------------------------------ the recorded evidence
 def test_the_shipped_model_matches_the_recorded_experiment(shipped):
-    with open(os.path.join(ROOT, "artifacts", "experiments", "flow-v2", "results.json")) as f:
+    with open(os.path.join(ROOT, "artifacts", "experiments", "round-2", "results.json")) as f:
         res = json.load(f)
     assert res["saved_model"] == shipped.manifest["model_version"]
     assert res["selection"]["chosen"] == shipped.name
@@ -237,3 +237,11 @@ def test_the_shipped_model_matches_the_recorded_experiment(shipped):
     caps = {k: set(v["captures"]) for k, v in res["splits"].items()}
     names = sorted(caps)
     assert all(not caps[a] & caps[b] for a in names for b in names if a < b)
+    assert all(c.startswith("r2test-") for c in caps["test"])       # the round 1 test data was not reused
+    with open(os.path.join(ROOT, "artifacts", "experiments", "round-1", "results.json")) as f:
+        assert json.load(f)["saved_model"] != shipped.manifest["model_version"]      # never ship round 1's
+
+
+def test_the_model_report_includes_the_hard_cases(shipped):
+    for k in ("test", "test_mixed", "test_cold", "external_test", "external_test_cold"):
+        assert shipped.metrics[k]["false_positive_rate"] is not None, k

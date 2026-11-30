@@ -26,44 +26,62 @@ and contain real recorded traffic. Open them only in a container with no network
 | `ctu-normal-27/2017_04_30-normal.pcap` | https://mcfp.felk.cvut.cz/publicDatasets/CTU-Normal-27/ | 444866158 | `41573eaf8775540e` |
 
 The laboratory does not publish hashes for these files. The full SHA-256 of the files we used is in
-`artifacts/experiments/flow-v2/dataset_manifest.json`.
+`artifacts/experiments/round-2/dataset_manifest.json`.
 
-## 2. Record the lab traffic (about 15 minutes)
+## 2. Record the lab traffic (about 20 minutes)
 
 ```bash
 python3 scripts/traffic_sessions.py "$DATA/lab-v2" --parallel 3
 ```
+```bash
+python3 scripts/traffic_sessions.py "$DATA/lab-v2" --parallel 3 --round2
+```
 
-Expect 28 sessions, 0 failed, and no sessions with dropped packets. Stopped partway? Run it again, and
-finished sessions are kept. **All attacks stay in containers with no network.** Session plans and random
-seeds are fixed, but timing is not, so a new recording gives **similar, not identical**, traffic.
+Expect 28 sessions, then 8 more, with 0 failed and no sessions with dropped packets. Stopped partway? Run
+it again, and finished sessions are kept. **All attacks stay in containers with no network.** Session
+plans and random seeds are fixed, but timing is not, so a new recording gives **similar, not identical**,
+traffic.
 
-## 3. Build the dataset (about 10 minutes)
+## 3. Build the datasets
 
 ```bash
 mkdir -p "$DATA/built" "$DATA/results"
 ```
+
+Round 1 (about 10 minutes):
+
 ```bash
 docker run --rm --network none --tmpfs /tmp -v "$PWD:/repo:ro" -v "$DATA:/in:ro" -v "$DATA/built:/out" \
   -w /repo -u root "$IMAGE" python -m ngfw.data.capture_dataset --lab /in/lab-v2 \
+  --only train-,select-,calibrate-,test- \
   --benign "ctu-normal-20=/in/ctu-normal-20/2017-04-30_win-normal.pcap:train" \
-  --benign "ctu-normal-27=/in/ctu-normal-27/2017_04_30-normal.pcap:external_test" --out /out/flow-v2
+  --benign "ctu-normal-27=/in/ctu-normal-27/2017_04_30-normal.pcap:external_test" --out /out/round-1
 ```
 
-Our dataset's ID is `c31542874909`. With the same captures, the rows should be identical. The ID also
-depends on file compression, so it can differ with other NumPy or zlib versions. The build stops if a
-capture is in two splits, a tool has no flows, or too much normal UDP is unanswered.
+For round 2, change `test-` to `r2test-`, add `--views`, and use `--out /out/round-2`.
+
+Each saved `dataset_manifest.json` has our dataset's ID. With the same captures, the rows should be
+identical. The ID also depends on file compression, so it can differ with other NumPy or zlib versions.
+The build stops if a capture is in two splits, a tool has no flows, or too much normal UDP is unanswered.
 
 ## 4. Run the experiments
 
 ```bash
-docker run --rm --network none --tmpfs /tmp -v "$PWD:/repo:ro" -v "$DATA/built/flow-v2:/data:ro" \
+docker run --rm --network none --tmpfs /tmp -v "$PWD:/repo:ro" -v "$DATA/built/round-1:/data:ro" \
   -v "$DATA/results:/out" -w /repo -u root "$IMAGE" python -u -m scripts.ai_experiments \
-  --data /data --out /out/new-run --model /out/new-model
+  --data /data --out /out/my-round-1 --model /out/my-round-1-model
+```
+```bash
+docker run --rm --network none --tmpfs /tmp -v "$PWD:/repo:ro" -v "$DATA/built/round-2:/data:ro" \
+  -v "$DATA/results:/out" -w /repo -u root "$IMAGE" python -u -m scripts.ai_round2 \
+  --data /data --out /out/my-round-2 --model /out/my-round-2-model
 ```
 
-This writes `new-run/results.json` (every number) and a verified model. It refuses to overwrite either.
-Small differences between processors are expected.
+The first compares all models, including the deep ones. The second produces the shipped model. Each
+writes `results.json` (every number) and a verified model, and refuses to overwrite either. The check for
+attackers sharing normal users' addresses in round 1 is `scripts/ai_exploratory.py`. Small differences
+between processors are expected. **Our round 1 training times include hours when the computer was
+asleep, so do not use them.**
 
 ## 5. Replay the rules
 
@@ -101,7 +119,7 @@ runner fails if tests are missing or skipped without approval. See [TEST_REPORTS
 
 | What | Where |
 |---|---|
-| All experiment results, and the dataset manifest | `artifacts/experiments/flow-v2/` |
+| All experiment results, and the dataset manifests | `artifacts/experiments/round-1/`, `round-2/` |
 | Rule replay results | `artifacts/experiments/rules/` |
 | The shipped model | `artifacts/flow_model/` |
 | Evidence that the v1.2.0 problems were real | `docs/research/evidence/v1.2.0-baseline/` |

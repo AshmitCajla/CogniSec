@@ -1,0 +1,747 @@
+{
+ "round": 2,
+ "dataset_id": "93173955a7e7",
+ "feature_version": "flow-v2.0",
+ "selection": {
+  "chosen": "gradient_boosting",
+  "best": 0.9556607079766058
+ },
+ "calibration": {
+  "calibration_sessions": [
+   "calibrate-01",
+   "calibrate-02"
+  ],
+  "threshold_sessions": [
+   "calibrate-03",
+   "calibrate-04"
+  ],
+  "threshold": 0.9201192511409534,
+  "target_fpr_in_each_view": 0.005,
+  "on_threshold_sessions": {
+   "cold": {
+    "tp": 420,
+    "fp": 1,
+    "fn": 238,
+    "tn": 208,
+    "accuracy": 0.7243367935409458,
+    "false_positive_rate": 0.004784688995215311,
+    "recall": 0.6382978723404256,
+    "false_negative_rate": 0.36170212765957444,
+    "precision": 0.997624703087886,
+    "f1": 0.778498609823911,
+    "roc_auc": 0.99653146405666,
+    "pr_auc": 0.9988873792283113,
+    "precision_at_prevalence": {
+     "0.01": 0.5740181268882175,
+     "0.001": 0.11780621160024801
+    }
+   },
+   "mixed": {
+    "tp": 6323,
+    "fp": 4,
+    "fn": 91,
+    "tn": 2275,
+    "accuracy": 0.9890716668583918,
+    "false_positive_rate": 0.0017551557700745941,
+    "recall": 0.9858122856251949,
+    "false_negative_rate": 0.01418771437480515,
+    "precision": 0.999367788841473,
+    "f1": 0.9925437563770505,
+    "roc_auc": 0.9999082606841413,
+    "pr_auc": 0.9999666814308941,
+    "precision_at_prevalence": {
+     "0.01": 0.8501513357385557,
+     "0.001": 0.3598888883921691
+    }
+   },
+   "normal": {
+    "tp": 6346,
+    "fp": 3,
+    "fn": 68,
+    "tn": 2276,
+    "accuracy": 0.9918325089152191,
+    "false_positive_rate": 0.0013163668275559457,
+    "recall": 0.9893981914561896,
+    "false_negative_rate": 0.010601808543810431,
+    "precision": 0.9995274846432509,
+    "f1": 0.9944370445819949,
+    "roc_auc": 0.9999607662209955,
+    "pr_auc": 0.999985899338518,
+    "precision_at_prevalence": {
+     "0.01": 0.883613323287404,
+     "0.001": 0.4293426935411454
+    }
+   }
+  }
+ },
+ "test": {
+  "flows": 39940,
+  "threshold": 0.9201192511409534,
+  "tp": 25140,
+  "fp": 16,
+  "fn": 1245,
+  "tn": 13539,
+  "accuracy": 0.9684276414621933,
+  "false_positive_rate": 0.0011803762449280708,
+  "recall": 0.9528140989198408,
+  "false_negative_rate": 0.04718590108015919,
+  "precision": 0.9993639688344729,
+  "f1": 0.975534040860674,
+  "roc_auc": 0.9982247424794738,
+  "pr_auc": 0.9991285193612367,
+  "precision_at_prevalence": {
+   "0.01": 0.8907540633323553,
+   "0.001": 0.4469088387945431
+  },
+  "interval_95_by_session": {
+   "sessions": 8,
+   "recall": [
+    0.9407001147120846,
+    0.959722546663969
+   ],
+   "false_positive_rate": [
+    0.0006776598147729839,
+    0.0016393862967633457
+   ]
+  },
+  "fpr_interval_95_wilson": [
+   0.0007267159308971192,
+   0.0019166957304648665
+  ],
+  "recall_by_tool": {
+   "ab_http_flood": {
+    "recall": 0.9979384712971773,
+    "flows": 6306,
+    "held_out": false
+   },
+   "dns_tunnel_b32": {
+    "recall": 1.0,
+    "flows": 116,
+    "held_out": false
+   },
+   "dns_tunnel_hex": {
+    "recall": 0.9905660377358491,
+    "flows": 212,
+    "held_out": true
+   },
+   "hping_syn_flood": {
+    "recall": 1.0,
+    "flows": 5295,
+    "held_out": false
+   },
+   "hping_udp_flood": {
+    "recall": 0.9944262925235441,
+    "flows": 5203,
+    "held_out": false
+   },
+   "hydra_ssh": {
+    "recall": 1.0,
+    "flows": 26,
+    "held_out": false
+   },
+   "nmap_connect": {
+    "recall": 0.9984544049459042,
+    "flows": 647,
+    "held_out": false
+   },
+   "nmap_slow": {
+    "recall": 0.971830985915493,
+    "flows": 71,
+    "held_out": false
+   },
+   "nmap_syn": {
+    "recall": 0.9978354978354979,
+    "flows": 924,
+    "held_out": false
+   },
+   "nmap_udp": {
+    "recall": 1.0,
+    "flows": 459,
+    "held_out": false
+   },
+   "nping_syn_flood": {
+    "recall": 0.9917501473187978,
+    "flows": 1697,
+    "held_out": true
+   },
+   "py_conn_flood": {
+    "recall": 0.8526093088857546,
+    "flows": 4254,
+    "held_out": true
+   },
+   "py_random_scan": {
+    "recall": 0.9935897435897436,
+    "flows": 624,
+    "held_out": true
+   },
+   "slowloris": {
+    "recall": 0.0,
+    "flows": 427,
+    "held_out": true
+   },
+   "ssh_client_bruteforce": {
+    "recall": 0.0,
+    "flows": 124,
+    "held_out": true
+   }
+  },
+  "mean_tool_recall_known": 0.9956095169464019,
+  "mean_tool_recall_held_out": 0.6380858729216908,
+  "per_class": {
+   "BENIGN": {
+    "precision": 0.9157873376623377,
+    "recall": 0.9988196237550719,
+    "f1": 0.95550301704365,
+    "flows": 13555
+   },
+   "DOS": {
+    "precision": 1.0,
+    "recall": 0.9521180226037442,
+    "f1": 0.9754717814999779,
+    "flows": 23182
+   },
+   "PORTSCAN": {
+    "precision": 0.9941434846266471,
+    "recall": 0.996697247706422,
+    "f1": 0.9954187282389592,
+    "flows": 2725
+   },
+   "BRUTEFORCE": {
+    "precision": 1.0,
+    "recall": 0.17333333333333334,
+    "f1": 0.29545454545454547,
+    "flows": 150
+   },
+   "DNS_TUNNEL": {
+    "precision": 1.0,
+    "recall": 0.9939024390243902,
+    "f1": 0.9969418960244648,
+    "flows": 328
+   }
+  },
+  "confusion_matrix": {
+   "labels": [
+    "BENIGN",
+    "DOS",
+    "PORTSCAN",
+    "BRUTEFORCE",
+    "DNS_TUNNEL"
+   ],
+   "rows_true_columns_predicted": [
+    [
+     13539,
+     0,
+     16,
+     0,
+     0
+    ],
+    [
+     1110,
+     22072,
+     0,
+     0,
+     0
+    ],
+    [
+     9,
+     0,
+     2716,
+     0,
+     0
+    ],
+    [
+     124,
+     0,
+     0,
+     26,
+     0
+    ],
+    [
+     2,
+     0,
+     0,
+     0,
+     326
+    ]
+   ]
+  },
+  "without_rows_seen_in_training": {
+   "flows": 39424,
+   "tp": 24637,
+   "fp": 14,
+   "fn": 1238,
+   "tn": 13535,
+   "accuracy": 0.9682426948051948,
+   "false_positive_rate": 0.0010332865894161932,
+   "recall": 0.9521545893719807,
+   "false_negative_rate": 0.04784541062801928,
+   "precision": 0.9994320717212284,
+   "f1": 0.9752206784625738,
+   "roc_auc": 0.9982103590367829,
+   "pr_auc": 0.9991056844822302,
+   "precision_at_prevalence": {
+    "0.01": 0.9029869827251595,
+    "0.001": 0.47981798153250504
+   }
+  },
+  "ece_after": 0.021526830715257874
+ },
+ "test_mixed": {
+  "flows": 39940,
+  "threshold": 0.9201192511409534,
+  "tp": 25017,
+  "fp": 23,
+  "fn": 1368,
+  "tn": 13532,
+  "accuracy": 0.965172759138708,
+  "false_positive_rate": 0.0016967908520841017,
+  "recall": 0.948152359295054,
+  "false_negative_rate": 0.05184764070494596,
+  "precision": 0.9990814696485623,
+  "f1": 0.9729508993680117,
+  "roc_auc": 0.9956429350674932,
+  "pr_auc": 0.9980096392049483,
+  "precision_at_prevalence": {
+   "0.01": 0.849496390236805,
+   "0.001": 0.3587075166098171
+  },
+  "interval_95_by_session": {
+   "sessions": 8,
+   "recall": [
+    0.9354767060913988,
+    0.9558061044357546
+   ],
+   "false_positive_rate": [
+    0.001065661119763915,
+    0.002328830926874709
+   ]
+  },
+  "fpr_interval_95_wilson": [
+   0.0011309625171161846,
+   0.0025449857290820747
+  ],
+  "recall_by_tool": {
+   "ab_http_flood": {
+    "recall": 0.9979384712971773,
+    "flows": 6306,
+    "held_out": false
+   },
+   "dns_tunnel_b32": {
+    "recall": 1.0,
+    "flows": 116,
+    "held_out": false
+   },
+   "dns_tunnel_hex": {
+    "recall": 0.9669811320754716,
+    "flows": 212,
+    "held_out": true
+   },
+   "hping_syn_flood": {
+    "recall": 1.0,
+    "flows": 5295,
+    "held_out": false
+   },
+   "hping_udp_flood": {
+    "recall": 0.9944262925235441,
+    "flows": 5203,
+    "held_out": false
+   },
+   "hydra_ssh": {
+    "recall": 1.0,
+    "flows": 26,
+    "held_out": false
+   },
+   "nmap_connect": {
+    "recall": 0.9922720247295209,
+    "flows": 647,
+    "held_out": false
+   },
+   "nmap_slow": {
+    "recall": 0.9014084507042254,
+    "flows": 71,
+    "held_out": false
+   },
+   "nmap_syn": {
+    "recall": 0.9978354978354979,
+    "flows": 924,
+    "held_out": false
+   },
+   "nmap_udp": {
+    "recall": 1.0,
+    "flows": 459,
+    "held_out": false
+   },
+   "nping_syn_flood": {
+    "recall": 0.9705362404242781,
+    "flows": 1697,
+    "held_out": true
+   },
+   "py_conn_flood": {
+    "recall": 0.8370944992947814,
+    "flows": 4254,
+    "held_out": true
+   },
+   "py_random_scan": {
+    "recall": 0.9823717948717948,
+    "flows": 624,
+    "held_out": true
+   },
+   "slowloris": {
+    "recall": 0.0,
+    "flows": 427,
+    "held_out": true
+   },
+   "ssh_client_bruteforce": {
+    "recall": 0.0,
+    "flows": 124,
+    "held_out": true
+   }
+  },
+  "mean_tool_recall_known": 0.9870978596766629,
+  "mean_tool_recall_held_out": 0.6261639444443877,
+  "per_class": {
+   "BENIGN": {
+    "precision": 0.9081879194630873,
+    "recall": 0.9983032091479159,
+    "f1": 0.9511157968722544,
+    "flows": 13555
+   },
+   "DOS": {
+    "precision": 1.0,
+    "recall": 0.9477180571132775,
+    "f1": 0.9731573352232459,
+    "flows": 23182
+   },
+   "PORTSCAN": {
+    "precision": 0.9915534337128168,
+    "recall": 0.9908256880733946,
+    "f1": 0.9911894273127754,
+    "flows": 2725
+   },
+   "BRUTEFORCE": {
+    "precision": 1.0,
+    "recall": 0.17333333333333334,
+    "f1": 0.29545454545454547,
+    "flows": 150
+   },
+   "DNS_TUNNEL": {
+    "precision": 1.0,
+    "recall": 0.9786585365853658,
+    "f1": 0.9892141756548536,
+    "flows": 328
+   }
+  },
+  "confusion_matrix": {
+   "labels": [
+    "BENIGN",
+    "DOS",
+    "PORTSCAN",
+    "BRUTEFORCE",
+    "DNS_TUNNEL"
+   ],
+   "rows_true_columns_predicted": [
+    [
+     13532,
+     0,
+     23,
+     0,
+     0
+    ],
+    [
+     1212,
+     21970,
+     0,
+     0,
+     0
+    ],
+    [
+     25,
+     0,
+     2700,
+     0,
+     0
+    ],
+    [
+     124,
+     0,
+     0,
+     26,
+     0
+    ],
+    [
+     7,
+     0,
+     0,
+     0,
+     321
+    ]
+   ]
+  },
+  "without_rows_seen_in_training": {
+   "flows": 39819,
+   "tp": 24902,
+   "fp": 22,
+   "fn": 1367,
+   "tn": 13528,
+   "accuracy": 0.9651171551269494,
+   "false_positive_rate": 0.0016236162361623616,
+   "recall": 0.9479614755034451,
+   "false_negative_rate": 0.05203852449655488,
+   "precision": 0.9991173166425935,
+   "f1": 0.9728673842126854,
+   "roc_auc": 0.9956404944079135,
+   "pr_auc": 0.9980019385631856,
+   "precision_at_prevalence": {
+    "0.01": 0.8550211217181913,
+    "0.001": 0.3688631937781617
+   }
+  },
+  "ece_after": 0.025318065089490437
+ },
+ "test_cold": {
+  "flows": 3910,
+  "threshold": 0.9201192511409534,
+  "tp": 1852,
+  "fp": 18,
+  "fn": 746,
+  "tn": 1294,
+  "accuracy": 0.8046035805626598,
+  "false_positive_rate": 0.013719512195121951,
+  "recall": 0.7128560431100847,
+  "false_negative_rate": 0.28714395688991534,
+  "precision": 0.9903743315508021,
+  "f1": 0.829006266786034,
+  "roc_auc": 0.9683331103663231,
+  "pr_auc": 0.9844852457988509,
+  "precision_at_prevalence": {
+   "0.01": 0.34419403183812924,
+   "0.001": 0.04943986476505411
+  },
+  "interval_95_by_session": {
+   "sessions": 8,
+   "recall": [
+    0.635431257273242,
+    0.8172024364481374
+   ],
+   "false_positive_rate": [
+    0.008263895195713378,
+    0.017556722680490012
+   ]
+  },
+  "fpr_interval_95_wilson": [
+   0.00869559633779392,
+   0.021582820152458403
+  ],
+  "recall_by_tool": {
+   "ab_http_flood": {
+    "recall": 0.9837662337662337,
+    "flows": 616,
+    "held_out": false
+   },
+   "dns_tunnel_b32": {
+    "recall": 1.0,
+    "flows": 9,
+    "held_out": false
+   },
+   "dns_tunnel_hex": {
+    "recall": 0.9411764705882353,
+    "flows": 17,
+    "held_out": true
+   },
+   "hping_syn_flood": {
+    "recall": 1.0,
+    "flows": 528,
+    "held_out": false
+   },
+   "hping_udp_flood": {
+    "recall": 0.6401590457256461,
+    "flows": 503,
+    "held_out": false
+   },
+   "hydra_ssh": {
+    "recall": 1.0,
+    "flows": 2,
+    "held_out": false
+   },
+   "nmap_connect": {
+    "recall": 0.84375,
+    "flows": 64,
+    "held_out": false
+   },
+   "nmap_slow": {
+    "recall": 0.5,
+    "flows": 14,
+    "held_out": false
+   },
+   "nmap_syn": {
+    "recall": 0.8191489361702128,
+    "flows": 94,
+    "held_out": false
+   },
+   "nmap_udp": {
+    "recall": 1.0,
+    "flows": 38,
+    "held_out": false
+   },
+   "nping_syn_flood": {
+    "recall": 1.0,
+    "flows": 150,
+    "held_out": true
+   },
+   "py_conn_flood": {
+    "recall": 0.0,
+    "flows": 446,
+    "held_out": true
+   },
+   "py_random_scan": {
+    "recall": 0.6515151515151515,
+    "flows": 66,
+    "held_out": true
+   },
+   "slowloris": {
+    "recall": 0.0,
+    "flows": 39,
+    "held_out": true
+   },
+   "ssh_client_bruteforce": {
+    "recall": 0.0,
+    "flows": 12,
+    "held_out": true
+   }
+  },
+  "mean_tool_recall_known": 0.8652026906291214,
+  "mean_tool_recall_held_out": 0.43211527035056446,
+  "per_class": {
+   "BENIGN": {
+    "precision": 0.634313725490196,
+    "recall": 0.9862804878048781,
+    "f1": 0.7720763723150358,
+    "flows": 1312
+   },
+   "DOS": {
+    "precision": 1.0,
+    "recall": 0.6906222611744084,
+    "f1": 0.8170036288232244,
+    "flows": 2282
+   },
+   "PORTSCAN": {
+    "precision": 0.8202247191011236,
+    "recall": 0.7934782608695652,
+    "f1": 0.8066298342541437,
+    "flows": 276
+   },
+   "BRUTEFORCE": {
+    "precision": 1.0,
+    "recall": 0.14285714285714285,
+    "f1": 0.25,
+    "flows": 14
+   },
+   "DNS_TUNNEL": {
+    "precision": 1.0,
+    "recall": 0.9615384615384616,
+    "f1": 0.9803921568627451,
+    "flows": 26
+   }
+  },
+  "confusion_matrix": {
+   "labels": [
+    "BENIGN",
+    "DOS",
+    "PORTSCAN",
+    "BRUTEFORCE",
+    "DNS_TUNNEL"
+   ],
+   "rows_true_columns_predicted": [
+    [
+     1294,
+     0,
+     18,
+     0,
+     0
+    ],
+    [
+     676,
+     1576,
+     30,
+     0,
+     0
+    ],
+    [
+     57,
+     0,
+     219,
+     0,
+     0
+    ],
+    [
+     12,
+     0,
+     0,
+     2,
+     0
+    ],
+    [
+     1,
+     0,
+     0,
+     0,
+     25
+    ]
+   ]
+  },
+  "without_rows_seen_in_training": {
+   "flows": 3578,
+   "tp": 1637,
+   "fp": 0,
+   "fn": 692,
+   "tn": 1249,
+   "accuracy": 0.8065958636109558,
+   "false_positive_rate": 0.0,
+   "recall": 0.7028767711464148,
+   "false_negative_rate": 0.2971232288535852,
+   "precision": 1.0,
+   "f1": 0.8255168935955622,
+   "roc_auc": 0.9699940287137395,
+   "pr_auc": 0.9850331175441449,
+   "precision_at_prevalence": {
+    "0.01": 1.0,
+    "0.001": 1.0
+   }
+  },
+  "ece_after": 0.126934174020901
+ },
+ "external_test": {
+  "flows": 38303,
+  "threshold": 0.9201192511409534,
+  "tp": 0,
+  "fp": 3,
+  "fn": 0,
+  "tn": 38300,
+  "accuracy": 0.9999216771532256,
+  "false_positive_rate": 7.83228467744041e-05,
+  "interval_95_by_session": {
+   "note": "only 1 capture(s): no session interval"
+  },
+  "fpr_interval_95_wilson": [
+   2.6636703313815383e-05,
+   0.00023027823900291167
+  ]
+ },
+ "external_test_cold": {
+  "flows": 3680,
+  "threshold": 0.9201192511409534,
+  "tp": 0,
+  "fp": 2,
+  "fn": 0,
+  "tn": 3678,
+  "accuracy": 0.9994565217391305,
+  "false_positive_rate": 0.0005434782608695652,
+  "interval_95_by_session": {
+   "note": "only 1 capture(s): no session interval"
+  },
+  "fpr_interval_95_wilson": [
+   0.00014905087604353683,
+   0.0019795965663437797
+  ]
+ }
+}

@@ -66,12 +66,11 @@ release:          ## build a verified release ZIP outside this repository
 	$(PY) scripts/release.py
 
 # ---- AI. DATA must be outside this repository.
-ai-dataset:       ## record the lab sessions: make ai-dataset DATA=/path/to/folder (about 15 minutes)
-	$(PY) scripts/traffic_sessions.py "$(DATA)"
-ai-benchmark:     ## run every experiment: make ai-benchmark DATA=/path/to/dataset OUT=/path/to/new/folder
-	docker run --rm --network none --tmpfs /tmp -v "$(CURDIR):/repo:ro" -v "$(DATA):/data:ro" \
-	  -v "$(dir $(abspath $(OUT))):/out" -w /repo -u root $(IMAGE) \
-	  python -W ignore -m scripts.ai_experiments --data /data --out "/out/$(notdir $(abspath $(OUT)))"
+ai-dataset:       ## record the lab sessions: make ai-dataset DATA=/path/to/folder (about 20 minutes)
+	$(PY) scripts/traffic_sessions.py "$(DATA)/lab-v2" && $(PY) scripts/traffic_sessions.py "$(DATA)/lab-v2" --round2
+ai-benchmark:     ## train and test the models: make ai-benchmark DATA=/path/to/folder (needs built/round-2)
+	docker run --rm --network none --tmpfs /tmp -v "$(CURDIR):/repo:ro" -v "$(DATA):/data" -w /repo -u root $(IMAGE) \
+	  python -u -W ignore -m scripts.ai_round2 --data /data/built/round-2 --out /data/results/benchmark --model /data/results/benchmark-model
 
 # ---- research
 train:            ## train on synthetic traffic, replacing artifacts/model

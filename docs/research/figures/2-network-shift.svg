@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 830 247" role="img" aria-label="What happens on a network that training did not include">
+<rect width="100%" height="100%" fill="#fcfcfb"/>
+<text x="16" y="28" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17" font-weight="600" fill="#0b0b0b">What happens on a network that training did not include</text>
+<text x="16" y="49" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#52514e">False alarms on CTU-Normal-27 for round 1 models. Lower is better.</text>
+<text x="16" y="66" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#52514e">With lab data alone, more complex models treated most of this real traffic as attacks.</text>
+<rect x="270" y="82" width="12" height="12" rx="2" fill="#2a78d6"/><text x="288" y="92" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#0b0b0b">Trained on lab data and a similar capture</text>
+<rect x="607.2" y="82" width="12" height="12" rx="2" fill="#eb6834"/><text x="625.2" y="92" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#0b0b0b">Trained on lab data only</text>
+<line x1="270.0" x2="270.0" y1="102" y2="235" stroke="#d8d6cf"/>
+<line x1="387.5" x2="387.5" y1="102" y2="235" stroke="#d8d6cf"/>
+<line x1="505.0" x2="505.0" y1="102" y2="235" stroke="#d8d6cf"/>
+<line x1="622.5" x2="622.5" y1="102" y2="235" stroke="#d8d6cf"/>
+<line x1="740.0" x2="740.0" y1="102" y2="235" stroke="#d8d6cf"/>
+<text x="260" y="125.0" text-anchor="end" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#0b0b0b">Logistic regression</text>
+<path d="M270 106h0.0a0.8 0.8 0 0 1 0.8 0.8v11.4a0.8 0.8 0 0 1 -0.8 0.8h-0.0z" fill="#2a78d6"><title>Logistic regression, Trained on lab data and a similar capture: 0.17%</title></path>
+<text x="276.8" y="116.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="11.5" fill="#0b0b0b">0.17%</text>
+<path d="M270 121h0.1a4.0 4.0 0 0 1 4.0 4.0v5.0a4.0 4.0 0 0 1 -4.0 4.0h-0.1z" fill="#eb6834"><title>Logistic regression, Trained on lab data only: 0.87%</title></path>
+<text x="280.1" y="131.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="11.5" fill="#0b0b0b">0.87%</text>
+<text x="260" y="168.0" text-anchor="end" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#0b0b0b">Gradient boosting</text>
+<path d="M270 149h0.0a0.9 0.9 0 0 1 0.9 0.9v11.2a0.9 0.9 0 0 1 -0.9 0.9h-0.0z" fill="#2a78d6"><title>Gradient boosting, Trained on lab data and a similar capture: 0.19%</title></path>
+<text x="276.9" y="159.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="11.5" fill="#0b0b0b">0.19%</text>
+<path d="M270 164h267.8a4.0 4.0 0 0 1 4.0 4.0v5.0a4.0 4.0 0 0 1 -4.0 4.0h-267.8z" fill="#eb6834"><title>Gradient boosting, Trained on lab data only: 57.8%</title></path>
+<text x="547.8" y="174.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="11.5" fill="#0b0b0b">57.8%</text>
+<text x="260" y="211.0" text-anchor="end" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#0b0b0b">Random forest</text>
+<path d="M270 192h0.0a1.1 1.1 0 0 1 1.1 1.1v10.9a1.1 1.1 0 0 1 -1.1 1.1h-0.0z" fill="#2a78d6"><title>Random forest, Trained on lab data and a similar capture: 0.22%</title></path>
+<text x="277.1" y="202.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="11.5" fill="#0b0b0b">0.22%</text>
+<path d="M270 207h353.0a4.0 4.0 0 0 1 4.0 4.0v5.0a4.0 4.0 0 0 1 -4.0 4.0h-353.0z" fill="#eb6834"><title>Random forest, Trained on lab data only: 76%</title></path>
+<text x="633.0" y="217.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="11.5" fill="#0b0b0b">76%</text>
+</svg>

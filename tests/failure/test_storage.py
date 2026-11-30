@@ -37,6 +37,22 @@ def test_records_wait_in_order_and_are_written_when_writing_works_again(tmp_path
     assert log.status()["healthy"] and AuditLog.verify(log.path, KEY)["valid"]
 
 
+def test_a_failed_head_update_never_duplicates_a_record(tmp_path, monkeypatch):
+    """Found by the real full-disk test: the record was saved, but the small .head file was not."""
+    log = AuditLog(str(tmp_path / "a.jsonl"), KEY)
+    real = log._write_head
+    monkeypatch.setattr(log, "_write_head", lambda: (_ for _ in ()).throw(OSError(28, "No space left")))
+    for n in range(4):
+        log.append({"n": n})
+    assert not log.status()["healthy"]
+    monkeypatch.setattr(log, "_write_head", real)
+    log.flush()
+    assert [r["record"]["n"] for r in log._iter()] == [0, 1, 2, 3]
+    assert log.status()["healthy"] and AuditLog.verify(log.path, KEY)["records_checked"] == 4
+    log.flush()
+    assert log.count == 4
+
+
 def test_lost_records_are_counted_in_the_log_itself(tmp_path, monkeypatch):
     monkeypatch.setattr("ngfw.audit.BACKLOG", 5)
     log, real = AuditLog(str(tmp_path / "a.jsonl"), KEY), os.write

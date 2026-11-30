@@ -1,0 +1,16 @@
+{
+ "code_version": "2.0.0-rc1",
+ "note": "simulated; nothing was blocked",
+ "captures": {
+  "2017-04-30_win-normal.pcap": {
+   "packets": 402607,
+   "decisions": [],
+   "seconds": 43.3
+  },
+  "2017_04_30-normal.pcap": {
+   "packets": 754052,
+   "decisions": [],
+   "seconds": 93.1
+  }
+ }
+}

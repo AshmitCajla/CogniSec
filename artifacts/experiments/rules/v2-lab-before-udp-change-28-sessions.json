@@ -1,0 +1,122 @@
+{
+ "code_version": "2.0.0-rc1",
+ "note": "simulated; nothing was blocked",
+ "captures": {},
+ "lab": {
+  "sessions": 28,
+  "attack_runs_caught": {
+   "ab_http_flood": {
+    "caught": 12,
+    "runs": 12,
+    "rules": {
+     "conn_flood:RATE_LIMIT": 12
+    }
+   },
+   "dns_tunnel_b32": {
+    "caught": 8,
+    "runs": 13,
+    "rules": {
+     "dns_tunnel:MONITOR": 8
+    }
+   },
+   "dns_tunnel_hex": {
+    "caught": 1,
+    "runs": 4,
+    "rules": {
+     "dns_tunnel:MONITOR": 1
+    }
+   },
+   "hping_syn_flood": {
+    "caught": 13,
+    "runs": 13,
+    "rules": {
+     "syn_flood:BLOCK": 13,
+     "conn_flood:RATE_LIMIT": 13
+    }
+   },
+   "hping_udp_flood": {
+    "caught": 13,
+    "runs": 13,
+    "rules": {
+     "udp_flood:RATE_LIMIT": 13
+    }
+   },
+   "hydra_ssh": {
+    "caught": 4,
+    "runs": 10,
+    "rules": {
+     "bruteforce:BLOCK": 4
+    }
+   },
+   "nmap_connect": {
+    "caught": 13,
+    "runs": 13,
+    "rules": {
+     "slow_scan:MONITOR": 12,
+     "portscan:BLOCK": 13
+    }
+   },
+   "nmap_slow": {
+    "caught": 14,
+    "runs": 14,
+    "rules": {
+     "slow_scan:MONITOR": 14,
+     "portscan:BLOCK": 8
+    }
+   },
+   "nmap_syn": {
+    "caught": 16,
+    "runs": 16,
+    "rules": {
+     "slow_scan:MONITOR": 16,
+     "portscan:BLOCK": 16
+    }
+   },
+   "nmap_udp": {
+    "caught": 1,
+    "runs": 14,
+    "rules": {
+     "udp_flood:RATE_LIMIT": 1
+    }
+   },
+   "nping_syn_flood": {
+    "caught": 4,
+    "runs": 4,
+    "rules": {
+     "syn_flood:BLOCK": 4,
+     "conn_flood:RATE_LIMIT": 3
+    }
+   },
+   "py_conn_flood": {
+    "caught": 4,
+    "runs": 4,
+    "rules": {
+     "conn_flood:RATE_LIMIT": 4
+    }
+   },
+   "py_random_scan": {
+    "caught": 4,
+    "runs": 4,
+    "rules": {
+     "slow_scan:MONITOR": 4,
+     "portscan:BLOCK": 4
+    }
+   },
+   "slowloris": {
+    "caught": 0,
+    "runs": 4,
+    "rules": {}
+   },
+   "ssh_client_bruteforce": {
+    "caught": 4,
+    "runs": 4,
+    "rules": {
+     "bruteforce:BLOCK": 4
+    }
+   }
+  },
+  "normal_source_slots": 1120,
+  "normal_sources_blocked_or_limited": [],
+  "normal_sources_alerted_only": []
+ }
+}

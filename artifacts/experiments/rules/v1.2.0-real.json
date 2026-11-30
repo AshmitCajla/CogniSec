@@ -1,0 +1,60 @@
+{
+ "code_version": "1.2.0",
+ "note": "simulated; nothing was blocked",
+ "captures": {
+  "2017-04-30_win-normal.pcap": {
+   "packets": 402607,
+   "decisions": [
+    {
+     "where": "api",
+     "source": "10.0.2.15",
+     "rule": "conn_flood",
+     "action": "RATE_LIMIT",
+     "times": 375
+    },
+    {
+     "where": "inline",
+     "source": "10.0.2.15",
+     "rule": "conn_flood",
+     "action": "RATE_LIMIT",
+     "times": 56
+    },
+    {
+     "where": "inline",
+     "source": "10.0.2.15",
+     "rule": "portscan",
+     "action": "BLOCK",
+     "times": 1675
+    }
+   ],
+   "seconds": 42.4
+  },
+  "2017_04_30-normal.pcap": {
+   "packets": 754052,
+   "decisions": [
+    {
+     "where": "api",
+     "source": "10.0.2.15",
+     "rule": "conn_flood",
+     "action": "RATE_LIMIT",
+     "times": 720
+    },
+    {
+     "where": "inline",
+     "source": "10.0.2.15",
+     "rule": "conn_flood",
+     "action": "RATE_LIMIT",
+     "times": 71
+    },
+    {
+     "where": "inline",
+     "source": "10.0.2.15",
+     "rule": "portscan",
+     "action": "BLOCK",
+     "times": 3708
+    }
+   ],
+   "seconds": 76.9
+  }
+ }
+}

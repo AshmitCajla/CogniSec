@@ -45,7 +45,7 @@ def suites(image: str) -> dict[str, dict]:
                         "cmd": ["./scripts/enforcement_lab.sh"]},
         "e2e": {"title": "User journey on a live gateway", "min": 12,
                 "cmd": ["./scripts/e2e_lab.sh"], "env": {"SKIP_BUILD": "1"}},
-        "failure": {"title": "Real failures (full disk, Redis outage, locked database...)", "min": 29,
+        "failure": {"title": "Real failures (full disk, Redis outage, locked database...)", "min": 30,
                     "cmd": ["./scripts/failure_lab.sh"]},
         "frontend": {"title": "Console in a real browser", "min": 28, "cmd": ["./scripts/frontend_lab.sh"]},
         "performance": {"title": "Performance limits", "min": 3,

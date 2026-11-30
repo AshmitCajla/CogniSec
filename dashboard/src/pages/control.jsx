@@ -226,18 +226,25 @@ export function ZeroTrust() {
 /* ---------------------------------------------------------------------------------- model */
 const range = (r) => (Array.isArray(r) ? `${pct(r[0], 2)} to ${pct(r[1], 2)}` : 'Not available')
 
+const toolBars = (r) => Object.entries(r.recall_by_tool || {}).map(([k, v]) => ({ key: `${words(k)}${v.held_out ? ' (new tool)' : ''}`, value: v.recall }))
+
 function FlowResults({ d }) {
   const lab = d.evaluation
+  const mixed = d.test_mixed
   const ext = d.external_test
   return (<>
-    <Card className="span-6" title="Lab test" sub="Real attack tools in an isolated lab. These sessions were not used for training. This is not a measurement of your network.">
+    <Card className="span-6" title="Harder lab test: attacker shares an address with a normal user" sub="This is like a compromised computer or a shared address. This is not a measurement of your network.">
+      <KeyValues items={[['Average for tools used in training', pct(mixed.mean_tool_recall_known)], ['Average for new tools', pct(mixed.mean_tool_recall_held_out)],
+        ['False alarm rate', pct(mixed.false_positive_rate, 2)], ['Normal flows from addresses with no recent activity, wrongly flagged', pct(d.test_cold.false_positive_rate, 2)]]} />
+      <h3>Attack flows detected, by tool</h3><Bars max={1} format={(v) => pct(v, 0)} items={toolBars(mixed)} />
+    </Card>
+    <Card className="span-6" title="Easier lab test: attacker has its own address" sub="Real attack tools in an isolated lab, in sessions not used for training. Real attackers are often harder to detect. This is not a measurement of your network.">
       <KeyValues items={[['Attack flows detected', pct(lab.recall)], ['95% range across sessions', range(lab.interval_95_by_session?.recall)],
         ['False alarm rate', pct(lab.false_positive_rate, 2)], ['95% range across sessions ', range(lab.interval_95_by_session?.false_positive_rate)],
         ['Average for tools used in training', pct(lab.mean_tool_recall_known)], ['Average for new tools', pct(lab.mean_tool_recall_held_out)]]} />
-      {lab.recall_by_tool && <><h3>Attack flows detected, by tool</h3><Bars max={1} format={(v) => pct(v, 0)} items={Object.entries(lab.recall_by_tool)
-        .map(([k, v]) => ({ key: `${words(k)}${v.held_out ? ' (new tool)' : ''}`, value: v.recall }))} /></>}
+      <h3>Attack flows detected, by tool</h3><Bars max={1} format={(v) => pct(v, 0)} items={toolBars(lab)} />
     </Card>
-    <Card className="span-6" title="Real normal traffic" sub="One 2017 recording of a person browsing the web. It contains no attacks, so it measures false alarms only.">
+    <Card className="span-6" title="Real normal traffic" sub="One 2017 recording of web browsing. A similar recording was used for training, so other networks may have many more false alarms. It contains no attacks.">
       <KeyValues items={[['False alarm rate', pct(ext.false_positive_rate, 2)], ['Normal flows', num(ext.flows)], ['False alarms', num(ext.fp)],
         ['Can act without approval', d.enforcement_allowed ? 'Yes (NGFW_ML_ENFORCE=1)' : 'No, it only recommends'], ['Alert threshold', num(d.threshold, 3)],
         ['Model', d.members.map(words).join(', ')], ['Can recognise', (d.trained_classes || []).filter((c) => c !== 'BENIGN').map(words).join(', ')], ['Built', when(d.created)]]} />
