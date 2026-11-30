@@ -39,7 +39,7 @@ class NGFW:
     def __init__(self, engine, policy_path: str, audit_path: str = "artifacts/audit.jsonl",
                  rl_path: str | None = None, backend: str = "dryrun", segmentation_mode: str = "monitor",
                  context_window: int = 128, explain_flagged: bool = True, store=None, safety=None,
-                 metrics: bool = False, intel=None, strict_identity: bool = False):
+                 metrics: bool = False, intel=None, strict_identity: bool = False, model_dir: str | None = None):
         self.engine = engine
         self.store = store
         self.intel = intel  # optional ThreatIntel: known-bad IP/domain fast path + risk boost
@@ -65,7 +65,11 @@ class NGFW:
         self.safety = safety
         self.soar = SOAREngine(self.fw, self.pdp, self.siem, safety=safety)
         self.audit = AuditLog(audit_path)
-        self.agent = DQNAgent.load(rl_path) if rl_path and os.path.exists(rl_path) else None
+        # The flow model computes its own context. The RL policy was trained only on the older
+        # ensemble's simulated outputs, so it must not act on this model's scores.
+        self.flow_model = getattr(engine, "kind", "") == "flow"
+        self.agent = (DQNAgent.load(rl_path) if rl_path and os.path.exists(rl_path) and not self.flow_model
+                      else None)
         self.segmentation_mode = segmentation_mode
         self.explain_flagged = explain_flagged
         self.metrics_on = metrics
@@ -88,7 +92,7 @@ class NGFW:
         self._audit_seen: dict[tuple, int] = {}
         self._ueba_saved = time.time()
         self._last_health: bool | None = None
-        self.drift = self._load_drift(os.path.dirname(rl_path) if rl_path else None)
+        self.drift = self._load_drift(model_dir or (os.path.dirname(rl_path) if rl_path else None))
         self.last_housekeeping: float | None = None
         if safety is not None and store is not None:
             saved = (store.hget("settings", "safety") or {}).get("mode")
@@ -218,7 +222,26 @@ class NGFW:
         # 2) AI detection on live flows, with recent flows as graph context for the GNN
         dets = {}
         self._model_failed = False
-        if live:
+        X = None
+        if self.flow_model:
+            try:
+                X = self.engine.observe(df)     # every flow, because it is context for later ones
+            except Exception as e:
+                self._model_failed = True
+                self.stats["model_errors"] += 1
+                log.error("feature extraction failed; deterministic layer still enforcing: %s", e)
+        if live and self.flow_model:
+            if X is not None:
+                try:
+                    dets = dict(zip(live, self.engine.predict(df.iloc[live], X=X[live])))
+                    if self.drift is not None:
+                        cols = self.drift.baseline.features
+                        self.drift.observe([dict(zip(cols, map(float, X[i]))) for i in live])
+                except Exception as e:
+                    dets, self._model_failed = {}, True
+                    self.stats["model_errors"] += 1
+                    log.error("detection engine failed; deterministic layer still enforcing: %s", e)
+        elif live:
             batch_df, batch_seq = df.iloc[live], seqs[live]
             ctx_n = len(self.ctx_df)
             full_df = pd.concat([pd.DataFrame(list(self.ctx_df)), batch_df], ignore_index=True) if ctx_n else batch_df
@@ -340,7 +363,7 @@ class NGFW:
             if flagged and self.explain_flagged:
                 try:
                     ctx = pd.DataFrame(list(self.ctx_df))
-                    x = explain(self.engine, df.iloc[[i]], seqs[i], target=det.label if det.label in ATTACK_CLASSES else None,
+                    x = self.engine.explain_row(X[i], det.label) if self.flow_model else explain(self.engine, df.iloc[[i]], seqs[i], target=det.label if det.label in ATTACK_CLASSES else None,
                                 context=pd.concat([ctx, df.iloc[[i]]], ignore_index=True))
                     ev["explanation"] = x
                     ev["rationale"] = x["rationale"]
