@@ -1,18 +1,19 @@
 # Security hardening
 
-What each control does and how it was tested. `make security-test` runs all the automated tests except
-the Redis check, which was manual. Results: [TEST_REPORTS](TEST_REPORTS.md).
+What each control does and how it was tested. `make release-check` runs all the automated tests. For the
+version 2 findings and full risk list, see [V2_SECURITY_ASSESSMENT](V2_SECURITY_ASSESSMENT.md). Results:
+[TEST_REPORTS](TEST_REPORTS.md).
 
 | Area | Control | Tested by |
 |---|---|---|
 | Authentication | Deny by default, including unknown paths; every route is checked automatically | `test_every_route_needs_credentials` |
 | Tokens | Forged, expired, altered, unsigned and session-less tokens are refused | `test_published_secret_and_tampered_tokens_fail` |
-| Sessions | Kept on the server; end on logout, password change, demotion or disabling; idle and total limits | `test_api_security.py` |
+| Sessions | Kept on the server; end on logout, password change, demotion or disabling; idle and total limits | `tests/auth/` |
 | Open event streams | Close when the session ends | `test_open_websocket_closes_when_session_is_revoked` |
 | Passwords | bcrypt, length rules, lockout, and rate limits that headers cannot bypass | `test_lockout_and_rate_limit_...` |
 | Authorisation | Roles checked on the server; tested for each role and all 28 admin-only routes | `test_each_role_on_every_route`, `ADMIN_ONLY` |
 | CSRF | SameSite=Strict cookie, plus a custom header for changes | `test_cookie_needs_csrf_header_and_is_hardened` |
-| XSS | React escaping, no `innerHTML`, and a content security policy. No live XSS attack was run | Code review; header test |
+| XSS | React escaping, no `innerHTML`, and a content security policy | `test_untrusted_text_is_shown_as_text` (real browser) |
 | Clickjacking, CORS, WebSocket origin | Blocked by default | `test_headers_cors_...`, `test_websocket_...` |
 | Command injection | Addresses are parsed; attacks are run against a real kernel | `test_injection_and_match_all_are_refused` |
 | SQL injection | Parameterised queries only | `test_sqlite_survives_restart_...` |
@@ -32,24 +33,12 @@ the Redis check, which was manual. Results: [TEST_REPORTS](TEST_REPORTS.md).
 | Dependencies | Pinned Python and npm packages, vulnerability and image scans | `make audit`, `make security-test` |
 | Releases | Checksums, SBOM and test results | `make release` |
 
-## Remaining risks
+| Trusted devices | No automated rule or playbook can act on them, in passive or inline mode | `test_v4_…`, `test_v13_…` |
+| AI limits | By default, verdicts cannot block or end sessions | `test_ai_verdicts_do_not_block_…`, `test_v5_…` |
+| Temporary access | Nobody can approve their own request | `test_v11_…` |
+| Restoring backups | Ends all access, and keeps an active emergency stop | `test_v6_…` |
+| Sensor reports | Strictly checked, from sensor keys only, and cannot change rules | `test_bad_sensor_reports_…`, `test_people_cannot_forge_…` |
+| Missing evidence | Blocks a release | `tests/unit/test_runner.py` |
 
-| Risk | Level | What to do |
-|---|---|---|
-| The AI misjudges real traffic | **High** | Keep `NGFW_ML_ENFORCE=0` and validate it on your own traffic |
-| No independent penetration test | **High** | Arrange one before production use |
-| Slow, distributed, fake-source and some no-SYN attacks | **High** | Use other controls too, such as endpoint protection and address filtering |
-| Fails open during an outage, and has no failover | **High** for critical networks | Use your own default-deny rules and monitor it |
-| No MFA for local accounts | Medium | Require a VPN with MFA |
-| Sign-in lockout can be used to lock people out | Medium | Limit who can reach the sign-in page |
-| The gateway service runs as root with network privileges | Medium | Use a dedicated machine |
-| A stolen collector key can submit fake flows | Medium | Use one key per sensor, and revoke unused keys |
-| Deleting both audit files, or restoring older copies, is not detected | Medium | Forward events to a SIEM |
-| Audit records are stored as readable text; backups are not encrypted | Medium | Encrypt the disk and backups |
-| A very large audit log slows the console | Medium | Plan retention ([Maintenance](MAINTENANCE.md)) |
-| Base images use tags, not digests, and Python packages are not hash-checked | Low | Pin image digests and use hash-checked installs |
-| Local releases are not signed. The GitHub signing workflow has not been run | Low | Run and check it before publishing |
-
-Bandit reports no high-severity findings. Its medium ones are outgoing requests to configured URLs or
-this machine's own API, placeholder addresses in a dataset loader, and the federated-learning research
-server, which listens on all interfaces.
+The remaining risks are listed in the
+[security assessment](V2_SECURITY_ASSESSMENT.md#remaining-risks).

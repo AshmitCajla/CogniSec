@@ -79,6 +79,21 @@ working directory.
 
 ## Status
 
+Updated 1 December 2026, for 2.0.0-rc1. **Closed** means that the finding's test passes.
+
 | Findings | Status |
 |---|---|
-| V1–V30 | Open when this audit was written |
+| V1–V3 (normal users blocked) | **Closed.** 240 of 240 connections now succeed on a live gateway (1.2.0: 17). In replays, 0 normal lab users were blocked (1.2.0: 300), and no real browsing traffic was (1.2.0: 6,605 decisions) |
+| V4, V5, V6, V8–V14, V17, V18 | **Closed** |
+| V7, V15, V16, V21, V22 (AI) | **Closed:** one extractor, real packets, splits by session and an ablation study. The new model's limits are in [AI_MODEL_VALIDATION](AI_MODEL_VALIDATION.md). Comparisons with public CSV datasets are still not valid, so none are claimed |
+| V19 (slow scans) | **Closed:** alerts at every tested speed. Mixing in as many successful new targets as failed ones still evades it, and a test records this |
+| V20 (scale-out workers) | **Open.** Not implemented or claimed |
+| V23 (operations) | **Mostly closed:** scheduled backups, disk and certificate warnings, and limits on container logs. **Audit log rotation is still not automatic** |
+| V24, V25 (console and test runner) | **Closed** |
+| V26 (`connectors.py` unused) | **Accepted.** Documented as unavailable |
+| V27 (DNS, TLS and QUIC) | **Partly closed.** Plain DNS names are analysed. TLS and QUIC handshakes are not |
+| V28 (`mfa_passed`) | **Accepted risk,** documented. Testing it needs an identity provider |
+| V29, V30 | **Open** (low) |
+
+More problems were found and fixed while building version 2. They are listed in the
+[security assessment](V2_SECURITY_ASSESSMENT.md#vulnerability-register).

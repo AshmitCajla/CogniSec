@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 
 from ..audit import AuditLog
+from ..data.features import FEATURES as FLOW_FEATURES
 from ..data.schema import ATTACK_CLASSES, SEQ_CHANNELS, SEQ_LEN
 from ..integrations.siem import SiemForwarder
 from ..rl.agent import CRITICALITY, DQNAgent, make_state
@@ -364,6 +365,10 @@ class NGFW:
                 ev["severity"] = ev["severity"] if det.label != "BENIGN" else "low"
             # 6) XAI for anything flagged
             flagged = det.label != "BENIGN"
+            ev["model_version"] = getattr(self.engine, "manifest", {}).get("model_version")
+            if flagged and self.flow_model:     # enough to reproduce the score later
+                ev["model_threshold"] = self.engine.threshold
+                ev["model_inputs"] = dict(zip(FLOW_FEATURES, (round(float(v), 5) for v in X[i])))
             if flagged and self.explain_flagged:
                 try:
                     ctx = pd.DataFrame(list(self.ctx_df))

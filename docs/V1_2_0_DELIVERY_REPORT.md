@@ -1,5 +1,9 @@
 # Final delivery report
 
+> **Historical: version 1.2.0.** Some of its conclusions were wrong, including that normal traffic was not
+> blocked. See the corrections in [V2_ENGINEERING_AUDIT](V2_ENGINEERING_AUDIT.md#corrections-to-the-v120-reports)
+> and the current [FINAL_V2_DELIVERY_REPORT](FINAL_V2_DELIVERY_REPORT.md).
+
 CogniSecure 1.2.0, 30 November 2026.
 
 **CogniSecure is ready for demos, controlled monitoring and isolated lab enforcement. It is not ready to

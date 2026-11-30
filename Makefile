@@ -40,7 +40,7 @@ enforcement-test: ## firewall states and failures, on a real kernel with real pa
 	$(RUN) enforcement-test
 e2e-test:         ## full user journey on a live gateway
 	$(RUN) e2e-test
-failure-test:     ## a full disk, a Redis outage, a locked database, a stuck model
+failure-test:     ## full disk, Redis outage, stuck model, low memory or CPU, sudden kill
 	$(RUN) failure-test
 frontend-test:    ## the console in a real browser
 	$(RUN) frontend-test
@@ -62,8 +62,8 @@ measure:          ## measure performance on this Linux machine
 	$(PY) -m scripts.measure
 sbom:             ## list every component in the image (SPDX)
 	docker run --rm -v /var/run/docker.sock:/var/run/docker.sock anchore/syft:v1.18.1 $(IMAGE) -q -o spdx-json > sbom.spdx.json
-release:          ## build a verified release ZIP outside this repository
-	$(PY) scripts/release.py
+release:          ## build a verified release ZIP outside the repository: make release RESULTS=/path/to/summary.json
+	$(PY) scripts/release.py --results "$(RESULTS)"
 
 # ---- AI. DATA must be outside this repository.
 ai-dataset:       ## record the lab sessions: make ai-dataset DATA=/path/to/folder (about 20 minutes)

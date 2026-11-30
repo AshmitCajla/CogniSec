@@ -8,19 +8,26 @@ all managed from one web console.
 
 ## Read this first
 
-> **The bundled AI model is not ready for real networks.** It was trained only on synthetic traffic,
-> where it detects 99.5% of attacks. In our live lab it **misclassified 50 of 50 normal connections as
-> attacks**. They were short, very fast lab connections, so this is not an error rate for your network,
-> but it shows that the synthetic score does not carry over to real traffic.
+> **Research and demo release. Not for production.** It is not a certified firewall, has had no
+> independent penetration test, and has not been tested on physical gateway hardware or production
+> traffic. **If you use inline enforcement in 1.2.0, upgrade, because it could block normal users.**
 >
-> For that reason, **AI verdicts cannot block anything on their own by default**. They are
-> recommendations that a person must approve. Scan, flood and brute-force rules, threat intelligence
-> and administrator rules still work without approval. Those rules are rate-based, so **slow attacks
-> can evade them**: scanning one port a second is not detected.
+> **The AI can miss attacks.** In new lab sessions, with the attacker on a normal user's address, it detected
+> 98.7% of attack flows from known tools and **62.6% from new ones** (averaged over tools), but **none
+> from Slowloris or the OpenSSH-client attack**. It recognises only denial of service, port scans,
+> brute force and DNS tunnels.
+>
+> **False alarms may be much higher on other networks.** It flagged 0.008% of flows in one real capture of
+> normal web browsing, but a similar capture was used in training. Earlier complex models trained
+> without one flagged 58–76% of the same traffic.
+>
+> So **AI verdicts cannot block anything on their own by default**: a person must approve them. Rules
+> for scans, floods and brute force, threat intelligence, and administrators' rules can act without approval
+> once enforcement is on and shadow mode is off. Slow scans, unusual service logins and DNS tunnels only
+> raise alerts. **The rules do not detect Slowloris, or scans spread over many sources.**
 
-CogniSecure is suitable for evaluation and for monitoring in a controlled environment. It is **not** a
-certified firewall, and has not been tested on physical gateway hardware or production traffic. See
-the [acceptance report](docs/PRODUCTION_ACCEPTANCE_REPORT.md) for exactly what was verified.
+The [delivery report](docs/FINAL_V2_DELIVERY_REPORT.md) explains what was verified. The
+[acceptance report](docs/PRODUCTION_ACCEPTANCE_REPORT.md) lists what is still needed for production.
 
 ## Try the demo
 
@@ -53,19 +60,21 @@ All guides are listed in [docs/README.md](docs/README.md).
 ## How it decides
 
 ```
-trusted device? → existing rule? → scan, flood and brute-force rules → AI model
+trusted device? → existing rule? → rules based on how connections turned out → AI model
                 → guardrails and approval → nftables → read back from the kernel → audit log
 ```
 
 A rule is shown as `enforced` only after it has been read back from the kernel. `simulated`, `failed`,
-`suppressed` and `awaiting approval` are never counted or shown as a real block.
+`suppressed`, `alert only`, `emergency stop` and `awaiting approval` are never shown as real blocks.
 
 ## Test it
 
 ```bash
-make image && make security-test    # everything, with a PASS / FAIL / BLOCKED summary
-make test                           # product tests on this computer only
-make help                           # all commands
+make image            # build first
+make test             # product tests (about 5 minutes)
+make security-test    # also kernel, gateway and failure tests, plus scanners
+make release-check    # everything, including the browser and deployment tests (about 30 minutes)
+make help             # all commands
 ```
 
 ## Repository layout
@@ -74,12 +83,12 @@ make help                           # all commands
 ngfw/        application: api, firewall, dataplane, capture, models, zerotrust, soar, security, cli
 dashboard/   web console (React)
 config/      Zero Trust policy
-artifacts/   bundled model with its integrity manifest, and research results
+artifacts/   flow_model (real traffic), model (demo only), and experiments (all results)
 deploy/      Caddy, Helm chart, Prometheus and Grafana; experimental/ is not for production
 scripts/     tests, measurements, release tool and research experiments
-tests/       product, security/, enforcement/ (real kernel), e2e/ (live gateway)
-lab/         isolated attack lab, Wi-Fi access point and XDP experiments (both untested)
-docs/        guides and reports; research/ holds the original academic documents
+tests/       by area, including enforcement/ (real kernel), e2e/ (live gateway) and frontend/ (browser)
+lab/         traffic/ records training traffic safely. The attack lab, Wi-Fi and XDP parts are untested
+docs/        guides, reports and the capstone; research/ has the figures, evidence and older documents
 ```
 
 ## Licence and credits

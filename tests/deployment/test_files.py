@@ -81,7 +81,7 @@ def test_every_file_uses_the_version_in_the_code():
     from ngfw import __version__ as v
     for name in ("docker-compose.yml", "docker-compose.prod.yml", "docker-compose.gateway.yml", "Makefile", "tests/Dockerfile",
                  "tests/failure/Dockerfile", "tests/frontend/Dockerfile", "scripts/run_tests.py", "scripts/failure_lab.sh",
-                 "scripts/frontend_lab.sh", "scripts/image_tests.sh", "scripts/check_source.sh", ".github/workflows/ci.yml",
+                 "scripts/frontend_lab.sh", "scripts/image_tests.sh", "scripts/check_source.sh", "scripts/resource_lab.sh", ".github/workflows/ci.yml",
                  "lab/docker-compose.lab.yml", "lab/up.sh", "deploy/experimental/workers.yml"):
         found = set(re.findall(r"cognisecure/ngfw:(\d[\w.\-]*\w)", text(name)))
         assert found <= {v}, (name, found)

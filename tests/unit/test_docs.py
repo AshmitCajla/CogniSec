@@ -7,7 +7,7 @@ import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DOCS = [p for p in glob.glob(os.path.join(ROOT, "docs", "*.md")) + [os.path.join(ROOT, "README.md")]
-        if os.path.basename(p) not in ("ENGINEERING_AUDIT.md",)]      # describes the old version
+        if os.path.basename(p) not in ("ENGINEERING_AUDIT.md", "V1_2_0_DELIVERY_REPORT.md")]   # describe old versions
 
 
 def text(*parts):
@@ -78,10 +78,69 @@ def test_versions_agree():
 
 def test_docs_state_the_key_limitations():
     readme = text("README.md")
-    assert "50 of 50" in readme and "cannot block anything on their own" in readme
+    for must in ("cannot block anything on their own", "Slowloris", "0.008%", "other networks", "62.6%"):
+        assert must in readme, must
     for p in DOCS:
         with open(p) as f:
             assert "provably evasion" not in f.read().lower(), p
+
+
+def results(*parts):
+    import json
+    return json.loads(text("artifacts", "experiments", *parts))
+
+
+def test_ai_numbers_in_the_docs_match_the_saved_results():
+    r1, r2, ai, exp = results("round-1", "results.json"), results("round-2", "results.json"), \
+        text("docs", "AI_MODEL_VALIDATION.md"), text("docs", "AI_EXPERIMENTS.md")
+    c, all_ = r2["chosen_model"], r1["all_models"]
+
+    def pct(v, d=1):
+        return f"{v * 100:.{d}f}%"
+    assert r2["saved_model"] in ai and r1["dataset_id"] in exp and r2["dataset_id"] in exp
+    for view in ("normal", "mixed", "cold"):
+        x = c[f"test/{view}"]
+        line = (f"{pct(x['mean_tool_recall_known'])} | **{pct(x['mean_tool_recall_held_out'])}**",
+                pct(x["false_positive_rate"], 2))
+        assert line[0] in ai and line[1] in ai, (view, line)
+    ext = c["external_test/normal"]
+    assert f"**{ext['fp']} flows ({pct(ext['false_positive_rate'], 3)})**" in ai and f"{ext['flows']:,}" in ai
+    for tool in ("slowloris", "ssh_client_bruteforce"):
+        assert c["test/mixed"]["recall_by_tool"][tool]["recall"] == 0       # if this improves, update the docs
+    old = r1["v1_2_0_model"]
+    for k in ("test", "external_test", "ctu_normal_20"):
+        assert pct(old[k]["false_positive_rate"]) in exp, k
+    for name in ("gradient_boosting", "random_forest"):
+        assert pct(r1["lab_only_training"][name]["external_test"]["false_positive_rate"]) in ai, name
+    for label, name in (("Logistic regression", "logistic_regression"), ("MLP", "mlp"), ("LSTM", "lstm"), ("CNN", "cnn"),
+                        ("Random forest", "random_forest"), ("Gradient boosting", "gradient_boosting"),
+                        ("Five-part deep ensemble", "ensemble"), ("Graph network", "gnn"),
+                        ("Transformer", "transformer"), ("Autoencoder", "autoencoder")):
+        m = all_[name]
+        row = (f"| {label} | {pct(m['known_tool_recall']['mean']).replace('100.0', '100')} | "
+               f"{pct(m['held_out_tool_recall']['mean'])} | {pct(m['test_fpr']['mean'], 2)} | "
+               f"{pct(m['external_test_fpr']['mean'], 2)} |")
+        assert row in exp, row
+
+
+def test_rule_numbers_in_the_docs_match_the_saved_replays():
+    exp = text("docs", "AI_EXPERIMENTS.md")
+    for v in ("v1.2.0", "v2"):
+        lab, real = results("rules", f"{v}-lab.json")["lab"], results("rules", f"{v}-real.json")["captures"]
+        runs = lab["attack_runs_caught"].values()
+        assert f"{sum(x['caught'] for x in runs)} of {sum(x['runs'] for x in runs)}" in exp
+        users = len({(b[0], b[2]) for b in lab["normal_sources_blocked_or_limited"]})
+        decisions = sum(d["times"] for c in real.values() for d in c["decisions"] if d["action"] != "MONITOR")
+        assert f"**{users}**" in exp and f"**{decisions:,}**" in exp, v
+        assert f"{sum(c['packets'] for c in real.values()):,}" in exp
+
+
+def test_research_figures_match_the_saved_results():
+    import subprocess
+    import sys
+    r = subprocess.run([sys.executable, "-m", "scripts.research_charts", "--check"], cwd=ROOT, capture_output=True,
+                       text=True, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+    assert r.returncode == 0, r.stdout + r.stderr
 
 
 def test_api_reference_is_current():

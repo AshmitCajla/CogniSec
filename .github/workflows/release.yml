@@ -21,7 +21,7 @@ jobs:
       - name: Build and run every test and scan (blocked counts as a failure)
         run: |
           set -o pipefail
-          make image && make release-check | tee results.txt
+          make image && python scripts/run_tests.py release-check --out "$RUNNER_TEMP/results" | tee results.txt
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -47,7 +47,7 @@ jobs:
       - name: Build the release ZIP
         run: |
           mv results.txt "$RUNNER_TEMP/"
-          python scripts/release.py --out "$RUNNER_TEMP/release" --results "$RUNNER_TEMP/results.txt"
+          python scripts/release.py --out "$RUNNER_TEMP/release" --results "$RUNNER_TEMP/results/summary.json"
       - uses: softprops/action-gh-release@v2
         with:
           body_path: docs/RELEASE_NOTES.md

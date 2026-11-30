@@ -39,7 +39,7 @@ def suites(image: str) -> dict[str, dict]:
     ignore = [x for d in ("enforcement", "e2e", "failure", "frontend", "performance")
               for x in ("--ignore", f"tests/{d}")]
     return {
-        "product": {"title": "Product tests (unit, API, auth, AI, security, recovery...)", "min": 370,
+        "product": {"title": "Product tests (unit, API, auth, AI, security, recovery...)", "min": 430,
                     "allow_skips": [NO_DATASET], "cmd": ["./scripts/image_tests.sh", "tests", *ignore]},
         "enforcement": {"title": "Firewall enforcement (real kernel and packets)", "min": 49,
                         "cmd": ["./scripts/enforcement_lab.sh"]},
@@ -47,7 +47,9 @@ def suites(image: str) -> dict[str, dict]:
                 "cmd": ["./scripts/e2e_lab.sh"], "env": {"SKIP_BUILD": "1"}},
         "failure": {"title": "Real failures (full disk, Redis outage, locked database...)", "min": 30,
                     "cmd": ["./scripts/failure_lab.sh"]},
-        "frontend": {"title": "Console in a real browser", "min": 28, "cmd": ["./scripts/frontend_lab.sh"]},
+        "resources": {"title": "Low memory, low CPU, sudden kill and restart", "kind": "script", "min": 11,
+                      "cmd": ["./scripts/resource_lab.sh"]},
+        "frontend": {"title": "Console in a real browser", "min": 29, "cmd": ["./scripts/frontend_lab.sh"]},
         "performance": {"title": "Performance limits", "min": 6,
                         "cmd": ["./scripts/image_tests.sh", "tests/performance"]},
         "deploy-files": {"title": "Deployment file validation", "kind": "script", "min": 13,
@@ -83,11 +85,11 @@ GROUPS = {
     "test": ["product"],
     "enforcement-test": ["enforcement"],
     "e2e-test": ["e2e"],
-    "failure-test": ["failure"],
+    "failure-test": ["failure", "resources"],
     "frontend-test": ["frontend"],
     "performance-test": ["performance"],
     "deployment-test": ["deploy-files", "deploy-smoke"],
-    "security-test": ["product", "enforcement", "e2e", "failure", "lint", "bandit", "pip-audit", "npm-audit",
+    "security-test": ["product", "enforcement", "e2e", "failure", "resources", "lint", "bandit", "pip-audit", "npm-audit",
                       "secrets", "image-scan"],
 }
 GROUPS["release-check"] = ["source", *GROUPS["security-test"], "frontend", "performance", "deploy-files", "deploy-smoke"]

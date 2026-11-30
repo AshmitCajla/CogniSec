@@ -1,8 +1,10 @@
 """Build a versioned, verified release ZIP outside the repository.
 
-  python scripts/release.py [--out DIR] [--results FILE]
+  python scripts/release.py --results SUMMARY.json [--out DIR]
 
-Refuses to run with uncommitted changes, or to overwrite a release. The ZIP contains exactly the
+SUMMARY.json comes from ``python3 scripts/run_tests.py release-check --out DIR``. The release is
+refused unless **every** release-check suite passed on **this exact commit**, with no uncommitted
+changes. It also refuses to overwrite a release. The ZIP contains exactly the
 files in the current commit, plus the synthetic dataset if it is present, a manifest, and
 checksums. It is then extracted, and every file is checked.
 """
@@ -24,11 +26,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FORBIDDEN = re.compile(r"(^|/)(\.env(\..*)?|.*\.(pem|key|p12|db|db-wal|db-shm)|audit.*\.jsonl.*|__pycache__|node_modules|\.git)(/|$)")
 ALLOWED = {".env.example"}
 LIMITATIONS = [
-    "The AI model is trained on synthetic traffic. It misclassified 50 of 50 benign flows in a live lab, so its "
-    "verdicts need approval by default.",
-    "Rate-based rules do not detect slow attacks.",
-    "Not tested: physical network cards, production traffic, public datasets, Wi-Fi AP, XDP, GPU, or a live "
-    "Kubernetes cluster.",
+    "The AI does not meet its requirements for blocking by itself, so its verdicts need approval by default. In the "
+    "lab it missed every Slowloris and OpenSSH-client brute-force flow (attack tools it was not trained on).",
+    "It recognises only denial of service, port scans, brute force and DNS tunnels. False alarms were measured on "
+    "only one real capture, similar to one used in training. Other networks may have many more.",
+    "The rules do not detect Slowloris, scans split over many sources, slow password guessing, or floods inside one "
+    "connection. DNS tunnels were only partly detected, and only raise alerts. Anyone who can forge addresses can "
+    "get others blocked.",
+    "Not tested: physical network cards, production traffic, Wi-Fi AP, XDP, GPU, a live Kubernetes cluster, real "
+    "reboots, or operation for days. UNSW-NB15 and CIC-IDS2017 were not used.",
     "Runs on one node without failover. Scale-out workers do not work.",
     "No independent penetration test, no certification and no project licence.",
     "See docs/PRODUCTION_ACCEPTANCE_REPORT.md for the full list.",
@@ -43,10 +49,29 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def check_results(r: dict, head: str) -> str | None:
+    """Why these results do not allow this commit to be released, or None."""
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    from run_tests import GROUPS, PASSED
+    if r.get("group") != "release-check":
+        return "these results are not from release-check"
+    if r.get("commit") != head:
+        return f"the results are for commit {str(r.get('commit'))[:12]}, but this is {head[:12]}"
+    if r.get("uncommitted_changes") is not False:
+        return "there were uncommitted changes during the tests"
+    got = {x["suite"]: x["status"] for x in r.get("results", [])}
+    if set(got) != set(GROUPS["release-check"]) or len(got) != len(r["results"]):
+        return f"suites are missing or repeated: {sorted(set(GROUPS['release-check']) ^ set(got))}"
+    bad = sorted(k for k, v in got.items() if v != PASSED)
+    if bad or r.get("exit_code") != 0:
+        return f"these suites did not pass: {bad}"
+    return None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default=os.path.join(os.path.dirname(ROOT), "CogniSecure-backups"))
-    ap.add_argument("--results", help="saved summary from scripts/security_test.sh")
+    ap.add_argument("--results", required=True, help="summary.json from run_tests.py release-check")
     a = ap.parse_args()
     with open(os.path.join(ROOT, "ngfw", "__init__.py")) as f:
         version = re.search(r'__version__ = "([^"]+)"', f.read()).group(1)
@@ -58,7 +83,7 @@ def main() -> int:
         sys.exit("refused: this folder is not the root of its own Git repository")
     if git("status", "--porcelain"):
         sys.exit("refused: commit or remove your changes first, so the release matches a commit")
-    if os.path.exists(out) or os.path.exists(out + ".sha256"):
+    if any(os.path.exists(p) for p in (out, out + ".sha256", out[:-4] + ".manifest.json")):
         sys.exit(f"refused: {out} already exists. Releases are never overwritten; increase the version")
 
     files: dict[str, tuple[bytes, int]] = {}
@@ -82,17 +107,19 @@ def main() -> int:
     if bad:
         sys.exit(f"refused: these must not be in a release: {bad}")
 
-    results = "Not recorded. Run scripts/security_test.sh and pass its summary with --results."
-    if a.results:
-        with open(a.results) as f:
-            results = [x for x in f.read().splitlines() if x.strip()]
+    with open(a.results) as f:
+        results = json.load(f)
+    problem = check_results(results, git("rev-parse", "HEAD"))
+    if problem:
+        sys.exit(f"refused: {problem}")
     manifest = {
         "product": "CogniSecure", "version": version,
         "date": datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
         "git_commit": git("rev-parse", "HEAD"), "git_tag": git("tag", "--points-at", "HEAD") or None,
         "commit_time": git("log", "-1", "--format=%cI"), "files": len(files),
         "includes_synthetic_dataset": any(p.startswith("dataset/") for p in files),
-        "test_status": results, "known_limitations": LIMITATIONS,
+        "release_class": "RESEARCH/DEMO READY - PRODUCTION VALIDATION INCOMPLETE",
+        "test_status": {k: results[k] for k in ("group", "image_id", "commit", "results", "not_run")}, "known_limitations": LIMITATIONS,
         "excluded": "Git history, dependencies, caches, logs, runtime databases, secrets and keys",
     }
     files["RELEASE_MANIFEST.json"] = ((json.dumps(manifest, indent=1) + "\n").encode(), 0o644)
@@ -132,6 +159,9 @@ def main() -> int:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
     with open(out + ".sha256", "w") as f:
         f.write(f"{digest}  {os.path.basename(out)}\n")
+    with open(out[:-4] + ".manifest.json", "w") as f:       # the same manifest as in the ZIP, plus its hash
+        json.dump({**manifest, "archive": os.path.basename(out), "archive_sha256": digest}, f, indent=1)
+        f.write("\n")
     print(f"Created {out}\nSHA-256 {digest}\nExtracted and verified {len(sums)} files from commit "
           f"{manifest['git_commit'][:12]}")
     return 0

@@ -77,6 +77,18 @@ def test_every_group_uses_suites_that_exist_and_release_check_has_them_all():
         assert not s["cmd"][0].startswith("./") or os.access(os.path.join(ROOT, s["cmd"][0]), os.X_OK), name
 
 
+def test_a_release_needs_every_suite_to_pass_on_the_same_commit():
+    import release
+    good = {"group": "release-check", "commit": "abc", "uncommitted_changes": False, "exit_code": 0,
+            "results": [{"suite": s, "status": rt.PASSED} for s in rt.GROUPS["release-check"]]}
+    assert release.check_results(good, "abc") is None
+    one_bad = [{**good["results"][0], "status": rt.BLOCKED}, *good["results"][1:]]
+    for change in ({"group": "security-test"}, {"commit": "old"}, {"uncommitted_changes": True}, {"exit_code": 3},
+                   {"uncommitted_changes": None}, {"results": one_bad}, {"results": good["results"][1:]}, {"results": []},
+                   {"results": [*good["results"], good["results"][0]]}):
+        assert release.check_results({**good, **change}, "abc"), change
+
+
 @pytest.mark.parametrize("body,passed,failed,skipped", [
     ("def test_a(): pass\ndef test_b(): assert 0\n", 1, 1, 0),
     ("import pytest\n@pytest.mark.skip(reason='because')\ndef test_a(): pass\n", 0, 0, 1),

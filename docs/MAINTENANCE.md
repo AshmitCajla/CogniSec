@@ -70,10 +70,19 @@ model, or retrain it.
 
 ## Release
 
+Use a folder **outside** the repository for the results:
+
 ```bash
-make image && make release-check    # everything must pass, including a check of a fresh clone
-make release                        # creates a verified ZIP outside the repository
+make image
+```
+```bash
+IMAGE=cognisecure/ngfw:2.0.0-rc1 python3 scripts/run_tests.py release-check --out /path/to/results
+```
+```bash
+make release RESULTS=/path/to/results/summary.json
 ```
 
-`make release` refuses to run with uncommitted changes or to overwrite an existing release. Pushing a
-`v*` tag to GitHub also builds, scans and signs images. That workflow was not run for this release.
+The release tool refuses to run unless **every suite passed on this exact commit**. It never overwrites a
+release. It creates a ZIP, a checksum and a manifest, then extracts the ZIP and checks every file. Tag the
+commit only after that. Pushing a `v*` tag to GitHub would also build, scan and sign images, but that
+workflow has never been run.

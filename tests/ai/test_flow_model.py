@@ -281,6 +281,23 @@ def test_ai_verdicts_do_not_block_or_end_sessions_by_default(api, monkeypatch):
     assert n.ueba.profile("ann").threat == 0
 
 
+def test_an_audited_decision_can_be_reproduced(api):
+    n = api.server.ngfw()
+    n.audit_benign_rate = 1.0
+    n.protect.cfg.enabled = False           # so that the model decides
+    body = [{"src_ip": "198.51.100.4", "dst_ip": "10.20.0.1", "dst_port": 2000 + i, "outcome": "refused",
+             "features": {"proto_tcp": 1, "fwd_pkts": 1, "bwd_pkts": 1, "rst_cnt": 1}} for i in range(120)]
+    api.post("/api/v1/flows", json=body, headers=api.tok["collector"])
+    rows = [r["record"] for r in n.audit._iter() if r["record"].get("type") == "flow"]
+    assert len(rows) == 120 and {r["model_version"] for r in rows} == {n.engine.manifest["model_version"]}
+    flagged = [r for r in rows if r["label"] != "BENIGN"]
+    assert flagged
+    for r in flagged[-5:]:
+        x = np.array([[r["model_inputs"][f] for f in F.FEATURES]], np.float32)
+        assert n.engine.score_matrix(x)[1][0] == pytest.approx(r["threat_score"], abs=0.02)
+        assert r["model_threshold"] == n.engine.threshold and r["enforcement"] and r["explanation"]["factors"]
+
+
 # ------------------------------------------------------------------ the recorded evidence
 def test_the_shipped_model_matches_the_recorded_experiment(shipped):
     with open(os.path.join(ROOT, "artifacts", "experiments", "round-2", "results.json")) as f:
