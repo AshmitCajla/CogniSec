@@ -66,6 +66,8 @@ def main() -> None:
     eng.metrics["dataset"] = {"name": a.dataset, "flows": len(df), "train": len(sp.y_tr), "val": len(sp.y_va),
                               "test": len(sp.y_te)}
     eng.save(a.out)
+    from ngfw.mlops.drift import DriftBaseline
+    DriftBaseline.fit(sp.df_tr).save(os.path.join(a.out, "drift_baseline.json"))
     print(json.dumps({k: report[k] for k in ("accuracy", "macro_f1", "false_positive_rate", "detection_rate",
                                               "latency_ms_per_flow")}, indent=2))
     print("per-member accuracy:", json.dumps(report["member_accuracy"], indent=2))

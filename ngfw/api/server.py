@@ -24,7 +24,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, W
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
@@ -42,6 +42,7 @@ from ..security.auth import (COOKIE, AuthError, Identity, auth_enabled, authenti
 from ..security.middleware import AuthMiddleware, HardeningMiddleware
 from ..security.ratelimit import RateLimitMiddleware
 from .loadshed import LoadShedMiddleware
+from .ops import make_router, ring
 from ..simulator import CAMPAIGNS, Simulator
 from ..soar.playbooks import PLAYBOOKS
 from ..soar.safety import Guardrails, SafetyController
@@ -56,6 +57,7 @@ DASHBOARD = os.path.join(ROOT, "dashboard", "dist")
 
 from ..mlops.metrics import configure_logging  # noqa: E402
 configure_logging(json_logs=os.getenv("JSON_LOGS", "0") == "1", level=os.getenv("LOG_LEVEL", "INFO"))
+logging.getLogger().addHandler(ring)      # recent log lines for the console
 log = logging.getLogger("ngfw.api")
 
 HOUSEKEEPING_SECONDS = 2.0
@@ -936,29 +938,25 @@ async def ws_events(ws: WebSocket) -> None:
         return
 
 
-# ------------------------------------------------------------------ dashboard
+# ------------------------------------------------------------------ operations and console
+app.include_router(make_router(ngfw, state, MODEL_DIR, POLICY, readiness))
+
 if os.path.isdir(DASHBOARD):
     app.mount("/assets", StaticFiles(directory=os.path.join(DASHBOARD, "assets")), name="assets")
 
     @app.get("/", include_in_schema=False)
     def index():
-        return FileResponse(os.path.join(DASHBOARD, "index.html"))
+        return FileResponse(os.path.join(DASHBOARD, "index.html"), headers={"Cache-Control": "no-cache"})
+
+    # Addresses of the earlier standalone pages, which are now part of the console.
+    @app.get("/attack", include_in_schema=False)
+    def attack_redirect():
+        return RedirectResponse("/#/threats")
+
+    @app.get("/admin", include_in_schema=False)
+    def admin_redirect():
+        return RedirectResponse("/#/devices")
 else:
     @app.get("/", include_in_schema=False)
     def index():
-        return JSONResponse({"message": "Dashboard not built. cd dashboard && npm install && npm run build",
-                             "docs": "/docs"})
-
-# Standalone, demo-focused attack dashboard (self-contained HTML, served same-origin).
-_ATTACK_HTML = os.path.join(ROOT, "dashboard", "attack-demo.html")
-if os.path.isfile(_ATTACK_HTML):
-    @app.get("/attack", include_in_schema=False)
-    def attack_dashboard():
-        return FileResponse(_ATTACK_HTML)
-
-# Standalone admin console: connected hosts + trust/block/isolate/forget actions.
-_ADMIN_HTML = os.path.join(ROOT, "dashboard", "admin-console.html")
-if os.path.isfile(_ADMIN_HTML):
-    @app.get("/admin", include_in_schema=False)
-    def admin_console():
-        return FileResponse(_ADMIN_HTML)
+        return JSONResponse({"message": "Console not built. Run: make ui"})

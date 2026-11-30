@@ -169,7 +169,9 @@ class Enforcer:
             mgmt_cidrs = [c for c in os.getenv("NGFW_MGMT_CIDRS", "").split(",") if c.strip()]
         self.mgmt_nets = [parse_network(c, "management network") for c in mgmt_cidrs]
         self.backend = NftablesBackend(execute, mode, self.mgmt_nets) if backend == "nftables" else None
-        self.live = bool(self.backend and execute)
+        self.configured_live = bool(self.backend and execute)
+        self.live = self.configured_live
+        self.suspended = False      # emergency stop: saved in the store, so it survives restarts
         # Processes on one machine that share a table (API and NFQUEUE) must serialise read+apply
         self.lock_path = lock_path or os.getenv("NGFW_LOCK_FILE")
         self._depth = 0
@@ -280,7 +282,7 @@ class Enforcer:
     # -- kernel -------------------------------------------------------------------------
     def _push(self) -> bool:
         """Reconcile the cached rules into the kernel. Caller holds the lock."""
-        if self.backend is None:
+        if self.backend is None or self.suspended:
             return True
         try:
             self._confirmed = self.backend.sync(self.rules.values())
@@ -299,6 +301,8 @@ class Enforcer:
             self._load()
             if self.backend is None:
                 return True
+            if self._sync_suspended():
+                return self.kernel_error is None
             if self.kernel_error is None and self.backend.in_sync(self.rules.values()):
                 return True
             # nothing we want has changed, yet the kernel differs: someone else changed it
@@ -306,6 +310,34 @@ class Enforcer:
                 self.drift_repairs += 1
                 log.warning("kernel rules changed outside CogniSecure; restoring the desired state")
             return self._push()
+
+    def _sync_suspended(self) -> bool:
+        """Follow the shared emergency stop, which any process or the command line may set."""
+        if self.store is not None:
+            try:
+                want = bool((self.store.hget("settings", "enforcement") or {}).get("suspended"))
+            except Exception as e:
+                self.state_error = f"{type(e).__name__}: {e}"
+                want = self.suspended       # unknown: keep the current state
+            if want and (not self.suspended or self.kernel_error):
+                try:
+                    self._stop()
+                except EnforcementError as e:
+                    log.error("%s", e)
+            elif not want and self.suspended:
+                self.suspended, self.live = False, self.configured_live
+        return self.suspended
+
+    def _stop(self) -> None:
+        self.suspended, self.live = True, False
+        self._confirmed = set()
+        try:
+            if self.backend:
+                self.backend.teardown()
+            self.kernel_error = None
+        except EnforcementError as e:
+            self.kernel_error = f"emergency stop could not remove the kernel rules: {e}"
+            raise
 
     def protected_by_mgmt(self, rule: Rule) -> str | None:
         """The management network a disruptive rule would cut off, if any."""
@@ -396,6 +428,8 @@ class Enforcer:
         """Most severe matching rule wins (ISOLATE > BLOCK > RATE_LIMIT > MONITOR > ALLOW)."""
         self._refresh()
         best = None
+        if self.suspended:
+            return None
         with self.lock:
             for r in self.rules.values():
                 if (best is None or ACTIONS.index(r.action) > ACTIONS.index(best.action)) \
@@ -420,7 +454,7 @@ class Enforcer:
             return {
                 "backend": "nftables" if self.backend else "dryrun",
                 "mode": self.backend.mode if self.backend else None,
-                "live": self.live,
+                "live": self.live, "configured_live": self.configured_live, "suspended": self.suspended,
                 "healthy": self.kernel_error is None and self.state_error is None,
                 "kernel_error": self.kernel_error, "state_error": self.state_error,
                 "rules_desired": len(self.rules), "rules_enforced": len(self._confirmed),
@@ -429,12 +463,19 @@ class Enforcer:
             }
 
     def emergency_disable(self) -> None:
-        """Remove every CogniSecure rule from the kernel and stop enforcing in this process."""
+        """Stop all enforcement now and remember it. Rules stay listed but are not applied."""
         with self._exclusive():
-            if self.backend:
-                self.backend.teardown()
-            self.live = False
-            self.backend = None
-            self._confirmed = set()
-            self.kernel_error = None
-            log.critical("EMERGENCY DISABLE: all CogniSecure kernel rules removed")
+            log.critical("EMERGENCY STOP: removing all CogniSecure kernel rules")
+            try:
+                if self.store is not None:
+                    self.store.hset("settings", "enforcement", {"suspended": True})
+            finally:
+                self._stop()        # open the network even if saving the state failed
+
+    def resume(self) -> bool:
+        """Cancel the emergency stop and reapply the current rules."""
+        with self._exclusive():
+            if self.store is not None:
+                self.store.hset("settings", "enforcement", {"suspended": False})
+            self.suspended, self.live = False, self.configured_live
+            return self.reconcile()

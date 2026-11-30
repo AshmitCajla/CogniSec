@@ -83,6 +83,7 @@ class NGFW:
         self._audit_seen: dict[tuple, int] = {}
         self._ueba_saved = time.time()
         self._last_health: bool | None = None
+        self.drift = self._load_drift(os.path.dirname(rl_path) if rl_path else None)
         self.last_housekeeping: float | None = None
         if safety is not None and store is not None:
             saved = (store.hget("settings", "safety") or {}).get("mode")
@@ -125,6 +126,28 @@ class NGFW:
             self.store.publish("events", {k: ev.get(k) for k in ("seq", "type", "label", "action", "severity",
                                                                  "src_ip", "dst_ip", "ts")})
         return ev
+
+    @staticmethod
+    def _load_drift(model_dir: str | None):
+        path = os.path.join(model_dir or "", "drift_baseline.json")
+        if not model_dir or not os.path.isfile(path):
+            return None
+        from ..mlops.drift import DriftBaseline, DriftMonitor
+        return DriftMonitor(DriftBaseline.load(path))
+
+    def confidence_histogram(self) -> list[dict]:
+        """Confidence of recently scored flows, in ten equal bands."""
+        bins = [0] * 10
+        for e in list(self.events):
+            if e.get("probs") and e.get("confidence") is not None:
+                bins[min(9, int(e["confidence"] * 10))] += 1
+        return [{"from": i / 10, "to": (i + 1) / 10, "count": c} for i, c in enumerate(bins)]
+
+    def drift_report(self) -> dict:
+        if self.drift is None:
+            return {"configured": False, "ready": False}
+        with self.process_lock:
+            return {"configured": True, **self.drift.evaluate()}
 
     def _auto_rule(self, **kw) -> dict:
         """The only way the pipeline may create a rule. Returns what really happened.
@@ -195,6 +218,9 @@ class NGFW:
             try:
                 out = self.engine.predict(full_df, full_seq)[ctx_n:]
                 dets = dict(zip(live, out))
+                if self.drift is not None:
+                    cols = self.drift.baseline.features
+                    self.drift.observe(batch_df.reindex(columns=cols, fill_value=0.0).to_dict("records"))
                 for i in live:
                     self.ctx_df.append(df.iloc[i].to_dict())
                     self.ctx_seq.append(seqs[i])

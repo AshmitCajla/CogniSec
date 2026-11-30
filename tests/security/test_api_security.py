@@ -156,7 +156,10 @@ ADMIN_ONLY = [("POST", "/api/v1/rules"), ("PUT", "/api/v1/rules/{x}"), ("DELETE"
               ("GET", "/api/v1/auth/apikeys"), ("POST", "/api/v1/auth/apikeys"),
               ("DELETE", "/api/v1/auth/apikeys/{x}"), ("PUT", "/api/v1/access/identities"),
               ("DELETE", "/api/v1/access/identities/{x}"), ("GET", "/api/v1/audit/export"),
-              ("POST", "/api/v1/intel/refresh")]
+              ("POST", "/api/v1/intel/refresh"), ("GET", "/api/v1/system/config"), ("GET", "/api/v1/system/logs"),
+              ("GET", "/api/v1/system/backups"), ("POST", "/api/v1/system/backups"),
+              ("GET", "/api/v1/system/backups/{x}"), ("POST", "/api/v1/firewall/emergency-stop"),
+              ("POST", "/api/v1/firewall/resume")]
 
 
 @pytest.mark.parametrize("method,path", ADMIN_ONLY)
