@@ -901,9 +901,27 @@ def posture_list() -> list[dict]:
 def metrics():
     from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
     from starlette.responses import Response as SResponse
+    from ..mlops import metrics as m
     n = state.get("ngfw")
+    m.READY.set(all(readiness().values()))
     if n:
         from ..mlops.metrics import ACTIVE_RULES, ACTIVE_SESSIONS, RISK
+        fw = n.fw.status()
+        m.ENFORCEMENT_LIVE.set(fw["live"])
+        m.ENFORCEMENT_EXPECTED.set(fw["configured_live"])
+        m.ENFORCEMENT_HEALTHY.set(fw["healthy"])
+        m.RULES_NOT_ENFORCED.set(max(0, fw["rules_desired"] - fw["rules_enforced"]) if fw["live"] else 0)
+        m.DRIFT_REPAIRS.set(fw["drift_repairs"])
+        m.MODEL_ERRORS.set(n.stats["model_errors"])
+        m.PENDING.set(len(n.safety.list_pending()) if n.safety else 0)
+        drift = n.drift_report()
+        if drift["ready"]:
+            m.DRIFTED.set(len(drift["drifted_features"]))
+            for feature, value in drift["psi"].items():
+                m.DRIFT.labels(feature=feature).set(value)
+        recent = [e for e in list(n.events) if e.get("probs")]
+        if len(recent) >= 100:
+            m.BENIGN_RATE.set(sum(e["label"] == "BENIGN" for e in recent) / len(recent))
         ACTIVE_RULES.set(len(n.fw.rules))
         ACTIVE_SESSIONS.set(len(n.pdp.sessions))
         top = n.ueba.top(1)

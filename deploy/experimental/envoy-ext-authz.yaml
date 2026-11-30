@@ -15,6 +15,8 @@ static_resources:
         typed_config:
           "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
           stat_prefix: ingress
+          internal_address_config:            # trust only loopback as internal, not whole private ranges
+            cidr_ranges: [{ address_prefix: 127.0.0.1, prefix_len: 32 }]
           use_remote_address: true            # replaces any X-Forwarded-For the client sent
           xff_num_trusted_hops: 0
           skip_xff_append: false

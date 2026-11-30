@@ -1,65 +1,83 @@
-# CogniSecure alerting rules. Loaded by Prometheus (see prometheus.yml rule_files) and routed to
-# Alertmanager / PagerDuty / Slack in a real deployment. Thresholds are starting points — tune to
-# the target network after calibration.
 groups:
-  - name: cognisecure.availability
+  - name: cognisecure-protection
     rules:
-      - alert: CogniSecureApiDown
-        expr: up{job=~"cognisecure.*"} == 0
+      - alert: CogniSecureDown
+        expr: up{job="cognisecure"} == 0
         for: 1m
         labels: { severity: critical }
         annotations:
-          summary: "CogniSecure instance {{ $labels.instance }} is down"
-          description: "Prometheus cannot scrape {{ $labels.instance }} for over 1 minute. Inline gateway down = traffic unprotected (or blocked, depending on fail mode)."
-
-      - alert: NoFlowsProcessed
-        expr: rate(cs_flows_total[5m]) == 0
-        for: 10m
-        labels: { severity: warning }
+          summary: CogniSecure is not responding
+          action: Check the service. Rules already in the kernel stay in force, but nothing new is detected.
+      - alert: EnforcementFailing
+        expr: cs_enforcement_healthy == 0 or cs_rules_not_enforced > 0
+        for: 30s
+        labels: { severity: critical }
         annotations:
-          summary: "No flows processed for 10 minutes"
-          description: "cs_flows_total is flat — the capture/tap or flow exporter may have stopped feeding the engine."
-
-  - name: cognisecure.performance
-    rules:
-      - alert: HighPipelineLatency
-        expr: histogram_quantile(0.95, sum(rate(cs_pipeline_latency_ms_bucket[5m])) by (le)) > 100
-        for: 5m
-        labels: { severity: warning }
+          summary: Firewall rules are not fully in place, so traffic may be unprotected
+          action: Open Firewall in the console for the error. CogniSecure keeps retrying.
+      - alert: EnforcementStopped
+        expr: cs_enforcement_expected == 1 and cs_enforcement_live == 0
+        for: 1m
+        labels: { severity: critical }
         annotations:
-          summary: "p95 pipeline latency > 100ms"
-          description: "Per-flow pipeline p95 latency is {{ $value | printf \"%.1f\" }}ms over 5m. Scale workers or check for overload."
-
-      - alert: RequestsBeingShed
-        expr: rate(ngfw_requests_shed_total[5m]) > 0
+          summary: The emergency stop is active, so no rules are being enforced
+          action: Resume from the Firewall page once the cause is fixed.
+      - alert: NotReady
+        expr: cs_ready == 0
         for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: A readiness check is failing
+          action: Open /readyz or the System page to see which one.
+      - alert: KernelRulesChangedOutsideCogniSecure
+        expr: changes(cs_kernel_repairs[15m]) > 0
         labels: { severity: warning }
         annotations:
-          summary: "API is shedding load"
-          description: "Inference requests are being rejected with 503 (overload). Scale out workers or raise NGFW_MAX_INFLIGHT if capacity allows."
-
-  - name: cognisecure.detection
+          summary: Something else changed CogniSecure's firewall rules, and they were repaired
+          action: Find what changed them. It may be another tool, or an intruder.
+      - alert: NoTrafficAnalysed
+        expr: sum(rate(cs_flows_total[10m])) == 0
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: No traffic has been analysed for 15 minutes
+          action: Check the sensor, its interface and its API key.
+  - name: cognisecure-detection
     rules:
-      - alert: PossibleFalsePositiveStorm
+      - alert: ModelErrors
+        expr: changes(cs_model_errors[10m]) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: The AI model is failing. Scan and flood rules still work
+          action: Check the service log.
+      - alert: ModelInputDrift
+        expr: cs_drifted_features >= 3
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: Live traffic differs from the model's training data, so its verdicts may be wrong
+          action: Review alerts for false positives. Do not let AI verdicts act on their own.
+      - alert: UnusuallyFewBenignFlows
         expr: cs_benign_fraction_window < 0.3
         for: 10m
         labels: { severity: warning }
         annotations:
-          summary: "Benign fraction unusually low ({{ $value | printf \"%.2f\" }})"
-          description: "Under 30% of recent flows scored benign for 10m. Either a real mass attack, or the model is over-flagging (needs real-traffic calibration). Investigate before trusting autonomous blocks."
-
-      - alert: FeatureDriftHigh
-        expr: max(cs_feature_drift_psi) > 0.25
-        for: 30m
+          summary: Most recent traffic is being labelled as attacks
+          action: This may be a real attack, or the model misjudging your network. Check before approving blocks.
+  - name: cognisecure-capacity
+    rules:
+      - alert: ApprovalsWaiting
+        expr: cs_pending_approvals > 20
+        for: 15m
         labels: { severity: warning }
-        annotations:
-          summary: "Feature drift (PSI) high on {{ $labels.feature }}"
-          description: "PSI {{ $value | printf \"%.2f\" }} vs the training baseline (>0.25 = significant drift). Schedule retraining/recalibration."
-
-      - alert: EnforcementSpike
-        expr: rate(cs_actions_total{action=~"BLOCK|ISOLATE"}[5m]) > 5
+        annotations: { summary: More than 20 responses are waiting for approval, action: Review them on the Response page. }
+      - alert: RequestsBeingShed
+        expr: rate(ngfw_requests_shed_total[5m]) > 0
         for: 5m
-        labels: { severity: critical }
-        annotations:
-          summary: "High rate of block/isolate actions"
-          description: "{{ $value | printf \"%.1f\" }} blocks/isolates per second over 5m — active incident or a misfiring policy. Check the attack dashboard and audit trail."
+        labels: { severity: warning }
+        annotations: { summary: Flows are being refused because the service is overloaded, action: Reduce the flow rate or add CPU. }
+      - alert: SlowAnalysis
+        expr: histogram_quantile(0.95, sum(rate(cs_pipeline_latency_ms_bucket[5m])) by (le)) > 100
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: Analysis takes more than 100 ms per flow (95th percentile), action: Check CPU load. }

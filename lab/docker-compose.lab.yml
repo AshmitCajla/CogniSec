@@ -1,78 +1,56 @@
-# CogniSecure live attack lab — 3 containers on two isolated segments.
-#
-#   attacker (dev 10.10.2.10) ──┐
-#                               ├──►  sensor / gateway  ──►  victim (servers 10.20.0.10)
-#   routes via sensor ──────────┘     (CogniSecure NGFW)     routes via sensor
-#
-# The sensor straddles both segments, forwards between them, captures the forwarded
-# traffic, scores it with the bundled model, and (NGFW_EXECUTE=1) drops attack flows
-# in the nftables `forward` chain — so the attacker is cut off from the victim.
-#
-# Attacker=dev / victim=servers maps onto config/policy.yaml: dev→servers is allowed
-# on 22/80/443, so baseline SSH/HTTP works, but the port-scan + SSH brute-force get
-# flagged (by the ML engine and by micro-segmentation) and blocked live.
-#
-#   ./lab/up.sh                 # build + start the lab
-#   docker compose -f lab/docker-compose.lab.yml exec attacker /opt/attack.sh
-#
+# Attack lab: attacker -> CogniSecure gateway -> victim, on two isolated Docker networks.
+# Neither network can reach the internet or your LAN. Start it with ./lab/up.sh.
 services:
   sensor:
-    build:
-      context: ..
-      dockerfile: lab/Dockerfile.sensor
-    image: cognisecure/ngfw-sensor:latest
+    image: cognisecure/ngfw:1.2.0
     container_name: cs-sensor
-    user: "0:0"                       # nft needs root inside the container (+ NET_ADMIN)
-    cap_drop: [ALL]                   # least privilege: drop all, re-add only nft + tcpdump needs
+    user: "0:0"
+    cap_drop: [ALL]
     cap_add: [NET_ADMIN, NET_RAW]
     security_opt: ["no-new-privileges:true"]
-    sysctls:
-      net.ipv4.ip_forward: 1
+    read_only: true
+    tmpfs: ["/tmp"]
+    sysctls: { net.ipv4.ip_forward: 1 }        # only inside this container
     environment:
-      AUTH_DISABLED: "1"
-      SIM_AUTOSTART: "0"              # no synthetic traffic — we drive it with real attacks
+      NGFW_ENV: dev
       NGFW_BACKEND: nftables
-      NGFW_EXECUTE: "1"              # actually apply nft rules to the kernel
-      NGFW_SEGMENTATION: enforce
-      NGFW_MODE: autonomous          # auto-enforce within guardrails (no human approval step)
-      NGFW_AUDIT: /app/artifacts/audit/audit.jsonl
-      CAP_ROTATE: "2"               # seconds per capture slice (= max block latency)
-      # inspect only traffic crossing into the protected (servers) segment — excludes the victim's
-      # own responses and Docker host/loopback noise, so the attacker (the source) is what gets blocked
-      CAP_FILTER: "dst net 10.20.0.0/24 and not dst host 10.20.0.2"
-    volumes:
-      - ../artifacts/model:/app/artifacts/model:ro   # use the bundled trained model
-      - ./_audit:/app/artifacts/audit
-    ports:
-      - "8000:8000"                  # dashboard + API on the host
+      NGFW_EXECUTE: "1"
+      NGFW_FW_MODE: forward
+      NGFW_MODE: assisted
+      NGFW_DATAPLANE: nfqueue
+      NGFW_MGMT_CIDRS: 10.10.9.1               # the Docker host, which is where you are
+      NGFW_STATE: sqlite
+      NGFW_STATE_PATH: /var/lib/cognisecure/state.db
+      NGFW_AUDIT: /var/lib/cognisecure/audit.jsonl
+      NGFW_LOCK_FILE: /var/lib/cognisecure/firewall.lock
+    volumes: ["lab-data:/var/lib/cognisecure"]
+    ports: ["127.0.0.1:8000:8000"]
     networks:
-      devnet:    { ipv4_address: 10.10.2.2 }
+      devnet: { ipv4_address: 10.10.2.2 }
       servernet: { ipv4_address: 10.20.0.2 }
+      console: {}
 
   victim:
-    build:
-      context: .
-      dockerfile: Dockerfile.victim
+    build: { context: ., dockerfile: Dockerfile.victim }
     container_name: cs-victim
-    cap_add: [NET_ADMIN]
-    networks:
-      servernet: { ipv4_address: 10.20.0.10 }
+    cap_add: [NET_ADMIN]                       # to set its route through the gateway
+    networks: { servernet: { ipv4_address: 10.20.0.10 } }
     depends_on: [sensor]
 
   attacker:
-    build:
-      context: .
-      dockerfile: Dockerfile.attacker
+    build: { context: ., dockerfile: Dockerfile.attacker }
     container_name: cs-attacker
-    cap_add: [NET_ADMIN, NET_RAW]    # NET_RAW for nmap SYN scan
-    networks:
-      devnet: { ipv4_address: 10.10.2.10 }
+    cap_add: [NET_ADMIN, NET_RAW]
+    networks: { devnet: { ipv4_address: 10.10.2.10 } }
     depends_on: [sensor, victim]
 
+volumes: { lab-data: {} }
 networks:
   devnet:
-    driver: bridge
+    internal: true
     ipam: { config: [{ subnet: 10.10.2.0/24 }] }
   servernet:
-    driver: bridge
+    internal: true
     ipam: { config: [{ subnet: 10.20.0.0/24 }] }
+  console:                                     # only so the console can be opened from this computer
+    ipam: { config: [{ subnet: 10.10.9.0/24, gateway: 10.10.9.1 }] }

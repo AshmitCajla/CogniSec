@@ -102,6 +102,33 @@ def test_operations_api(api):
     assert not api.post("/api/v1/firewall/resume", json={"confirm": "RESUME"}, headers=root).json()["suspended"]
 
 
+def test_metrics_report_real_health(api):
+    h = api.tok["viewer"]
+
+    def value(name):
+        line = next(x for x in api.get("/metrics", headers=h).text.splitlines() if x.startswith(name + " "))
+        return float(line.split()[1])
+    assert value("cs_enforcement_healthy") == 1 and value("cs_enforcement_live") == 0
+    n = api.server.ngfw()
+    n.housekeeping = lambda: None           # stop the background loop from repairing the fault
+    n._housekeeping = lambda: {}
+    n.fw.kernel_error = "simulated"
+    assert value("cs_enforcement_healthy") == 0 and value("cs_ready") == 0
+
+
+def test_every_prometheus_alert_uses_a_metric_that_exists(api):
+    import re
+
+    import yaml
+    root = os.path.join(os.path.dirname(__file__), "..", "..")
+    with open(os.path.join(root, "deploy", "prometheus-alerts.yml")) as f:
+        rules = [r for g in yaml.safe_load(f)["groups"] for r in g["rules"]]
+    exported = api.get("/metrics", headers=api.tok["viewer"]).text
+    for r in rules:
+        for name in re.findall(r"\b(?:cs|ngfw)_[a-z_]+", r["expr"]):
+            assert f"# TYPE {re.sub('_bucket$', '', name)} " in exported, (r["alert"], name)
+
+
 def test_alert_investigation_is_recorded_and_filterable(api):
     api.no_limits()
     h = api.tok["analyst"]
