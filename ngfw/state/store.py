@@ -29,6 +29,7 @@ class StateStore:
     def hvals(self, ns: str) -> list[dict]: ...
     def hlen(self, ns: str) -> int: ...
     def expire_due(self, ns: str) -> int: ...
+    def sweep(self) -> int: ...     # delete expired records in every namespace
     def incr(self, ns: str, key: str, by: int = 1) -> int: ...
     def counters(self, ns: str) -> dict[str, int]: ...
     def publish(self, channel: str, message: dict) -> None: ...
@@ -78,6 +79,10 @@ class MemoryStore(StateStore):
             for k in dead:
                 del self._h[ns][k]
             return len(dead)
+
+    def sweep(self):
+        with self._lock:
+            return sum(self.expire_due(ns) for ns in list(self._h))
 
     def incr(self, ns, key, by=1):
         with self._lock:
@@ -149,6 +154,9 @@ class SQLiteStore(MemoryStore):
     def expire_due(self, ns):
         return len(self._q("DELETE FROM kv WHERE ns=? AND exp<? RETURNING 1", (ns, time.time())))
 
+    def sweep(self):
+        return len(self._q("DELETE FROM kv WHERE exp<? RETURNING 1", (time.time(),)))
+
     def incr(self, ns, key, by=1):
         return self._q("INSERT INTO ctr VALUES (?,?,?) ON CONFLICT(ns,k) DO UPDATE SET n=n+excluded.n RETURNING n",
                        (ns, key, by))[0][0]
@@ -217,6 +225,10 @@ class RedisStore(StateStore):
             pipe.zrem(self._ek(ns), *due)
             pipe.execute()
         return len(due)
+
+    def sweep(self):
+        head, tail = f"{self.p}:", ":exp"
+        return sum(self.expire_due(k[len(head):-len(tail)]) for k in self.r.scan_iter(f"{head}*{tail}"))
 
     def incr(self, ns, key, by=1):
         return self.r.hincrby(f"{self.p}:{ns}:ctr", key, by)

@@ -24,8 +24,12 @@ Envoy config sketch (docs/envoy-ext-authz.yaml has the full version):
 """
 from __future__ import annotations
 
+import hmac
+import os
+
 from fastapi import APIRouter, Request, Response
 
+from ..security.auth import auth_enabled
 from ..zerotrust.pdp import AccessRequest
 
 router = APIRouter()
@@ -43,7 +47,7 @@ PATH_RESOURCES = {
 
 def _resource_for(path: str) -> str:
     for prefix, res in PATH_RESOURCES.items():
-        if prefix != "/" and path.startswith(prefix):
+        if prefix != "/" and (path == prefix or path.startswith(prefix + "/")):
             return res
     return PATH_RESOURCES["/"]
 
@@ -53,9 +57,14 @@ def install(app, ngfw_getter):
 
     @app.api_route("/authz/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "HEAD"])
     def authz(path: str, request: Request) -> Response:
-        n = ngfw_getter()
         h = request.headers
-        # identity is asserted by the upstream IdP / Envoy JWT filter and forwarded as headers
+        # Identity headers are only believable from our own proxy, which proves itself with a
+        # shared secret and must have authenticated the user and removed client-sent copies.
+        want = os.getenv("NGFW_PEP_TOKEN", "")
+        if auth_enabled() and not (len(want) >= 16 and hmac.compare_digest(
+                h.get("x-cs-pep-token", "").encode(), want.encode())):
+            return Response(status_code=403, headers={"x-cs-decision": "deny", "x-cs-reason": "untrusted caller"})
+        n = ngfw_getter()
         user = h.get("x-user", "-")
         role = h.get("x-role", "employee")
         device = h.get("x-device", h.get("x-forwarded-for", "unknown"))
@@ -66,8 +75,10 @@ def install(app, ngfw_getter):
         src = h.get("x-forwarded-for", "").split(",")[0].strip() or None
         d = n.pdp.evaluate(AccessRequest(user=user, role=role, device=device, resource=resource, action=action,
                                          mfa_passed=mfa, src_ip=src))
-        n._event({"type": "zt_access", "severity": {"ALLOW": "info", "STEP_UP": "low", "DENY": "medium"}[d.decision],
-                  **d.to_dict()})
+        ev = {"type": "zt_access", "severity": {"ALLOW": "info", "STEP_UP": "low", "DENY": "medium"}[d.decision],
+              **d.to_dict()}
+        n.audit.append(ev)
+        n._event(ev)
         if d.decision == "ALLOW":
             return Response(status_code=200, headers={"x-cs-decision": "allow", "x-cs-user": user,
                                                       "x-cs-risk": str(d.risk), "x-cs-session": d.session_id or ""})

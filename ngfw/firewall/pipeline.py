@@ -23,7 +23,7 @@ from ..soar.playbooks import SOAREngine
 from ..xai.explain import explain
 from ..zerotrust.pdp import PolicyDecisionPoint
 from ..zerotrust.ueba import UEBA
-from .enforcer import Enforcer, Rule, RuleError
+from .enforcer import Enforcer, Rule, RuleError, parse_network
 from .hosts import HostRegistry
 from .protections import ProtectionConfig, ProtectionEngine
 
@@ -38,12 +38,14 @@ class NGFW:
     def __init__(self, engine, policy_path: str, audit_path: str = "artifacts/audit.jsonl",
                  rl_path: str | None = None, backend: str = "dryrun", segmentation_mode: str = "monitor",
                  context_window: int = 128, explain_flagged: bool = True, store=None, safety=None,
-                 metrics: bool = False, intel=None):
+                 metrics: bool = False, intel=None, strict_identity: bool = False):
         self.engine = engine
         self.store = store
         self.intel = intel  # optional ThreatIntel: known-bad IP/domain fast path + risk boost
         self.ueba = UEBA()
-        self.pdp = PolicyDecisionPoint(policy_path, self.ueba)
+        self.pdp = PolicyDecisionPoint(policy_path, self.ueba, store=store, strict=strict_identity)
+        if store is not None:
+            self.ueba.restore(store.hget("ueba", "snapshot"))
         # NGFW_EXECUTE=1 applies rendered nft rules to the kernel (needs root + NET_ADMIN on Linux);
         # left off, the nftables backend only records the commands for the audit trail (safe for CI/demos).
         self.fw = Enforcer(backend=backend, execute=os.getenv("NGFW_EXECUTE", "0") == "1",
@@ -78,6 +80,14 @@ class NGFW:
         self.edges: dict[tuple[str, str], dict] = {}
         self.latencies: deque = deque(maxlen=2000)
         self.started = time.time()
+        self._audit_seen: dict[tuple, int] = {}
+        self._ueba_saved = time.time()
+        self._last_health: bool | None = None
+        self.last_housekeeping: float | None = None
+        if safety is not None and store is not None:
+            saved = (store.hget("settings", "safety") or {}).get("mode")
+            if saved in safety.MODES:
+                safety.mode = saved
 
     # ------------------------------------------------------------------ helpers
     def _policy_action(self, det, user_risk: float, crit: float, enc: float, src: str, rate_limited: bool
@@ -212,6 +222,7 @@ class NGFW:
                 self.stats["trusted_allows"] += 1
                 ev = {**base, "type": "flow", "label": "BENIGN", "action": "ALLOW", "severity": "info",
                       "trusted": True, "rationale": "source is on the admin allowlist (trusted)"}
+                self._audit_minutely(("trusted", src), ev)
                 events.append(self._event(ev))
                 continue
             rule = verdict_rule[i]
@@ -240,11 +251,14 @@ class NGFW:
                 if rule is not None and rule.action in ("BLOCK", "ISOLATE"):  # dropped by existing rule (no AI cost)
                     self.stats["dropped_by_rule"] += 1
                     ev = {**base, "type": "flow", "label": "RULE_MATCH", "action": rule.action, "severity": "low",
-                          "rule_id": rule.rule_id, "rationale": f"matched {rule.source} rule: {rule.reason}"}
+                          "rule_id": rule.rule_id, "rationale": f"matched {rule.source} rule: {rule.reason}",
+                          "enforcement": self.fw.enforcement(rule.rule_id)}
+                    self._audit_minutely(("rule", rule.rule_id, src), ev)
                 else:  # fail-safe: model unavailable — surface the flow instead of silently allowing it
                     self.stats["monitored"] += 1
                     ev = {**base, "type": "flow", "label": "UNINSPECTED", "action": "MONITOR", "severity": "medium",
                           "rationale": "detection engine unavailable — deterministic layer enforced, flow logged"}
+                    self._audit_minutely(("uninspected", src), ev)
                 events.append(self._event(ev))
                 continue
             det = dets[i]
@@ -350,22 +364,137 @@ class NGFW:
                 self.audit.append({k: v for k, v in ev.items() if k != "members"})
                 self.siem.send(ev)
             events.append(self._event(ev))
+        # caller-supplied timestamps and spoofed sources must not grow these without limit
+        this_minute = int(time.time() // 60)
+        for m in [m for m in self.timeline if not this_minute - 1440 <= m <= this_minute + 5]:
+            del self.timeline[m]
+        if len(self.src_alerts) > 20000:
+            self.src_alerts = Counter(dict(self.src_alerts.most_common(10000)))
         if len(self.edges) > 3000:  # keep topology bounded
             for k in sorted(self.edges, key=lambda k: self.edges[k]["count"])[:1000]:
                 del self.edges[k]
         return events
 
+    def _audit_minutely(self, key: tuple, ev: dict) -> None:
+        """Audit repeated decisions once a minute per key, so a flood cannot fill the disk."""
+        minute = int(time.time() // 60)
+        if self._audit_seen.get(key) == minute:
+            return
+        if len(self._audit_seen) > 5000:
+            self._audit_seen = {k: m for k, m in self._audit_seen.items() if m == minute}
+        self._audit_seen[key] = minute
+        self.audit.append({**ev, "repeats_summarised_per_minute": True})
+
+    def record_admin(self, by: str, action: str, detail: str, severity: str = "info", **fields) -> dict:
+        """Audit and publish one administrative action."""
+        ev = {"type": "admin", "action": action, "by": by, "ts": time.time(), "severity": severity,
+              "rationale": detail, **fields}
+        self.audit.append(ev)
+        self.siem.send(ev)
+        return self._event(ev)
+
+    # ------------------------------------------------------------------ operator rule changes
+    def _record_change(self, by: str, op: str, before: dict | None, after: dict | None) -> dict:
+        change = {"id": f"chg-{time.time_ns():x}", "ts": time.time(), "by": by, "op": op,
+                  "before": before, "after": after}
+        if self.store is not None:
+            self.store.hset("fw_changes", change["id"], change, ttl=90 * 86400)
+        rule = after or before
+        self.record_admin(by, f"RULE_{op.upper()}", f"{by} {op} rule {rule['rule_id']} ({rule['action']})",
+                          severity="medium", change_id=change["id"], before=before, after=after,
+                          src_ip=rule.get("src_ip"), dst_ip=rule.get("dst_ip"))
+        return change
+
+    def rule_changes(self, limit: int = 100) -> list[dict]:
+        rows = self.store.hvals("fw_changes") if self.store is not None else []
+        return sorted(rows, key=lambda c: -c["ts"])[:limit]
+
+    def add_rule(self, rule: Rule, by: str) -> Rule:
+        with self.process_lock:
+            same = next((r for r in self.fw.list() if Rule.from_dict(r).selector == rule.selector), None)
+            out = self.fw.add(rule, strict=True)
+            self._record_change(by, "updated" if same else "created", same, out.to_dict())
+            return out
+
+    def remove_rule(self, rule_id: str, by: str) -> bool:
+        with self.process_lock:
+            before = self.fw.get(rule_id)
+            if before is None or not self.fw.remove(rule_id, strict=True):
+                return False
+            self._record_change(by, "deleted", before.to_dict(), None)
+            return True
+
+    def edit_rule(self, rule_id: str, rule: Rule, by: str) -> Rule | None:
+        """Replace a rule. The old rule stays until its replacement is confirmed."""
+        with self.process_lock:
+            old = self.fw.get(rule_id)
+            if old is None:
+                return None
+            before = old.to_dict()
+            if old.selector == rule.selector:       # only expiry or reason changed
+                self.fw.remove(rule_id, strict=True)
+                try:
+                    out = self.fw.add(rule, strict=True)
+                except Exception:
+                    self.fw.add(Rule.from_dict(before))
+                    raise
+            else:
+                out = self.fw.add(rule, strict=True)
+                self.fw.remove(rule_id, strict=True)
+            self._record_change(by, "updated", before, out.to_dict())
+            return out
+
+    def rollback_change(self, change_id: str, by: str) -> dict | None:
+        """Undo one change, as a new recorded change. Refuses if the rule changed again since."""
+        with self.process_lock:
+            c = next((x for x in self.rule_changes(10**6) if x["id"] == change_id), None)
+            if c is None:
+                return None
+            before, after = c["before"], c["after"]
+            if after and self.fw.get(after["rule_id"]) is None:
+                raise RuleError("the rule from this change no longer exists, so there is nothing to undo")
+            if before is None:
+                self.remove_rule(after["rule_id"], by)
+            else:
+                old = Rule.from_dict({**before, "created": time.time()})
+                if after:
+                    self.edit_rule(after["rule_id"], old, by)
+                else:
+                    self.add_rule(old, by)
+            return c
+
     def housekeeping(self) -> dict:
+        """Run every few seconds by the API and workers, whether or not the simulator runs."""
+        with self.process_lock:
+            return self._housekeeping()
+
+    def _housekeeping(self) -> dict:
         expired = self.fw.expire()
+        status = self.fw.status()
+        if status["healthy"] != self._last_health:
+            if self._last_health is not None or not status["healthy"]:
+                self.record_admin("system", "ENFORCEMENT_RECOVERED" if status["healthy"] else "ENFORCEMENT_FAILURE",
+                                  "enforcement is healthy again" if status["healthy"]
+                                  else str(status["kernel_error"] or status["state_error"]),
+                                  severity="info" if status["healthy"] else "critical")
+            self._last_health = status["healthy"]
+        if self.store is not None:
+            self.store.sweep()
+        if self.store is not None and time.time() - self._ueba_saved > 60:
+            self.store.hset("ueba", "snapshot", self.ueba.snapshot())
+            self._ueba_saved = time.time()
+        self.last_housekeeping = time.time()
         pruned = self.protect.housekeeping()
         revoked = self.pdp.reevaluate_sessions()
         for r in revoked:
-            self._event({"type": "zt_session_revoked", "severity": "medium", "ts": time.time(), **r})
+            ev = {"type": "zt_session_revoked", "severity": "medium", "ts": time.time(), **r}
+            self.audit.append(ev)
+            self._event(ev)
         return {"expired_rules": expired, "revoked_sessions": len(revoked), "pruned_protection_sources": pruned}
 
     # ------------------------------------------------------------------ admin host management
     def _rules_for(self, ip: str) -> list[dict]:
-        return [r.to_dict() for r in self.fw.rules.values() if ip in (r.src_ip, r.dst_ip)]
+        return [r for r in self.fw.list() if ip in (r["src_ip"], r["dst_ip"])]
 
     def _blocking_rules_for(self, ip: str) -> list:
         return [r for r in list(self.fw.rules.values())
@@ -389,54 +518,62 @@ class NGFW:
         out.sort(key=lambda d: (not d["blocked"], not d["isolated"], -d["max_threat"], -d["last_seen"]))
         return out
 
-    def trust_host(self, ip: str, by: str = "admin") -> dict:
-        """Mark a host safe: add to the allowlist and clear any block/isolate rules on it."""
-        rec = self.hosts.trust(ip, by=by)
+    @staticmethod
+    def _host(ip: str) -> str:
+        net = parse_network(ip, "host")
+        if net.prefixlen != net.max_prefixlen:
+            raise RuleError("host must be a single IP address")
+        return str(net.network_address)
+
+    def _clear_blocks(self, ip: str, by: str) -> list[str]:
         removed = [r.rule_id for r in self._blocking_rules_for(ip)]
         for rid in removed:
-            self.fw.remove(rid)
-        ev = {"type": "admin", "action": "TRUST", "src_ip": ip, "by": by, "ts": time.time(),
-              "severity": "info", "rationale": f"{by} marked {ip} trusted (safe); removed {len(removed)} block rule(s)"}
-        self.audit.append(ev)
-        self._event(ev)
-        return {"ip": ip, "trusted": True, "removed_rules": removed, **rec}
+            self.remove_rule(rid, by)
+        return removed
+
+    def trust_host(self, ip: str, by: str = "admin") -> dict:
+        """Mark a host safe: clear its block rules first, then add it to the allowlist."""
+        ip = self._host(ip)
+        with self.process_lock:
+            removed = self._clear_blocks(ip, by)
+            rec = self.hosts.trust(ip, by=by)
+            self.record_admin(by, "TRUST", f"{by} marked {ip} trusted; removed {len(removed)} block rule(s)",
+                              src_ip=ip)
+        return {**rec, "ip": ip, "trusted": True, "removed_rules": removed}
 
     def untrust_host(self, ip: str, by: str = "admin") -> dict:
+        ip = self._host(ip)
         ok = self.hosts.untrust(ip)
-        self._event({"type": "admin", "action": "UNTRUST", "src_ip": ip, "by": by, "ts": time.time(),
-                     "severity": "info", "rationale": f"{by} removed {ip} from the allowlist"})
+        self.record_admin(by, "UNTRUST", f"{by} removed {ip} from the allowlist", src_ip=ip)
         return {"ip": ip, "trusted": False, "was_trusted": ok}
 
     def block_host(self, ip: str, by: str = "admin", isolate: bool = False, reason: str = "") -> dict:
-        """Mark a host harmful: install a persistent block (or isolate) rule and un-trust it."""
-        self.hosts.untrust(ip)
+        """Block or isolate a host until removed. Raises if the kernel does not accept the rule."""
+        ip = self._host(ip)
         action = "ISOLATE" if isolate else "BLOCK"
-        rule = self.fw.add(Rule(action, src_ip=ip, reason=reason or f"admin {action.lower()}",
-                                source=f"admin:{by}", ttl_seconds=None))  # persistent until removed
-        ev = {"type": "admin", "action": action, "src_ip": ip, "by": by, "ts": time.time(),
-              "severity": "high", "rule_id": rule.rule_id,
-              "rationale": f"{by} marked {ip} harmful → {action}"}
-        self.audit.append(ev)
-        self.siem.send(ev)
-        self._event(ev)
-        self.stats["admin_blocks"] += 1
-        return {"ip": ip, "blocked": True, "isolated": isolate, "rule_id": rule.rule_id}
+        with self.process_lock:
+            rule = self.add_rule(Rule(action, src_ip=ip, reason=reason or f"admin {action.lower()}",
+                                      source=f"admin:{by}", ttl_seconds=None), by)
+            self.hosts.untrust(ip)      # only once the block is really in place
+            self.record_admin(by, action, f"{by} marked {ip} harmful → {action}", severity="high",
+                              src_ip=ip, rule_id=rule.rule_id)
+            self.stats["admin_blocks"] += 1
+        return {"ip": ip, "blocked": True, "isolated": isolate, "rule_id": rule.rule_id,
+                "enforcement": self.fw.enforcement(rule.rule_id)}
 
     def unblock_host(self, ip: str, by: str = "admin") -> dict:
-        removed = [r.rule_id for r in self._blocking_rules_for(ip)]
-        for rid in removed:
-            self.fw.remove(rid)
-        self._event({"type": "admin", "action": "UNBLOCK", "src_ip": ip, "by": by, "ts": time.time(),
-                     "severity": "info", "rationale": f"{by} unblocked {ip} ({len(removed)} rule(s) removed)"})
+        ip = self._host(ip)
+        removed = self._clear_blocks(ip, by)
+        self.record_admin(by, "UNBLOCK", f"{by} unblocked {ip} ({len(removed)} rule(s) removed)", src_ip=ip)
         return {"ip": ip, "blocked": False, "removed_rules": removed}
 
     def forget_host(self, ip: str, by: str = "admin") -> dict:
-        """Remove a host from the inventory and drop its rules + trust entry."""
-        removed = [r.rule_id for r in self._blocking_rules_for(ip)]
-        for rid in removed:
-            self.fw.remove(rid)
+        """Remove a host from the inventory and drop its block rules and trust entry."""
+        ip = self._host(ip)
+        removed = self._clear_blocks(ip, by)
         self.hosts.untrust(ip)
         existed = self.hosts.forget(ip)
+        self.record_admin(by, "FORGET", f"{by} removed {ip} from the inventory", src_ip=ip)
         return {"ip": ip, "forgotten": existed, "removed_rules": removed}
 
     # ------------------------------------------------------------------ read models

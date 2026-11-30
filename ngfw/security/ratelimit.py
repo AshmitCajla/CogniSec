@@ -1,12 +1,14 @@
-"""Token-bucket rate limiting, per client (API key / subject / source IP).
+"""Token-bucket rate limiting per client address.
 
-Backed by the shared store so the limit is global across workers, or in-memory for a single
-node. Applied as FastAPI middleware; mutating and auth endpoints get tighter buckets than
-read endpoints.
+The key is always the network address. Keying on a header would let a caller get a fresh
+allowance by changing it. Behind a reverse proxy, start uvicorn with ``--proxy-headers`` and
+``--forwarded-allow-ips=<proxy>`` so the address is the real client's.
 """
 from __future__ import annotations
 
+import threading
 import time
+from collections import OrderedDict
 
 from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -14,53 +16,45 @@ from starlette.responses import JSONResponse
 
 
 class TokenBucket:
-    def __init__(self, store=None, rate: float = 20.0, burst: int = 40):
-        self.store = store
+    def __init__(self, rate: float = 20.0, burst: int = 40, max_keys: int = 20000):
         self.rate = rate
         self.burst = burst
-        self._mem: dict[str, tuple[float, float]] = {}
+        self.max_keys = max_keys
+        self._mem: OrderedDict[str, tuple[float, float]] = OrderedDict()
+        self._lock = threading.Lock()
 
     def allow(self, key: str, cost: float = 1.0) -> bool:
-        now = time.time()
-        if self.store is not None:
-            rec = self.store.hget("ratelimit", key) or {"tokens": self.burst, "ts": now}
-            tokens = min(self.burst, rec["tokens"] + (now - rec["ts"]) * self.rate)
-            if tokens < cost:
-                self.store.hset("ratelimit", key, {"tokens": tokens, "ts": now}, ttl=60)
-                return False
-            self.store.hset("ratelimit", key, {"tokens": tokens - cost, "ts": now}, ttl=60)
-            return True
-        tokens, ts = self._mem.get(key, (self.burst, now))
-        tokens = min(self.burst, tokens + (now - ts) * self.rate)
-        if tokens < cost:
-            self._mem[key] = (tokens, now)
-            return False
-        self._mem[key] = (tokens - cost, now)
-        return True
+        with self._lock:
+            now = time.monotonic()
+            tokens, ts = self._mem.pop(key, (self.burst, now))
+            tokens = min(self.burst, tokens + (now - ts) * self.rate)
+            ok = tokens >= cost
+            self._mem[key] = (tokens - cost if ok else tokens, now)
+            if len(self._mem) > self.max_keys:
+                self._mem.popitem(last=False)
+            return ok
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    def __init__(self, app, store=None):
+    def __init__(self, app):
         super().__init__(app)
-        self.read = TokenBucket(store, rate=50, burst=100)
-        self.write = TokenBucket(store, rate=5, burst=15)
-        self.auth = TokenBucket(store, rate=0.5, burst=5)  # brute-force protection on login
-
-    def _client(self, request: Request) -> str:
-        return (request.headers.get("x-api-key") or request.headers.get("authorization", "")[:32]
-                or (request.client.host if request.client else "anon"))
+        self.read = TokenBucket(rate=50, burst=150)
+        self.write = TokenBucket(rate=5, burst=20)
+        self.ingest = TokenBucket(rate=50, burst=200)
+        self.auth = TokenBucket(rate=0.2, burst=10)  # on top of per-account lockout
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
         if path.startswith("/api/"):
-            key = self._client(request)
-            if path.endswith("/auth/token"):
+            if path == "/api/v1/auth/token":
                 bucket = self.auth
-            elif request.method in ("POST", "PUT", "DELETE", "PATCH"):
-                bucket = self.write
-            else:
+            elif path == "/api/v1/flows":
+                bucket = self.ingest
+            elif request.method in ("GET", "HEAD", "OPTIONS"):
                 bucket = self.read
-            if not bucket.allow(f"{request.method}:{key}"):
+            else:
+                bucket = self.write
+            if not bucket.allow(request.client.host if request.client else "unknown"):
                 return JSONResponse({"detail": "rate limit exceeded"}, status_code=429,
-                                    headers={"Retry-After": "1"})
+                                    headers={"Retry-After": "5"})
         return await call_next(request)

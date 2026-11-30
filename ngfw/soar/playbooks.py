@@ -221,7 +221,7 @@ class SOAREngine:
         n = 0
         for sid, s in list(self.pdp.sessions.items()):
             if s["resource"] and self.pdp.policy["resources"][s["resource"]]["ip"] == ev["dst_ip"]:
-                del self.pdp.sessions[sid]
+                self.pdp.end_session(sid)
                 n += 1
         return f"{n} session(s) on target forced to re-authenticate with MFA"
 

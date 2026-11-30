@@ -45,14 +45,31 @@ class Profile:
 
 
 class UEBA:
-    def __init__(self, alpha: float = 0.05, half_life_s: float = 900.0, warmup: int = 20):
+    def __init__(self, alpha: float = 0.05, half_life_s: float = 900.0, warmup: int = 20,
+                 max_entities: int = 5000):
+        self.max_entities = max_entities
         self.alpha = alpha
         self.half_life = half_life_s
         self.warmup = warmup
         self.profiles: dict[str, Profile] = defaultdict(lambda: Profile(entity="?"))
         self.device_posture: dict[str, dict] = {}
 
+    def snapshot(self) -> dict:
+        rows = []
+        for p in list(self.profiles.values()):
+            rows.append({**vars(p), "destinations": list(p.destinations)[-500:], "devices": list(p.devices)[-50:],
+                         "history": p.history[-60:]})
+        return {"profiles": rows}
+
+    def restore(self, data: dict | None) -> None:
+        for d in (data or {}).get("profiles", []):
+            self.profiles[d["entity"]] = Profile(**{**d, "destinations": set(d["destinations"]),
+                                                    "devices": set(d["devices"])})
+
     def profile(self, entity: str) -> Profile:
+        if entity not in self.profiles and len(self.profiles) >= self.max_entities:
+            # user names come from traffic, so stay bounded: drop the longest-idle entity
+            del self.profiles[min(self.profiles, key=lambda k: self.profiles[k].last_update)]
         p = self.profiles[entity]
         p.entity = entity
         return p
@@ -95,7 +112,8 @@ class UEBA:
             d = x - p.bytes_mean
             p.bytes_mean += self.alpha * d
             p.bytes_var = (1 - self.alpha) * (p.bytes_var + self.alpha * d * d)
-            p.destinations.add(dst)
+            if len(p.destinations) < 5000:
+                p.destinations.add(dst)
             p.devices.add(device)
             p.n += 1
         self._combine(p, f, now)

@@ -6,13 +6,23 @@
 from __future__ import annotations
 
 import asyncio
+import csv
+import io
+import ipaddress
+import json
 import logging
+import math
 import os
+import threading
 import time
 
 import numpy as np
 import pandas as pd
-from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -20,20 +30,23 @@ from pydantic import BaseModel, Field, field_validator
 
 from ..audit import AuditLog
 from ..data.schema import SEQ_CHANNELS, SEQ_LEN, TABULAR_FEATURES
-from ..firewall.enforcer import Rule
+from .. import __version__
+from ..firewall.enforcer import Rule, RuleError
+from ..firewall.nft import EnforcementError
 from ..firewall.pipeline import NGFW
 from ..integrations import ext_authz
 from ..integrations.threatintel import ThreatIntel
 from ..models.engine import DetectionEngine
-from ..security.auth import (Identity, auth_enabled, current_principal, make_token, require,
-                             set_identity, validate_startup)
+from ..security.auth import (COOKIE, AuthError, Identity, auth_enabled, authenticate, check_password_policy,
+                             current_principal, is_prod, require, require_ingest, set_identity, validate_startup)
+from ..security.middleware import AuthMiddleware, HardeningMiddleware
 from ..security.ratelimit import RateLimitMiddleware
 from .loadshed import LoadShedMiddleware
 from ..simulator import CAMPAIGNS, Simulator
 from ..soar.playbooks import PLAYBOOKS
 from ..soar.safety import Guardrails, SafetyController
 from ..state.store import make_store
-from ..zerotrust.pdp import AccessRequest
+from ..zerotrust.pdp import AccessRequest, PolicyError
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MODEL_DIR = os.getenv("NGFW_MODEL_DIR", os.path.join(ROOT, "artifacts", "model"))
@@ -45,22 +58,95 @@ from ..mlops.metrics import configure_logging  # noqa: E402
 configure_logging(json_logs=os.getenv("JSON_LOGS", "0") == "1", level=os.getenv("LOG_LEVEL", "INFO"))
 log = logging.getLogger("ngfw.api")
 
-app = FastAPI(title="CogniSecure AI-NGFW API", version="1.1.0",
-              description="AI-driven Next-Generation Firewall with Zero Trust enforcement")
-# CORS is locked to configured origins; "*" only if explicitly opted in (dev).
-_origins = os.getenv("CORS_ORIGINS", "").split(",") if os.getenv("CORS_ORIGINS") else []
-app.add_middleware(CORSMiddleware, allow_origins=_origins or ([] if os.getenv("NGFW_ENV") == "prod" else ["*"]),
-                   allow_methods=["*"], allow_headers=["*"], allow_credentials=bool(_origins))
-
+HOUSEKEEPING_SECONDS = 2.0
 state: dict = {}
+_init_lock = threading.Lock()
+_stop = threading.Event()
+
+
+def _housekeeping_loop() -> None:
+    """Expire rules and sessions, repair the kernel, and save state. Never depends on traffic."""
+    while not _stop.wait(HOUSEKEEPING_SECONDS):
+        n = state.get("ngfw")
+        if n is None:
+            continue
+        try:
+            n.housekeeping()
+            state["housekeeping_error"] = None
+        except Exception as e:      # keep trying; readiness reports it
+            state["housekeeping_error"] = f"{type(e).__name__}: {e}"
+            log.exception("housekeeping failed")
+
+
+@asynccontextmanager
+async def _lifespan(_app):
+    problems = validate_startup()
+    if problems:
+        for p in problems:
+            log.error("startup refused: %s", p)
+        raise RuntimeError("insecure configuration: " + "; ".join(problems))
+    if not auth_enabled():
+        log.warning("AUTH IS DISABLED (AUTH_DISABLED=1): anyone who can reach this API has admin. "
+                    "This is for local demos only.")
+    try:
+        ngfw()
+    except HTTPException as e:
+        log.error("started without detection: %s", e.detail)
+    _stop.clear()
+    worker = threading.Thread(target=_housekeeping_loop, name="housekeeping", daemon=True)
+    worker.start()
+    yield
+    _stop.set()
+    worker.join(timeout=15)
+    if "sim" in state:
+        state["sim"].stop()
+    if "ngfw" in state and state["store"] is not None:
+        state["store"].hset("ueba", "snapshot", state["ngfw"].ueba.snapshot())
+    # Kernel rules are left in place on purpose: a restart must not open the firewall.
+
+
+app = FastAPI(title="CogniSecure AI-NGFW API", version=__version__, lifespan=_lifespan,
+              description="AI-driven Next-Generation Firewall with Zero Trust enforcement")
+
+
+@app.exception_handler(RuleError)
+@app.exception_handler(AuthError)
+@app.exception_handler(PolicyError)
+async def _bad_request(_req, exc):
+    return JSONResponse({"detail": str(exc)}, status_code=422)
+
+
+@app.exception_handler(RequestValidationError)
+async def _invalid(_req, exc):
+    # Never echo the submitted value: it may be a password, or a number JSON cannot represent.
+    return JSONResponse({"detail": [{"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]}
+                                    for e in exc.errors()]}, status_code=422)
+
+
+@app.exception_handler(EnforcementError)
+async def _not_enforced(_req, exc):
+    log.error("operator change not enforced: %s", exc)
+    return JSONResponse({"detail": f"The firewall rejected this change, so it was not applied: {exc}"},
+                        status_code=502)
 
 
 def ngfw() -> NGFW:
+    if "ngfw" in state:
+        return state["ngfw"]
+    with _init_lock:
+        return _build()
+
+
+def _build() -> NGFW:
+    if "identity" not in state:     # signing in must work even when the model is missing
+        state["store"] = make_store(os.getenv("NGFW_STATE", "memory"))
+        state["identity"] = Identity(store=state["store"])
+        set_identity(state["identity"])
     if "ngfw" not in state:
         if not os.path.exists(os.path.join(MODEL_DIR, "ensemble.joblib")):
             raise HTTPException(503, f"No trained model in {MODEL_DIR}. Run: python -m scripts.train")
         eng = DetectionEngine.load(MODEL_DIR)
-        store = make_store(os.getenv("NGFW_STATE", "memory"))
+        store = state["store"]
         safety = SafetyController(mode=os.getenv("NGFW_MODE", "assisted"), guardrails=Guardrails.from_env(), store=store)
         intel = ThreatIntel(store=store)
         if os.getenv("INTEL_STATIC") or os.getenv("TAXII_URL") or os.getenv("MISP_URL"):
@@ -68,37 +154,31 @@ def ngfw() -> NGFW:
         n = NGFW(eng, POLICY, AUDIT, rl_path=os.path.join(MODEL_DIR, "rl_policy.pt"),
                  backend=os.getenv("NGFW_BACKEND", "dryrun"),
                  segmentation_mode=os.getenv("NGFW_SEGMENTATION", "monitor"),
-                 store=store, safety=safety, metrics=True, intel=intel)
-        state["ngfw"] = n
-        state["store"] = store
-        state["identity"] = Identity(store=store)
-        set_identity(state["identity"])
+                 store=store, safety=safety, metrics=True, intel=intel, strict_identity=auth_enabled())
         state["sim"] = Simulator(n, rate=float(os.getenv("SIM_RATE", "25")))
-        if os.getenv("SIM_AUTOSTART", "1") == "1":
+        state["ngfw"] = n
+        if os.getenv("SIM_AUTOSTART", "0") == "1" and simulator_allowed():
             state["sim"].start()
     return state["ngfw"]
 
 
+def simulator_allowed() -> bool:
+    """Synthetic traffic must never mix with real monitoring or drive real firewall rules."""
+    n = state.get("ngfw")
+    return not is_prod() and not (n and n.fw.live)
+
+
+# Added last runs first: limits and headers, rate limit, authentication, then load shedding.
 app.add_middleware(LoadShedMiddleware)
+app.add_middleware(AuthMiddleware)
 app.add_middleware(RateLimitMiddleware)
+_origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip() and o.strip() != "*"]
+if _origins:        # same-origin only unless specific origins are configured
+    app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_credentials=True,
+                       allow_methods=["GET", "POST", "PUT", "DELETE"],
+                       allow_headers=["Content-Type", "Authorization", "X-API-Key", "X-CogniSecure"])
+app.add_middleware(HardeningMiddleware)
 ext_authz.install(app, ngfw)
-
-
-@app.on_event("startup")
-def _startup() -> None:
-    # Refuse to boot a production deployment that is misconfigured for security.
-    problems = validate_startup()
-    if problems:
-        for p in problems:
-            log.error("startup refused: %s", p)
-        raise RuntimeError("insecure production configuration: " + "; ".join(problems))
-    if not auth_enabled():
-        log.warning("AUTH IS DISABLED (AUTH_DISABLED=1) — anyone who can reach this API has admin. "
-                    "This is for local demos only; never expose it. Set NGFW_ENV=prod to enforce auth.")
-    try:
-        ngfw()
-    except HTTPException as e:
-        log.warning(e.detail)
 
 
 # ------------------------------------------------------------------ schemas
@@ -122,31 +202,65 @@ class FlowIn(BaseModel):
                                              description="signed sizes of first packets (+client, -server)")
     packet_iats_ms: list[float] | None = Field(None, max_length=MAX_SEQ_LEN)
 
+    @field_validator("src_ip", "dst_ip")
+    @classmethod
+    def _ip(cls, v: str) -> str:
+        try:
+            a = ipaddress.ip_address(v)
+        except ValueError:
+            raise ValueError("must be a valid IP address") from None
+        if getattr(a, "scope_id", None):
+            raise ValueError("must not contain a zone id")
+        return str(getattr(a, "ipv4_mapped", None) or a)
+
+    @field_validator("packet_sizes", "packet_iats_ms")
+    @classmethod
+    def _finite(cls, v):
+        if v is not None and not all(math.isfinite(x) and abs(x) < 1e12 for x in v):
+            raise ValueError("values must be finite")
+        return v
+
+    @field_validator("packet_iats_ms")
+    @classmethod
+    def _not_negative(cls, v):
+        if v is not None and any(x < 0 for x in v):
+            raise ValueError("inter-arrival times cannot be negative")
+        return v
+
+    @field_validator("ts")
+    @classmethod
+    def _recent(cls, v):
+        if v is not None and not (math.isfinite(v) and 0 <= v <= time.time() + 300):
+            raise ValueError("timestamp is invalid or in the future")
+        return v
+
     @field_validator("features")
     @classmethod
     def _cap_features(cls, v: dict[str, float]) -> dict[str, float]:
         if len(v) > MAX_FEATURES:
             raise ValueError(f"too many features (max {MAX_FEATURES})")
+        if not all(math.isfinite(x) for x in v.values()):
+            raise ValueError("feature values must be finite")
         return v
 
 
 class AccessIn(BaseModel):
-    user: str
-    role: str
-    device: str
-    resource: str
-    action: str = "read"
+    user: str = Field(max_length=MAX_STR)
+    role: str = Field("", max_length=64, description="ignored when authentication is on")
+    device: str = Field(max_length=MAX_STR)
+    resource: str = Field(max_length=MAX_STR)
+    action: str = Field("read", max_length=32)
     mfa_passed: bool = False
     src_ip: str | None = None
 
 
 class JITIn(BaseModel):
-    user: str
-    role: str
-    resource: str
-    actions: list[str]
-    justification: str
-    minutes: int = 30
+    user: str = Field(max_length=MAX_STR)
+    role: str = Field("", max_length=64, description="ignored when authentication is on")
+    resource: str = Field(max_length=MAX_STR)
+    actions: list[str] = Field(min_length=1, max_length=16)
+    justification: str = Field(min_length=3, max_length=500)
+    minutes: int = Field(30, ge=1, le=1440)
 
 
 class RuleIn(BaseModel):
@@ -154,26 +268,29 @@ class RuleIn(BaseModel):
     src_ip: str | None = None
     dst_ip: str | None = None
     dst_port: int | None = None
-    reason: str = "manual"
+    proto: str | None = None
+    reason: str = Field("manual", max_length=500)
     ttl_seconds: int | None = 3600
 
 
 # ------------------------------------------------------------------ flows
 @app.post("/api/v1/flows", tags=["detection"])
-def ingest(flows: list[FlowIn]) -> list[dict]:
+def ingest(flows: list[FlowIn], principal=Depends(require_ingest)) -> list[dict]:
     """Score flows (e.g. from a Zeek/CICFlowMeter exporter or the pcap extractor)."""
     if len(flows) > MAX_FLOWS_PER_REQUEST:
         raise HTTPException(status_code=413, detail=f"too many flows (max {MAX_FLOWS_PER_REQUEST} per request)")
     rows, seqs = [], np.zeros((len(flows), SEQ_LEN, SEQ_CHANNELS), np.float32)
     for i, f in enumerate(flows):
-        rows.append({**f.features, "flow_id": f.flow_id or f"api-{int(time.time() * 1e6)}-{i}", "src_ip": f.src_ip,
+        known = {k: v for k, v in f.features.items() if k in TABULAR_FEATURES}
+        rows.append({**known, "flow_id": f.flow_id or f"api-{int(time.time() * 1e6)}-{i}", "src_ip": f.src_ip,
                      "dst_ip": f.dst_ip, "dst_port": f.dst_port, "user": f.user, "device": f.device or f.src_ip,
                      "ts": f.ts or time.time()})
         if f.packet_sizes:
             k = min(SEQ_LEN, len(f.packet_sizes))
             seqs[i, :k, 0] = np.array(f.packet_sizes[:k]) / 1500.0
             if f.packet_iats_ms:
-                seqs[i, :k, 1] = np.log1p(np.array(f.packet_iats_ms[:k])) / 10.0
+                m = min(k, len(f.packet_iats_ms))
+                seqs[i, :m, 1] = np.log1p(np.array(f.packet_iats_ms[:m])) / 10.0
     return ngfw().process(pd.DataFrame(rows), seqs)
 
 
@@ -194,7 +311,7 @@ def summary() -> dict:
 
 
 @app.get("/api/v1/events", tags=["dashboard"])
-def events(since: int = 0, limit: int = 200, only_threats: bool = False) -> list[dict]:
+def events(since: int = 0, limit: int = Query(200, ge=1, le=2000), only_threats: bool = False) -> list[dict]:
     evs = [e for e in list(ngfw().events) if e["seq"] > since]
     if only_threats:
         evs = [e for e in evs if e.get("type") != "flow" or e.get("label") not in ("BENIGN",)]
@@ -202,7 +319,7 @@ def events(since: int = 0, limit: int = 200, only_threats: bool = False) -> list
 
 
 @app.get("/api/v1/timeline", tags=["dashboard"])
-def timeline(minutes: int = 30) -> list[dict]:
+def timeline(minutes: int = Query(30, ge=1, le=1440)) -> list[dict]:
     return ngfw().timeline_series(minutes)
 
 
@@ -212,7 +329,7 @@ def heatmap() -> list[dict]:
 
 
 @app.get("/api/v1/topology", tags=["dashboard"])
-def topology(limit: int = 150) -> dict:
+def topology(limit: int = Query(150, ge=1, le=1000)) -> dict:
     return ngfw().topology(limit)
 
 
@@ -227,19 +344,56 @@ def rules() -> list[dict]:
     return ngfw().fw.list()
 
 
+def _rule(r: RuleIn, by: str) -> Rule:
+    return Rule(**r.model_dump(), source=f"manual:{by}")
+
+
 @app.post("/api/v1/rules", tags=["firewall"])
 def add_rule(r: RuleIn, principal=Depends(require("admin"))) -> dict:
-    rule = ngfw().fw.add(Rule(**r.model_dump(), source=f"manual:{principal.subject}"))
-    log.info("rule added", extra={"extra_fields": {"by": principal.subject, "rule": rule.rule_id}})
-    return rule.to_dict()
+    n = ngfw()
+    rule = n.add_rule(_rule(r, principal.subject), principal.subject)
+    return {**rule.to_dict(), "enforcement": n.fw.enforcement(rule.rule_id)}
+
+
+@app.put("/api/v1/rules/{rule_id}", tags=["firewall"])
+def edit_rule(rule_id: str, r: RuleIn, principal=Depends(require("admin"))) -> dict:
+    n = ngfw()
+    rule = n.edit_rule(rule_id, _rule(r, principal.subject), principal.subject)
+    if rule is None:
+        raise HTTPException(404, "rule not found")
+    return {**rule.to_dict(), "enforcement": n.fw.enforcement(rule.rule_id)}
 
 
 @app.delete("/api/v1/rules/{rule_id}", tags=["firewall"])
 def delete_rule(rule_id: str, principal=Depends(require("admin"))) -> dict:
-    if not ngfw().fw.remove(rule_id):
+    if not ngfw().remove_rule(rule_id, principal.subject):
         raise HTTPException(404, "rule not found")
-    log.info("rule removed", extra={"extra_fields": {"by": principal.subject, "rule": rule_id}})
     return {"removed": rule_id}
+
+
+@app.get("/api/v1/firewall/changes", tags=["firewall"])
+def rule_changes(limit: int = Query(100, ge=1, le=1000)) -> list[dict]:
+    return ngfw().rule_changes(limit)
+
+
+@app.post("/api/v1/firewall/changes/{change_id}/rollback", tags=["firewall"])
+def rollback_change(change_id: str, principal=Depends(require("admin"))) -> dict:
+    c = ngfw().rollback_change(change_id, principal.subject)
+    if c is None:
+        raise HTTPException(404, "change not found")
+    return {"rolled_back": change_id}
+
+
+@app.get("/api/v1/firewall/status", tags=["firewall"])
+def firewall_status() -> dict:
+    n = ngfw()
+    out = n.fw.status()
+    if n.fw.live:
+        try:
+            out["kernel_packets"] = n.fw.backend.counters()
+        except EnforcementError as e:
+            out["kernel_packets_error"] = str(e)
+    return out
 
 
 # ------------------------------------------------------------------ connected hosts (admin)
@@ -285,27 +439,93 @@ def host_forget(ip: str, principal=Depends(require("admin"))) -> dict:
 
 # ------------------------------------------------------------------ zero trust
 @app.post("/api/v1/access/evaluate", tags=["zero-trust"])
-def access(req: AccessIn) -> dict:
-    return ngfw().pdp.evaluate(AccessRequest(**req.model_dump())).to_dict()
+def access(req: AccessIn, principal=Depends(require("analyst"))) -> dict:
+    n = ngfw()
+    d = n.pdp.evaluate(AccessRequest(**req.model_dump())).to_dict()
+    ev = {"type": "zt_access", "severity": "medium" if d["decision"] == "DENY" else "info",
+          "requested_by": principal.subject, **d}
+    n.audit.append(ev)
+    n._event(ev)
+    return d
 
 
 @app.post("/api/v1/access/jit", tags=["zero-trust"])
-def jit(req: JITIn) -> dict:
-    return vars(ngfw().pdp.request_jit(req.user, req.role, req.resource, req.actions, req.justification, req.minutes))
+def jit(req: JITIn, principal=Depends(require("analyst"))) -> dict:
+    n = ngfw()
+    g = vars(n.pdp.request_jit(req.user, req.role, req.resource, req.actions, req.justification, req.minutes))
+    n.record_admin(principal.subject, "JIT_REQUEST",
+                   f"{principal.subject} requested {req.resource} for {req.user}: {g['status']}",
+                   grant_id=g["grant_id"])
+    return g
 
 
 @app.post("/api/v1/access/jit/{grant_id}/approve", tags=["zero-trust"])
 def jit_approve(grant_id: str, principal=Depends(require("analyst"))) -> dict:
-    return vars(ngfw().pdp.approve_jit(grant_id, principal.subject))
+    n = ngfw()
+    g = vars(n.pdp.approve_jit(grant_id, principal.subject))
+    n.record_admin(principal.subject, "JIT_APPROVE", f"{principal.subject} approved {grant_id}", "medium",
+                   grant_id=grant_id)
+    return g
+
+
+@app.post("/api/v1/access/jit/{grant_id}/revoke", tags=["zero-trust"])
+def jit_revoke(grant_id: str, principal=Depends(require("analyst"))) -> dict:
+    n = ngfw()
+    g = vars(n.pdp.revoke_jit(grant_id))
+    n.record_admin(principal.subject, "JIT_REVOKE", f"{principal.subject} revoked {grant_id}", "medium",
+                   grant_id=grant_id)
+    return g
+
+
+@app.delete("/api/v1/access/sessions/{session_id}", tags=["zero-trust"])
+def session_revoke(session_id: str, principal=Depends(require("analyst"))) -> dict:
+    n = ngfw()
+    if not n.pdp.end_session(session_id):
+        raise HTTPException(404, "session not found")
+    n.record_admin(principal.subject, "SESSION_REVOKE", f"{principal.subject} ended access session {session_id}")
+    return {"revoked": session_id}
+
+
+class IdentityIn(BaseModel):
+    user: str = Field(min_length=1, max_length=MAX_STR)
+    role: str = Field(max_length=64)
+    enabled: bool = True
+
+
+@app.get("/api/v1/access/identities", tags=["zero-trust"])
+def identities() -> list[dict]:
+    n = ngfw()
+    n.pdp.load()
+    return sorted(n.pdp.identities.values(), key=lambda i: i["user"])
+
+
+@app.put("/api/v1/access/identities", tags=["zero-trust"])
+def set_identity_record(i: IdentityIn, principal=Depends(require("admin"))) -> dict:
+    n = ngfw()
+    rec = n.pdp.set_identity(i.user, i.role, i.enabled)
+    n.record_admin(principal.subject, "IDENTITY_SET",
+                   f"{principal.subject} set {i.user} to {i.role} ({'enabled' if i.enabled else 'disabled'})", "medium")
+    return rec
+
+
+@app.delete("/api/v1/access/identities/{user}", tags=["zero-trust"])
+def delete_identity_record(user: str, principal=Depends(require("admin"))) -> dict:
+    n = ngfw()
+    if not n.pdp.remove_identity(user):
+        raise HTTPException(404, "identity not found")
+    n.record_admin(principal.subject, "IDENTITY_REMOVE", f"{principal.subject} removed {user}", "medium")
+    return {"removed": user}
 
 
 @app.get("/api/v1/access/grants", tags=["zero-trust"])
 def grants() -> list[dict]:
-    return [vars(g) for g in sorted(ngfw().pdp.grants.values(), key=lambda g: -g.expires_at)][:100]
+    n = ngfw()
+    n.pdp.load()
+    return [vars(g) for g in sorted(n.pdp.grants.values(), key=lambda g: -g.expires_at)][:100]
 
 
 @app.get("/api/v1/access/decisions", tags=["zero-trust"])
-def decisions(limit: int = 50) -> list[dict]:
+def decisions(limit: int = Query(50, ge=1, le=1000)) -> list[dict]:
     return [d.to_dict() for d in ngfw().pdp.decisions[-limit:]][::-1]
 
 
@@ -315,7 +535,7 @@ def sessions() -> list[dict]:
 
 
 @app.get("/api/v1/risk", tags=["zero-trust"])
-def risk(n: int = 15) -> list[dict]:
+def risk(n: int = Query(15, ge=1, le=500)) -> list[dict]:
     u = ngfw().ueba
     out = u.top(n)
     for r in out:
@@ -337,23 +557,55 @@ def playbooks() -> list[dict]:
 
 
 @app.get("/api/v1/soar/runs", tags=["soar"])
-def runs(limit: int = 50) -> list[dict]:
+def runs(limit: int = Query(50, ge=1, le=500)) -> list[dict]:
     return [r.to_dict() for r in list(ngfw().soar.runs)[:limit]]
 
 
 @app.get("/api/v1/soar/tickets", tags=["soar"])
-def tickets(limit: int = 50) -> list[dict]:
+def tickets(limit: int = Query(50, ge=1, le=500)) -> list[dict]:
     return list(ngfw().soar.tickets)[:limit]
 
 
 # ------------------------------------------------------------------ audit
 @app.get("/api/v1/audit/verify", tags=["audit"])
 def audit_verify() -> dict:
-    return AuditLog.verify(AUDIT) if os.path.exists(AUDIT) else {"valid": True, "records_checked": 0}
+    return AuditLog.verify(ngfw().audit.path)
+
+
+@app.get("/api/v1/audit", tags=["audit"])
+def audit_search(q: str = Query("", max_length=200), kind: str = Query("", max_length=40),
+                 limit: int = Query(200, ge=1, le=1000), principal=Depends(require("analyst"))) -> list[dict]:
+    return ngfw().audit.search(q, kind, limit)
+
+
+def _csv_safe(v) -> str:
+    """Stop a spreadsheet from treating attacker-controlled text as a formula."""
+    v = "" if v is None else str(v)
+    return "'" + v if v.lstrip()[:1] in ("=", "+", "-", "@") or v[:1] in ("\t", "\r") else v
+
+
+@app.get("/api/v1/audit/export", tags=["audit"])
+def audit_export(format: str = Query("jsonl", pattern="^(jsonl|csv)$"), q: str = Query("", max_length=200),
+                 kind: str = Query("", max_length=40), principal=Depends(require("admin"))) -> Response:
+    n = ngfw()
+    rows = n.audit.search(q, kind, 10000)
+    n.record_admin(principal.subject, "AUDIT_EXPORT", f"{principal.subject} exported {len(rows)} audit records")
+    if format == "jsonl":
+        body, media = "".join(json.dumps(r) + "\n" for r in rows), "application/x-ndjson"
+    else:
+        cols = ["ts", "type", "action", "label", "severity", "src_ip", "dst_ip", "dst_port", "user", "by",
+                "enforcement", "rationale", "hash"]
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(cols)
+        w.writerows([_csv_safe(r.get(c)) for c in cols] for r in rows)
+        body, media = buf.getvalue(), "text/csv"
+    return Response(body, media_type=media,
+                    headers={"Content-Disposition": f'attachment; filename="cognisecure-audit.{format}"'})
 
 
 @app.get("/api/v1/audit/{flow_id}", tags=["audit"])
-def audit_get(flow_id: str) -> dict:
+def audit_get(flow_id: str, principal=Depends(require("analyst"))) -> dict:
     rec = ngfw().audit.find("flow_id", flow_id)
     if not rec:
         raise HTTPException(404, "no audit record")
@@ -365,6 +617,9 @@ def audit_get(flow_id: str) -> dict:
 def simulator(cmd: str, campaign: str | None = None, principal=Depends(require("analyst"))) -> dict:
     ngfw()
     sim: Simulator = state["sim"]
+    if cmd in ("start", "attack") and not simulator_allowed():
+        raise HTTPException(409, "the simulator is disabled in production and while enforcing real rules")
+    ngfw().record_admin(principal.subject, f"SIMULATOR_{cmd.upper()[:16]}", f"{principal.subject}: simulator {cmd[:16]}")
     if cmd == "start":
         sim.start()
     elif cmd == "stop":
@@ -383,39 +638,169 @@ def campaigns() -> list[str]:
 
 @app.get("/healthz", include_in_schema=False)
 def health() -> dict:
-    return {"ok": True, "model_loaded": "ngfw" in state}
+    """Liveness: the process is responding. Says nothing about protection; see /readyz."""
+    return {"ok": True}
+
+
+def readiness() -> dict[str, bool]:
+    n = state.get("ngfw")
+    last = n.last_housekeeping if n else None
+    return {
+        "model_loaded": n is not None,
+        "enforcement_healthy": bool(n and n.fw.status()["healthy"]),
+        "housekeeping_running": bool(last and time.time() - last < 30 and not state.get("housekeeping_error")),
+    }
+
+
+@app.get("/readyz", include_in_schema=False)
+def ready() -> JSONResponse:
+    checks = readiness()
+    return JSONResponse({"ready": all(checks.values()), **checks}, status_code=200 if all(checks.values()) else 503)
 
 
 # ------------------------------------------------------------------ auth
 class TokenIn(BaseModel):
-    username: str
-    password: str
+    username: str = Field(max_length=64)
+    password: str = Field(max_length=256)
+
+
+def _identity() -> Identity:
+    if "identity" not in state:
+        try:
+            ngfw()
+        except HTTPException:       # no model yet, but accounts are available
+            pass
+    return state["identity"]
+
+
+def _note(by: str, action: str, detail: str, severity: str = "info") -> None:
+    if "ngfw" in state:
+        state["ngfw"].record_admin(by, action, detail, severity)
+    else:
+        log.warning("%s (the audit log is unavailable until a model is loaded)", detail)
 
 
 @app.post("/api/v1/auth/token", tags=["auth"])
-def token(t: TokenIn) -> dict:
-    ngfw()
-    role = state["identity"].verify_user(t.username, t.password)
-    if not role:
-        raise HTTPException(401, "invalid credentials")
-    return {"access_token": make_token(t.username, role), "token_type": "bearer", "role": role}
+def token(t: TokenIn, request: Request, response: Response) -> dict:
+    ident = _identity()
+    who = request.client.host if request.client else "unknown"
+    role = ident.verify_user(t.username, t.password)
+    if not role:        # the same answer for a wrong password, unknown user or locked account
+        _note(t.username, "LOGIN_FAILED", f"failed sign-in for {t.username!r} from {who}", "medium")
+        raise HTTPException(401, "invalid credentials, or the account is temporarily locked")
+    tok = ident.start_session(t.username, role)
+    secure = os.getenv("NGFW_COOKIE_SECURE", "1" if is_prod() else "0") == "1"
+    response.set_cookie(COOKIE, tok, max_age=ident.session_ttl, httponly=True, samesite="strict", secure=secure,
+                        path="/")
+    _note(t.username, "LOGIN", f"{t.username} signed in from {who}")
+    return {"access_token": tok, "token_type": "bearer", "role": role}
+
+
+@app.get("/api/v1/auth/me", tags=["auth"])
+def me(principal=Depends(current_principal)) -> dict:
+    return {"username": principal.subject, "role": principal.role, "kind": principal.kind,
+            "auth_enabled": auth_enabled(), "version": __version__,
+            "environment": os.getenv("NGFW_ENV", "dev"), "simulator_allowed": simulator_allowed()}
+
+
+@app.post("/api/v1/auth/logout", tags=["auth"])
+def logout(response: Response, principal=Depends(current_principal)) -> dict:
+    if principal.session:
+        _identity().end_session(principal.session)
+    response.delete_cookie(COOKIE, path="/")
+    _note(principal.subject, "LOGOUT", f"{principal.subject} signed out")
+    return {"signed_out": True}
+
+
+class PasswordIn(BaseModel):
+    current: str = Field(max_length=256)
+    new: str = Field(max_length=256)
+
+
+@app.post("/api/v1/auth/password", tags=["auth"])
+def change_password(p: PasswordIn, principal=Depends(current_principal)) -> dict:
+    if principal.kind != "user" or not principal.session:
+        raise HTTPException(400, "only signed-in local users have a password here")
+    check_password_policy(principal.subject, p.new)
+    if not _identity().verify_user(principal.subject, p.current):
+        raise HTTPException(403, "current password is incorrect")
+    _identity().set_password(principal.subject, p.new)
+    _note(principal.subject, "PASSWORD_CHANGE", f"{principal.subject} changed their password", "medium")
+    return {"changed": True, "note": "all sessions were signed out"}
 
 
 class UserIn(BaseModel):
-    username: str
-    password: str
-    role: str = "viewer"
+    username: str = Field(max_length=64)
+    password: str = Field(max_length=256)
+    role: str = Field("viewer", max_length=32)
+
+
+class UserPatch(BaseModel):
+    role: str | None = Field(None, max_length=32)
+    disabled: bool | None = None
+    password: str | None = Field(None, max_length=256)
+    unlock: bool = False
+
+
+@app.get("/api/v1/auth/users", tags=["auth"])
+def list_users(principal=Depends(require("admin"))) -> list[dict]:
+    return _identity().users()
 
 
 @app.post("/api/v1/auth/users", tags=["auth"])
 def add_user(u: UserIn, principal=Depends(require("admin"))) -> dict:
-    state["identity"].add_user(u.username, u.password, u.role)
+    _identity().create_user(u.username, u.password, u.role)
+    _note(principal.subject, "USER_CREATE", f"{principal.subject} created {u.username} ({u.role})", "medium")
     return {"created": u.username, "role": u.role}
 
 
-@app.post("/api/v1/auth/apikey", tags=["auth"])
-def api_key(name: str, role: str = "viewer", principal=Depends(require("admin"))) -> dict:
-    return {"api_key": state["identity"].issue_api_key(name, role), "role": role, "note": "store securely; shown once"}
+@app.put("/api/v1/auth/users/{username}", tags=["auth"])
+def update_user(username: str, u: UserPatch, principal=Depends(require("admin"))) -> dict:
+    ident = _identity()
+    if u.password is not None:
+        check_password_policy(username, u.password)     # check everything before changing anything
+    out = ident.update_user(username, u.role, u.disabled)
+    if u.password is not None:
+        ident.set_password(username, u.password)
+    if u.unlock:
+        ident.unlock(username)
+    changed = [k for k, v in u.model_dump().items() if v not in (None, False) or k == "disabled" and v is False]
+    _note(principal.subject, "USER_UPDATE", f"{principal.subject} changed {', '.join(changed)} of {username}", "medium")
+    return out
+
+
+@app.delete("/api/v1/auth/users/{username}", tags=["auth"])
+def delete_user(username: str, principal=Depends(require("admin"))) -> dict:
+    if username == principal.subject:
+        raise HTTPException(409, "you cannot delete your own account")
+    _identity().delete_user(username)
+    _note(principal.subject, "USER_DELETE", f"{principal.subject} deleted {username}", "high")
+    return {"deleted": username}
+
+
+class KeyIn(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    role: str = Field("collector", max_length=32)
+
+
+@app.get("/api/v1/auth/apikeys", tags=["auth"])
+def list_keys(principal=Depends(require("admin"))) -> list[dict]:
+    return _identity().api_keys()
+
+
+@app.post("/api/v1/auth/apikeys", tags=["auth"])
+def api_key(k: KeyIn, principal=Depends(require("admin"))) -> dict:
+    raw = _identity().issue_api_key(k.name, k.role)
+    _note(principal.subject, "APIKEY_CREATE", f"{principal.subject} created key {k.name!r} ({k.role})", "medium")
+    return {"api_key": raw, "role": k.role, "note": "store this securely; it is shown only once"}
+
+
+@app.delete("/api/v1/auth/apikeys/{key_id}", tags=["auth"])
+def delete_key(key_id: str, principal=Depends(require("admin"))) -> dict:
+    if not _identity().revoke_api_key(key_id):
+        raise HTTPException(404, "key not found")
+    _note(principal.subject, "APIKEY_REVOKE", f"{principal.subject} revoked key {key_id}", "medium")
+    return {"revoked": key_id}
 
 
 # ------------------------------------------------------------------ approvals (safe automation)
@@ -431,6 +816,9 @@ def approve(action_id: str, principal=Depends(require("analyst"))) -> dict:
     if not pa:
         raise HTTPException(409, "not pending: it does not exist or has already been decided")
     n.soar.execute_approved(pa)
+    n.record_admin(principal.subject, "APPROVAL_APPROVE",
+                   f"{principal.subject} approved {pa.action}: {pa.status} ({pa.result})",
+                   "high" if pa.status == "failed" else "medium", approval_id=pa.id)
     return pa.to_dict()
 
 
@@ -439,6 +827,8 @@ def reject(action_id: str, principal=Depends(require("analyst"))) -> dict:
     pa = ngfw().safety.reject(action_id, principal.subject)
     if not pa:
         raise HTTPException(409, "not pending: it does not exist or has already been decided")
+    ngfw().record_admin(principal.subject, "APPROVAL_REJECT", f"{principal.subject} rejected {pa.action}",
+                        "medium", approval_id=pa.id)
     return pa.to_dict()
 
 
@@ -446,14 +836,21 @@ def reject(action_id: str, principal=Depends(require("analyst"))) -> dict:
 def set_mode(mode: str, principal=Depends(require("admin"))) -> dict:
     if mode not in SafetyController.MODES:
         raise HTTPException(400, f"mode must be one of {SafetyController.MODES}")
-    ngfw().safety.mode = mode
+    n = ngfw()
+    old, n.safety.mode = n.safety.mode, mode
+    state["store"].hset("settings", "safety", {"mode": mode})
+    n.record_admin(principal.subject, "SAFETY_MODE", f"{principal.subject} changed automation from {old} to {mode}",
+                   "high")
     return {"mode": mode}
 
 
 @app.post("/api/v1/soar/rollback/{incident}", tags=["safety"])
 def rollback(incident: str, principal=Depends(require("analyst"))) -> dict:
     n = ngfw()
-    return n.safety.rollback(incident, n.fw) if n.safety else {"error": "safety disabled"}
+    out = n.safety.rollback(incident, n.fw)
+    n.record_admin(principal.subject, "SOAR_ROLLBACK",
+                   f"{principal.subject} rolled back {incident}: {out['rules_removed']} rule(s) removed", "medium")
+    return out
 
 
 # ------------------------------------------------------------------ threat intel
@@ -466,22 +863,33 @@ def intel_status() -> dict:
 @app.post("/api/v1/intel/refresh", tags=["intel"])
 def intel_refresh(principal=Depends(require("admin"))) -> dict:
     n = ngfw()
+    n.record_admin(principal.subject, "INTEL_REFRESH", f"{principal.subject} refreshed threat intelligence")
     return n.intel.refresh() if n.intel else {"enabled": False}
 
 
 # ------------------------------------------------------------------ device posture (MDM/EDR webhook)
 class PostureIn(BaseModel):
-    device: str
+    device: str = Field(min_length=1, max_length=MAX_STR)
     compliant: bool
-    issue: str | None = None
+    issue: str | None = Field(None, max_length=500)
 
 
 @app.post("/api/v1/posture", tags=["zero-trust"])
 def posture(records: list[PostureIn], principal=Depends(require("analyst"))) -> dict:
     n = ngfw()
-    for r in records:
-        n.ueba.device_posture[r.device] = {"compliant": r.compliant, "issue": r.issue, "source": "webhook"}
-    return {"updated": len(records)}
+    ended = []
+    for r in records[:1000]:
+        ended += n.pdp.set_posture(r.device, r.compliant, r.issue, source=principal.subject)
+        n.record_admin(principal.subject, "POSTURE_SET",
+                       f"{r.device} is {'compliant' if r.compliant else 'non-compliant'}")
+    return {"updated": len(records[:1000]), "sessions_ended": ended}
+
+
+@app.get("/api/v1/posture", tags=["zero-trust"])
+def posture_list() -> list[dict]:
+    n = ngfw()
+    n.pdp.load()
+    return [{**v, "device": d} for d, v in n.ueba.device_posture.items()][:1000]
 
 
 # ------------------------------------------------------------------ prometheus metrics
@@ -503,9 +911,9 @@ def metrics():
 @app.websocket("/ws/events")
 async def ws_events(ws: WebSocket) -> None:
     await ws.accept()
-    last = 0
+    last = ticks = 0
     try:
-        n = ngfw()
+        n = await run_in_threadpool(ngfw)
         # backlog on connect: all recent threats / Zero Trust events plus the latest 100 flows
         backlog = list(n.events)
         recent = {e["seq"] for e in backlog[-100:]}
@@ -519,6 +927,11 @@ async def ws_events(ws: WebSocket) -> None:
                 last = evs[-1]["seq"]
                 await ws.send_json(evs[-300:])
             await asyncio.sleep(0.5)
+            ticks += 1
+            # signing out or disabling the account must also close streams that are already open
+            if ticks % 6 == 0 and await run_in_threadpool(authenticate, ws, False) is None:
+                await ws.close(code=4401)
+                return
     except (WebSocketDisconnect, RuntimeError):
         return
 

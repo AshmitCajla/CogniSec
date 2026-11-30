@@ -15,6 +15,7 @@ revoked and the Policy Enforcement Point (the firewall) is told to cut it.
 from __future__ import annotations
 
 import ipaddress
+import threading
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -68,8 +69,26 @@ class JITGrant:
         return self.status == "APPROVED" and (now or time.time()) < self.expires_at
 
 
+class PolicyError(ValueError):
+    """An access request refers to something that does not exist or is not allowed."""
+
+
 class PolicyDecisionPoint:
-    def __init__(self, policy_path: str, ueba: UEBA | None = None):
+    """``strict`` (always on when the API requires authentication) means:
+
+    * a subject's role comes from the identity directory, not from the request;
+    * subjects that are unknown or disabled are denied;
+    * a device with no posture record counts as non-compliant.
+
+    Grants, sessions, identities and posture live in ``store`` when one is given, so they survive
+    restarts and every worker sees the same state.
+    """
+
+    def __init__(self, policy_path: str, ueba: UEBA | None = None, store=None, strict: bool = False):
+        self.store = store
+        self.strict = strict
+        self.identities: dict[str, dict] = {}
+        self.lock = threading.RLock()
         with open(policy_path) as f:
             self.policy = yaml.safe_load(f)
         self.ueba = ueba or UEBA()
@@ -77,6 +96,78 @@ class PolicyDecisionPoint:
         self.grants: dict[str, JITGrant] = {}
         self.sessions: dict[str, dict] = {}
         self.decisions: list[AccessDecision] = []
+        self.load()
+
+    # ------------------------------------------------------------- shared state
+    def load(self) -> None:
+        """Refresh from the store. Errors propagate: deciding on stale trust is not safe."""
+        if self.store is None:
+            return
+        with self.lock:
+            grants = {d["grant_id"]: JITGrant(**d) for d in self.store.hvals("zt_grants")}
+            sessions = {d["session_id"]: {k: v for k, v in d.items() if k != "session_id"}
+                        for d in self.store.hvals("zt_sessions")}
+            identities = {d["user"]: d for d in self.store.hvals("zt_identities")}
+            posture = {d["device"]: d for d in self.store.hvals("zt_posture")}
+            self.grants, self.sessions, self.identities = grants, sessions, identities
+            self.ueba.device_posture = posture
+
+    def _save_grant(self, g: JITGrant) -> None:
+        self.grants[g.grant_id] = g
+        if self.store is not None:      # kept for a day after expiry, for review
+            self.store.hset("zt_grants", g.grant_id, asdict(g), ttl=max(1, int(g.expires_at - time.time())) + 86400)
+
+    def end_session(self, sid: str) -> bool:
+        found = self.sessions.pop(sid, None) is not None
+        if self.store is not None:
+            found = self.store.hdel("zt_sessions", sid) or found
+        return found
+
+    def set_identity(self, user: str, role: str, enabled: bool = True) -> dict:
+        """Add or change a subject. Changing it ends their sessions and grants."""
+        if role not in self.policy["roles"]:
+            raise PolicyError(f"role must be one of {', '.join(self.policy['roles'])}")
+        rec = {"user": user, "role": role, "enabled": bool(enabled)}
+        with self.lock:
+            self.load()
+            changed = user in self.identities and self.identities[user] != rec
+            self.identities[user] = rec
+            if self.store is not None:
+                self.store.hset("zt_identities", user, rec)
+            if changed:
+                self.revoke_user(user, "identity changed")
+        return rec
+
+    def remove_identity(self, user: str) -> bool:
+        with self.lock:
+            self.load()
+            found = self.identities.pop(user, None) is not None
+            if self.store is not None:
+                self.store.hdel("zt_identities", user)
+            self.revoke_user(user, "identity removed")
+        return found
+
+    def set_posture(self, device: str, compliant: bool, issue: str | None = None, source: str = "webhook") -> list[str]:
+        """Record posture. A device that becomes non-compliant loses its sensitive sessions."""
+        rec = {"device": device, "compliant": bool(compliant), "issue": issue, "source": source, "ts": time.time()}
+        with self.lock:
+            self.load()
+            self.ueba.device_posture[device] = rec
+            if self.store is not None:
+                self.store.hset("zt_posture", device, rec)
+            if compliant:
+                return []
+            ended = [sid for sid, s in self.sessions.items()
+                     if s["device"] == device and SENS_ORDER.index(s["sensitivity"]) >= 2]
+            for sid in ended:
+                self.end_session(sid)
+            return ended
+
+    def _role(self, user: str, claimed: str) -> str | None:
+        if not self.strict:
+            return claimed
+        rec = self.identities.get(user)
+        return rec["role"] if rec and rec.get("enabled", True) else None
 
     # ------------------------------------------------------------- micro-segmentation
     def segment_of(self, ip: str) -> str:
@@ -105,40 +196,69 @@ class PolicyDecisionPoint:
     # ------------------------------------------------------------- JIT / JEA
     def request_jit(self, user: str, role: str, resource: str, actions: list[str], justification: str,
                     minutes: int | None = None) -> JITGrant:
+        self.load()
         cfg = self.policy["jit"]
-        res = self.policy["resources"][resource]
-        minutes = min(minutes or cfg["default_minutes"], cfg["max_minutes"])
-        eligible = role in res["roles"] and set(actions) <= set(res["actions"])
+        res = self.policy["resources"].get(resource)
+        if res is None:
+            raise PolicyError("unknown resource")
+        if not actions:
+            raise PolicyError("request at least one action")
+        minutes = max(1, min(minutes or cfg["default_minutes"], cfg["max_minutes"]))
+        role = self._role(user, role)
+        eligible = role is not None and role in res["roles"] and set(actions) <= set(res["actions"])
         risk = self.ueba.risk(user)
         status = "APPROVED" if eligible and risk <= cfg["auto_approve_max_risk"] else ("PENDING" if eligible else "REVOKED")
         g = JITGrant(grant_id=f"jit-{uuid.uuid4().hex[:8]}", user=user, resource=resource, actions=actions,
                      justification=justification, expires_at=time.time() + minutes * 60, status=status,
                      approver="auto (low risk)" if status == "APPROVED" else None)
-        self.grants[g.grant_id] = g
+        self._save_grant(g)
         return g
 
     def approve_jit(self, grant_id: str, approver: str) -> JITGrant:
-        g = self.grants[grant_id]
-        if g.status == "PENDING":
+        with self.lock:
+            self.load()
+            g = self.grants.get(grant_id)
+            if g is None:
+                raise PolicyError("no such grant")
+            if g.status != "PENDING" or time.time() >= g.expires_at:
+                raise PolicyError("this grant is no longer pending")
+            if approver == g.user:
+                raise PolicyError("you cannot approve your own request")
             g.status, g.approver = "APPROVED", approver
-        return g
+            self._save_grant(g)
+            return g
 
     def revoke_jit(self, grant_id: str) -> JITGrant:
-        g = self.grants[grant_id]
-        g.status = "REVOKED"
-        return g
+        with self.lock:
+            self.load()
+            g = self.grants.get(grant_id)
+            if g is None:
+                raise PolicyError("no such grant")
+            g.status = "REVOKED"
+            self._save_grant(g)
+            # access that only existed because of this grant ends with it
+            for sid, s in list(self.sessions.items()):
+                if s.get("grant_id") == grant_id:
+                    self.end_session(sid)
+            return g
 
     def _active_grant(self, user: str, resource: str, action: str) -> JITGrant | None:
         now = time.time()
-        for g in self.grants.values():
+        for g in list(self.grants.values()):
             if g.status == "APPROVED" and now >= g.expires_at:
                 g.status = "EXPIRED"
+                self._save_grant(g)
             if g.user == user and g.resource == resource and action in g.actions and g.active(now):
                 return g
         return None
 
     # ------------------------------------------------------------- decision
     def evaluate(self, req: AccessRequest) -> AccessDecision:
+        with self.lock:
+            self.load()
+            return self._evaluate(req)
+
+    def _evaluate(self, req: AccessRequest) -> AccessDecision:
         res = self.policy["resources"].get(req.resource)
         reasons: list[str] = []
         risk = self.ueba.risk(req.user)
@@ -154,9 +274,13 @@ class PolicyDecisionPoint:
             return done("DENY")
         sens = res["sensitivity"]
         # 1. RBAC entitlement
-        role_cfg = self.policy["roles"].get(req.role)
-        if role_cfg is None or req.role not in res["roles"]:
-            reasons.append(f"role '{req.role}' not entitled to {req.resource}")
+        role = self._role(req.user, req.role)
+        if role is None:
+            reasons.append("identity is unknown or disabled (default deny)")
+            return done("DENY")
+        role_cfg = self.policy["roles"].get(role)
+        if role_cfg is None or role not in res["roles"]:
+            reasons.append(f"role '{role}' not entitled to {req.resource}")
             return done("DENY")
         # 2. JEA action scope
         if req.action not in res["actions"]:
@@ -174,7 +298,8 @@ class PolicyDecisionPoint:
             reasons.append(f"role clearance {role_cfg['max_sensitivity']} < resource sensitivity {sens}")
             return done("DENY")
         # 4. device posture
-        posture = self.ueba.device_posture.get(req.device, {"compliant": True})
+        posture = self.ueba.device_posture.get(req.device) or (
+            {"compliant": False, "issue": "no posture record"} if self.strict else {"compliant": True})
         if not posture.get("compliant", True):
             reasons.append(f"device {req.device} non-compliant ({posture.get('issue', 'posture check failed')})")
             if SENS_ORDER.index(sens) >= 2:
@@ -197,14 +322,18 @@ class PolicyDecisionPoint:
         ttl = int(min(grant.expires_at - time.time(), 3600) if grant else {"low": 3600, "medium": 1800,
                                                                              "high": 900, "critical": 600}[sens])
         sid = f"s-{uuid.uuid4().hex[:10]}"
-        self.sessions[sid] = {"user": req.user, "role": req.role, "device": req.device, "resource": req.resource,
+        self.sessions[sid] = {"user": req.user, "role": role, "device": req.device, "resource": req.resource,
                               "action": req.action, "sensitivity": sens, "started": time.time(),
-                              "expires": time.time() + ttl, "src_ip": req.src_ip}
+                              "expires": time.time() + ttl, "src_ip": req.src_ip,
+                              "grant_id": grant.grant_id if grant else None}
+        if self.store is not None:
+            self.store.hset("zt_sessions", sid, {"session_id": sid, **self.sessions[sid]}, ttl=ttl + 60)
         return done("ALLOW", session_id=sid, ttl_seconds=ttl,
                     obligations=["continuous_verification", f"reauth_in_{ttl}s"])
 
     def reevaluate_sessions(self) -> list[dict]:
         """Continuous verification: revoke sessions whose risk crossed the deny threshold."""
+        self.load()
         revoked, now = [], time.time()
         for sid, s in list(self.sessions.items()):
             th = self.policy["risk_thresholds"][s["sensitivity"]]
@@ -216,14 +345,16 @@ class PolicyDecisionPoint:
                 reason = f"risk rose to {risk:.0f}"
             if reason:
                 revoked.append({"session_id": sid, **s, "reason": reason})
-                del self.sessions[sid]
+                self.end_session(sid)
         return revoked
 
     def revoke_user(self, user: str, reason: str) -> list[str]:
+        self.load()
         out = [sid for sid, s in self.sessions.items() if s["user"] == user]
         for sid in out:
-            del self.sessions[sid]
-        for g in self.grants.values():
+            self.end_session(sid)
+        for g in list(self.grants.values()):
             if g.user == user and g.status in ("APPROVED", "PENDING"):
                 g.status = "REVOKED"
+                self._save_grant(g)
         return out

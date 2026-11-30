@@ -47,7 +47,7 @@ def test_prod_refuses_weak_secret():
 def test_prod_ok_with_strong_config():
     from ngfw.security.auth import validate_startup
     restore = _with_env(NGFW_ENV="prod", AUTH_DISABLED=None, JWT_SECRET="s" * 40,
-                        BOOTSTRAP_ADMIN="admin:" + "p" * 12)
+                        BOOTSTRAP_ADMIN="admin:" + "p" * 12, NGFW_AUDIT_KEY="k" * 40, NGFW_STATE="sqlite")
     try:
         assert validate_startup() == []
     finally:

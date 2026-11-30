@@ -42,15 +42,22 @@ class Simulator:
         self.current = None
         self.rng = random.Random(seed)
         self.last_attack = time.time()
+        self._demo: list[tuple] = []
         # device posture: a few unmanaged / unpatched endpoints
         for i, (u, info) in enumerate(self.gen.topo.users.items()):
             bad = i % 13 == 5
-            ngfw.ueba.device_posture[info["device"]] = {"compliant": not bad,
-                                                       "issue": "EDR agent missing" if bad else None}
+            self._demo.append((u, info["role"], info["device"], not bad))
 
     def start(self) -> None:
         if not self.running:
             self.running = True
+            # demo identities and devices are only added if the simulator is actually started
+            for user, role, device, compliant in self._demo:
+                if self.ngfw.pdp.policy["roles"].get(role) is not None:
+                    self.ngfw.pdp.set_identity(user, role)
+                self.ngfw.pdp.set_posture(device, compliant, None if compliant else "EDR agent missing",
+                                          source="simulator")
+            self._demo = []
             self.thread = threading.Thread(target=self._loop, daemon=True)
             self.thread.start()
 
@@ -105,7 +112,6 @@ class Simulator:
                 self.ngfw.process(pd.DataFrame(rows), np.stack(seqs))
                 if self.rng.random() < 0.5:
                     self._access_requests()
-                self.ngfw.housekeeping()
             except Exception:
                 log.exception("simulator tick failed")
             time.sleep(max(0.0, tick - (time.time() - t0)))
