@@ -20,4 +20,5 @@ certs
 *.db
 artifacts/*
 !artifacts/model
+!artifacts/flow_model
 lab/_audit

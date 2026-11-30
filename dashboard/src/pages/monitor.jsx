@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { api, bytes, num, pct, useApi, when, words } from '../api'
 import { Bars, Heatmap, ThreatTimeline, Topology } from '../charts'
 import { Badge, Card, Field, Form, KeyValues, Load, Modal, Status, Table, Tile, useCan, useUi } from '../ui'
@@ -78,7 +78,7 @@ export function Network() {
       <Card className="span-12" title={host ? `Connections of ${host}` : 'Connections'} sub="Highest threat first">
         <Load of={topo}>{(d) => (
           <Table caption="Connections" rowKey={(l) => `${l.source}>${l.target}`}
-            rows={d.links.filter((l) => !host || l.source === host || l.target === host).slice(0, 100)} columns={[
+            rows={d.links.filter((l) => !host || l.source === host || l.target === host)} columns={[
               ['Source', (l) => <code>{l.source}</code>, (l) => l.source], ['Destination', (l) => <code>{l.target}</code>, (l) => l.target],
               ['Flows', (l) => num(l.count), (l) => l.count], ['Highest threat', (l) => pct(l.threat, 0), (l) => l.threat],
               ['Most suspicious as', (l) => words(l.label), (l) => l.label],
@@ -125,7 +125,7 @@ export function Threats() {
           ['Type', (a) => words(a.label), (a) => a.label],
           ['Severity', (a) => <Status value={a.severity} />, (a) => ['low', 'medium', 'high', 'critical'].indexOf(a.severity)],
           ['Source', (a) => <code>{a.src_ip}</code>, (a) => a.src_ip],
-          ['Destination', (a) => <code>{a.dst_ip}:{a.dst_port}</code>, (a) => a.dst_ip],
+          ['Destination', (a) => (a.dst_ip ? <code>{a.dst_ip}:{a.dst_port}</code> : '—'), (a) => a.dst_ip],
           ['Confidence', (a) => pct(a.confidence, 0), (a) => a.confidence],
           ['Decision', (a) => <Status value={a.action} />, (a) => a.action],
           ['Result', (a) => <Status value={a.enforcement} />, (a) => a.enforcement],
@@ -137,6 +137,49 @@ export function Threats() {
   )
 }
 
+/** Everything recorded about one address, in order: alerts, rule states and people's actions. */
+export function Investigation() {
+  const can = useCan()
+  const fromLink = () => new URLSearchParams(location.hash.split('?')[1]).get('ip') || ''
+  const [ip, setIp] = useState(fromLink)
+  const [draft, setDraft] = useState(ip)
+  useEffect(() => {       // a link to another address can be used while this page is open
+    const on = () => { const next = fromLink(); if (next) { setIp(next); setDraft(next) } }
+    addEventListener('hashchange', on)
+    return () => removeEventListener('hashchange', on)
+  }, [])
+  const [open, setOpen] = useState(null)
+  const cases = useApi('/alerts?status=investigating&limit=200', 10000)
+  const events = useApi(can('analyst') && ip ? `/audit?${new URLSearchParams({ q: `"${ip}"`, limit: 500 })}` : null, 10000)
+  const current = open && (cases.data?.find((a) => a.hash === open.hash) || open)
+  return (
+    <>
+      <Card title="Open investigations" sub="Alerts marked as investigating. Open one to add notes or change its status.">
+        <Load of={cases}>{(rows) => <Table caption="Open investigations" rows={rows} rowKey={(a) => a.hash} onRow={setOpen}
+          empty="Nothing is being investigated. To start, open an alert and set its status to investigating." columns={[
+            ['Type', (a) => words(a.label), (a) => a.label], ['Severity', (a) => <Status value={a.severity} />],
+            ['Source', (a) => <code>{a.src_ip}</code>, (a) => a.src_ip], ['Last note', (a) => <span className="clip">{a.history.at(-1)?.note || '—'}</span>],
+            ['Changed by', (a) => a.history.at(-1)?.by], ['Seen', (a) => when(a.ts), (a) => a.ts]]} />}</Load>
+      </Card>
+      {can('analyst') ? (
+        <Card title="Timeline for an address" sub="Alerts, rule changes and people's actions from the audit log, newest first (up to 500)">
+          <form className="filters" role="search" onSubmit={(e) => { e.preventDefault(); setIp(draft.trim()) }}>
+            <Field label="IP address"><input type="search" value={draft} maxLength={64} required onChange={(e) => setDraft(e.target.value)} /></Field>
+            <div className="field"><span>&nbsp;</span><button>Show timeline</button></div>
+          </form>
+          {!ip ? <p className="muted pad">Enter an address to see its timeline.</p>
+            : <Load of={events}>{(rows) => <Table caption={`Timeline for ${ip}`} rows={rows} rowKey={(r) => r.hash} empty={`No records mention ${ip}.`} columns={[
+              ['Time', (r) => when(r.ts), (r) => r.ts], ['Kind', (r) => words(r.type), (r) => r.type],
+              ['Event', (r) => (r.type === 'rule_state' ? <Status value={r.to} /> : words(r.label || r.action || r.decision))],
+              ['By', (r) => r.by || r.sensor || (r.detector ? `${words(r.detector)} rule` : '—')],
+              ['Result', (r) => <Status value={r.enforcement} />],
+              ['Details', (r) => <span className="clip">{r.rationale || r.reason || r.reasons?.at(-1)}</span>]]} />}</Load>}
+        </Card>) : <Card><p className="muted pad">Your role cannot read audit records, so timelines are not available.</p></Card>}
+      {current && <AlertDetail a={current} onClose={() => setOpen(null)} reload={cases.reload} />}
+    </>
+  )
+}
+
 function AlertDetail({ a, onClose, reload }) {
   const can = useCan()
   const ui = useUi()
@@ -145,7 +188,7 @@ function AlertDetail({ a, onClose, reload }) {
     <Modal wide title={`${words(a.label)} from ${a.src_ip}`} onClose={onClose}>
       <p className="notice">{a.rationale || 'No explanation was recorded.'}</p>
       <KeyValues items={[
-        ['Time', when(a.ts)], ['Severity', <Status value={a.severity} />], ['Destination', `${a.dst_ip}:${a.dst_port}`],
+        ['Time', when(a.ts)], ['Severity', <Status value={a.severity} />], ['Destination', a.dst_ip ? `${a.dst_ip}:${a.dst_port}` : 'Several, or not recorded'],
         ['User', a.user], ['Confidence', pct(a.confidence)], ['Detected by', a.detector ? `${words(a.detector)} rule` : 'AI model'],
         ['Decision', <Status value={a.action} />], ['What happened', <>{<Status value={a.enforcement} />} {a.enforcement_detail}</>],
         ['Encrypted traffic', a.encrypted ? `${a.encrypted_verdict || 'Yes'} (from metadata; nothing is decrypted)` : 'No'],
@@ -154,7 +197,8 @@ function AlertDetail({ a, onClose, reload }) {
       <h3>Recommended response</h3><p>{a.recommended_response}</p>
       {x && <><h3>Why the model decided this</h3>
         <Bars items={x.factors.map((f) => ({ key: words(f.description), value: f.contribution }))} format={(v) => num(v, 2)} />
-        <p className="muted">Blue supports the decision; red counts against it. Values show how much the log-probability changes without that input.</p></>}
+        <p className="muted">Blue supports the decision; red counts against it. Longer bars had more effect on this model's score. They do not prove the cause.</p></>}
+      <p><a href={`#/investigation?ip=${encodeURIComponent(a.src_ip)}`} onClick={onClose}>Show everything recorded about {a.src_ip}</a></p>
       {a.playbook && <><h3>{a.playbook.name}</h3><Table caption="Playbook steps" rows={a.playbook.steps} rowKey={(s) => s.action} columns={[
         ['Step', (s) => words(s.action)], ['Result', (s) => <Status value={s.status} />], ['Details', (s) => s.detail]]} /></>}
       <h3>Investigation history</h3>
@@ -218,7 +262,7 @@ export function Devices() {
           {['active', 'threat', 'blocked', 'isolated', 'trusted'].map((s) => <option key={s} value={s}>{words(s)}</option>)}</select></Field>
       </div>
       <Load of={hosts}>{(all) => (<>
-        <Table caption="Devices" rows={rows.slice(0, 300)} rowKey={(h) => h.ip} onRow={(h) => setOpen(h.ip)}
+        <Table caption="Devices" rows={rows} rowKey={(h) => h.ip} onRow={(h) => setOpen(h.ip)}
           empty={all.length ? 'No devices match.' : 'No devices yet. They appear once traffic is analysed.'} columns={[
             ['Address', (h) => h.ip, (h) => h.ip], ['Segment', (h) => h.segment, (h) => h.segment],
             ['Status', (h) => <Status value={h.status} />, (h) => h.status],
@@ -226,7 +270,6 @@ export function Devices() {
             ['Traffic', (h) => bytes(h.bytes), (h) => h.bytes], ['Last seen', (h) => when(h.last_seen), (h) => h.last_seen],
             ['', buttons],
           ]} />
-        {rows.length > 300 && <p className="muted pad">Showing 300 of {num(rows.length)}. Search to narrow the list.</p>}
       </>)}</Load>
       {current && (
         <Modal wide title={current.ip} onClose={() => setOpen(null)}>
@@ -237,6 +280,7 @@ export function Devices() {
           <Table caption="Rules for this device" rows={current.rules} rowKey={(r) => r.rule_id} empty="No rules mention this device." columns={[
             ['Action', (r) => <Status value={r.action} />], ['Result', (r) => <Status value={r.enforcement} />], ['Reason', (r) => r.reason], ['Expires', (r) => (r.expires ? when(r.expires) : 'Never')]]} />
           <DeviceHistory ip={current.ip} />
+          <p><a href={`#/investigation?ip=${encodeURIComponent(current.ip)}`}>Show everything recorded about this device</a></p>
           {buttons(current)}
         </Modal>)}
     </Card>

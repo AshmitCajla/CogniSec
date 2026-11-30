@@ -155,6 +155,23 @@ class FlowEngine:
         return eng
 
 
+def bundled_model() -> str:
+    """``NGFW_MODEL_DIR``, or a bundled model chosen by ``NGFW_DETECTOR``.
+
+    ``flow`` is for real traffic. ``ensemble`` is the v1 model: it suits only the simulator's
+    synthetic traffic. ``auto`` uses the ensemble only when the simulator starts with the service.
+    """
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    if os.getenv("NGFW_MODEL_DIR"):
+        return os.environ["NGFW_MODEL_DIR"]
+    kind = os.getenv("NGFW_DETECTOR", "auto")
+    if kind not in ("auto", "flow", "ensemble"):
+        raise ValueError(f"NGFW_DETECTOR must be auto, flow or ensemble, not {kind!r}")
+    if kind == "auto":
+        kind = "ensemble" if os.getenv("SIM_AUTOSTART", "0") == "1" else "flow"
+    return os.path.join(root, "artifacts", "flow_model" if kind == "flow" else "model")
+
+
 def load_engine(path: str):
     """Load whichever kind of model is in ``path``."""
     if os.path.exists(os.path.join(path, "flow_model.joblib")):

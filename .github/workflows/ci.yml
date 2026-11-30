@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install ruff bandit pip-audit
-      - run: ruff check --select E9,F ngfw scripts tests
+      - run: ruff check --select E9,F ngfw scripts tests lab/traffic
       - run: bandit -q -r ngfw -lll
       - run: pip-audit -r requirements.lock --no-deps --disable-pip
       - uses: actions/setup-node@v4
@@ -23,21 +23,16 @@ jobs:
         run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.21.2 git /repo --no-banner --redact
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - run: make image
-      - name: Product tests
-        run: make test-image
-      - name: Firewall enforcement (real kernel and packets)
-        run: make test-enforcement
-      - name: End-to-end user journey
-        run: make test-e2e
-      - name: Validate deployment files
-        run: make validate-deploy
-      - name: Deployment smoke test, including TLS
-        run: make test-deploy
-      - name: Image scan (fails on fixable HIGH and CRITICAL)
-        run: >
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.1
-          image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 cognisecure/ngfw:1.2.0
+      - name: Security tests (product, kernel, live gateway, failures and scanners)
+        run: make security-test
+      - name: Console in a real browser
+        run: make frontend-test
+      - name: Performance limits
+        run: make performance-test
+      - name: Deployment files and running stack
+        run: make deployment-test

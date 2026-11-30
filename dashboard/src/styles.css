@@ -86,6 +86,8 @@ th, td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var
 thead th { position: sticky; top: 0; background: var(--surface); font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; z-index: 1; }
 tbody tr:hover { background: var(--raised); }
 td { font-variant-numeric: tabular-nums; }
+.pager { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.nav-group { color: var(--muted); font-size: 11.5px; font-weight: 600; margin: 12px 12px 2px; }
 .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px 20px; margin: 12px 0; }
 .kv dt { color: var(--muted); font-size: 12.5px; } .kv dd { margin: 0; overflow-wrap: anywhere; }
 dialog { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(520px, calc(100vw - 24px)); max-height: 90vh; overflow: auto; }

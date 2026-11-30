@@ -9,7 +9,7 @@ from ngfw.firewall.pipeline import NGFW
 from ngfw.models.engine import DetectionEngine
 from ngfw.state.store import MemoryStore
 
-POLICY = os.path.join(os.path.dirname(__file__), "..", "config", "policy.yaml")
+POLICY = os.path.join(os.path.dirname(__file__), "..", "..", "config", "policy.yaml")
 
 
 # ---- HostRegistry unit tests (no model needed) ---------------------------------------------

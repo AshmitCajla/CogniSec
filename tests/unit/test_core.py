@@ -18,7 +18,7 @@ from ngfw.soar.playbooks import PLAYBOOK_BY_LABEL, SOAREngine
 from ngfw.zerotrust.pdp import AccessRequest, PolicyDecisionPoint
 from ngfw.zerotrust.ueba import UEBA
 
-POLICY = os.path.join(os.path.dirname(__file__), "..", "config", "policy.yaml")
+POLICY = os.path.join(os.path.dirname(__file__), "..", "..", "config", "policy.yaml")
 
 
 @pytest.fixture(scope="module")

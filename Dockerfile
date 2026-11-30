@@ -30,9 +30,10 @@ COPY ngfw/ ngfw/
 COPY scripts/ scripts/
 COPY config/ config/
 COPY artifacts/model/ artifacts/model/
+COPY artifacts/flow_model/ artifacts/flow_model/
 COPY --from=ui /ui/dist dashboard/dist
-# Fail the build if the bundled model does not match its manifest.
-RUN python -m ngfw.models.integrity artifacts/model
+# Fail the build if a bundled model does not match its manifest.
+RUN python -m ngfw.models.integrity artifacts/model && python -m ngfw.models.integrity artifacts/flow_model
 USER app
 VOLUME /data
 EXPOSE 8000

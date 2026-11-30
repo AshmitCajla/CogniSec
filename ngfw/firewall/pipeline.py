@@ -579,12 +579,20 @@ class NGFW:
 
     def housekeeping(self) -> dict:
         """Run every few seconds by the API and workers, whether or not the simulator runs."""
-        with self.process_lock:
-            return self._housekeeping()
-
-    def _housekeeping(self) -> dict:
+        # These come first and need no process lock. A slow or stuck model holds that lock, and must
+        # not stop rules from expiring, the emergency stop from applying, or kernel repairs.
+        self.audit.flush()      # records that could not be written earlier
         expired = self.fw.expire()
         self._record_states()
+        if not self.process_lock.acquire(timeout=5):
+            raise TimeoutError("traffic analysis has not finished a batch for over 5 seconds; "
+                               "firewall rules are still being maintained")
+        try:
+            return self._housekeeping(expired)
+        finally:
+            self.process_lock.release()
+
+    def _housekeeping(self, expired: int) -> dict:
         status = self.fw.status()
         if status["healthy"] != self._last_health:
             if self._last_health is not None or not status["healthy"]:

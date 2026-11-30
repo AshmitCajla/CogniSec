@@ -37,6 +37,28 @@ function RuleForm({ rule, onSaved }) {
   )
 }
 
+function States() {
+  const s = useApi('/firewall/states', 5000)
+  return (
+    <Card title="Firewall states" sub="What each state means, how many rules are in it now, and the latest changes">
+      <Load of={s}>{(d) => (<>
+        <Table caption="Rule states" rows={Object.entries(d.states)} rowKey={(r) => r[0]} columns={[
+          ['State', (r) => <Status value={r[0]} />], ['Now', (r) => (TRACKED.includes(r[0]) ? num(d.counts[r[0]] || 0) : '—')], ['Meaning', (r) => r[1]],
+          ['Can change to', (r) => d.transitions[r[0]].map(words).join(', ') || 'Nothing: final']]} />
+        <h3>Traffic decisions</h3>
+        <Table caption="Traffic decisions" rows={Object.entries(d.decisions)} rowKey={(r) => r[0]} columns={[
+          ['Decision', (r) => <Status value={r[0]} />], ['Meaning', (r) => r[1]]]} />
+        <h3>Recent state changes</h3>
+        <Table caption="Recent state changes" rows={d.history} rowKey={(c) => `${c.ts}${c.id}${c.to}`} pageSize={10} empty="No state changes in the last 7 days." columns={[
+          ['Time', (c) => when(c.ts), (c) => c.ts], ['Rule or approval', (c) => <code>{c.id}</code>], ['Action', (c) => words(c.action)],
+          ['Address', (c) => <code>{c.src_ip || c.dst_ip || 'any'}</code>], ['From', (c) => (c.from ? <Status value={c.from} /> : 'New')], ['To', (c) => <Status value={c.to} />],
+          ['Check', (c) => (c.valid ? <Badge kind="good">valid</Badge> : <Badge kind="critical">not valid</Badge>)]]} />
+      </>)}</Load>
+    </Card>
+  )
+}
+const TRACKED = ['PENDING_APPROVAL', 'ENFORCED', 'SIMULATED', 'ENFORCEMENT_FAILED', 'EMERGENCY_STOP']
+
 export function Firewall() {
   const rules = useApi('/rules', 4000)
   const status = useApi('/firewall/status', 4000)
@@ -95,6 +117,7 @@ export function Firewall() {
               confirm: { title: 'Roll back this change?', action: 'Roll back', body: 'This can start or stop blocking traffic.' } })) reload() }}>Roll back</button>],
           ]} />)}</Load>
       </Card>
+      <States />
       {editing && <Modal title="Edit rule" onClose={() => setEditing(null)}><RuleForm rule={editing} onSaved={() => { setEditing(null); reload() }} /></Modal>}
     </>
   )
@@ -138,11 +161,11 @@ export function ZeroTrust() {
           <Field label="User"><input name="user" required maxLength={256} /></Field>
           <Field label="Role"><select name="role">{roles.map((r) => <option key={r} value={r}>{words(r)}</option>)}</select></Field></Form>}
       </Card>
-      <Card className="span-6" title="Device posture" sub="Devices with no record count as non-compliant.">
+      <Card className="span-6" title="Device posture" sub="Devices with no record, or an out-of-date one, count as non-compliant.">
         <Load of={posture}>{(rows) => <Table caption="Device posture" rows={rows} rowKey={(d) => d.device} columns={[
           ['Device', (d) => <code>{d.device}</code>, (d) => d.device],
           ['Posture', (d) => <Badge kind={d.compliant ? 'good' : 'critical'}>{d.compliant ? 'compliant' : 'non-compliant'}</Badge>, (d) => d.compliant],
-          ['Issue', (d) => d.issue || '—'], ['Reported by', (d) => d.source]]} />}</Load>
+          ['Issue', (d) => d.issue || '—'], ['Reported by', (d) => d.source], ['Checked', (d) => when(d.ts), (d) => d.ts]]} />}</Load>
         {can('analyst') && <Form submit="Save posture" onSubmit={(d) => act('/posture', { method: 'POST', body: [{ device: d.device, compliant: d.compliant === 'yes', issue: d.issue || null }] }, 'Posture saved.', posture, sessions)}>
           <Field label="Device"><input name="device" required maxLength={256} /></Field>
           <Field label="Compliant"><select name="compliant"><option value="yes">Yes</option><option value="no">No (ends its sensitive sessions)</option></select></Field>
@@ -161,7 +184,7 @@ export function ZeroTrust() {
       <Card className="span-12" title="Temporary access grants" sub="Just-in-time access that expires on its own">
         <Load of={grants}>{(rows) => <Table caption="Grants" rows={rows} rowKey={(g) => g.grant_id} columns={[
           ['User', (g) => g.user], ['Resource', (g) => g.resource], ['Actions', (g) => g.actions.join(', ')], ['Justification', (g) => g.justification],
-          ['Status', (g) => <Status value={g.status === 'APPROVED' && g.expires_at * 1000 < Date.now() ? 'EXPIRED' : g.status} />], ['Approved by', (g) => g.approver || '—'], ['Expires', (g) => when(g.expires_at)],
+          ['Status', (g) => <Status value={g.status === 'APPROVED' && g.expires_at * 1000 < Date.now() ? 'EXPIRED' : g.status} />], ['Requested by', (g) => g.requested_by || '—'], ['Approved by', (g) => g.approver || '—'], ['Expires', (g) => when(g.expires_at)],
           ['', (g) => can('analyst') && g.expires_at * 1000 > Date.now() && <div className="actions">
             {g.status === 'PENDING' && <button onClick={() => act(`/access/jit/${g.grant_id}/approve`, { method: 'POST' }, 'Grant approved.', grants)}>Approve</button>}
             {['PENDING', 'APPROVED'].includes(g.status) && <button className="ghost" onClick={() => act(`/access/jit/${g.grant_id}/revoke`, { method: 'POST', confirm: {
@@ -201,10 +224,43 @@ export function ZeroTrust() {
 }
 
 /* ---------------------------------------------------------------------------------- model */
+const range = (r) => (Array.isArray(r) ? `${pct(r[0], 2)} to ${pct(r[1], 2)}` : 'Not available')
+
+function FlowResults({ d }) {
+  const lab = d.evaluation
+  const ext = d.external_test
+  return (<>
+    <Card className="span-6" title="Lab test" sub="Real attack tools in an isolated lab. These sessions were not used for training. This is not a measurement of your network.">
+      <KeyValues items={[['Attack flows detected', pct(lab.recall)], ['95% range across sessions', range(lab.interval_95_by_session?.recall)],
+        ['False alarm rate', pct(lab.false_positive_rate, 2)], ['95% range across sessions ', range(lab.interval_95_by_session?.false_positive_rate)],
+        ['Average for tools used in training', pct(lab.mean_tool_recall_known)], ['Average for new tools', pct(lab.mean_tool_recall_held_out)]]} />
+      {lab.recall_by_tool && <><h3>Attack flows detected, by tool</h3><Bars max={1} format={(v) => pct(v, 0)} items={Object.entries(lab.recall_by_tool)
+        .map(([k, v]) => ({ key: `${words(k)}${v.held_out ? ' (new tool)' : ''}`, value: v.recall }))} /></>}
+    </Card>
+    <Card className="span-6" title="Real normal traffic" sub="One 2017 recording of a person browsing the web. It contains no attacks, so it measures false alarms only.">
+      <KeyValues items={[['False alarm rate', pct(ext.false_positive_rate, 2)], ['Normal flows', num(ext.flows)], ['False alarms', num(ext.fp)],
+        ['Can act without approval', d.enforcement_allowed ? 'Yes (NGFW_ML_ENFORCE=1)' : 'No, it only recommends'], ['Alert threshold', num(d.threshold, 3)],
+        ['Model', d.members.map(words).join(', ')], ['Can recognise', (d.trained_classes || []).filter((c) => c !== 'BENIGN').map(words).join(', ')], ['Built', when(d.created)]]} />
+      <p className="muted">It cannot recognise any other kind of attack. Models cannot be trained or replaced from here. See the AI validation report.</p>
+    </Card>
+  </>)
+}
+
+function EnsembleResults({ d }) {
+  return (
+    <Card className="span-6" title="Synthetic test results" sub="Demo model. Tested only on synthetic traffic, which gives away the answers. Do not use these results to judge real networks.">
+      <KeyValues items={[['Accuracy on synthetic data', pct(d.evaluation.accuracy, 2)], ['Threats detected', pct(d.evaluation.detection_rate, 2)], ['False positive rate', pct(d.evaluation.false_positive_rate, 2)],
+        ['Alert threshold', num(d.threshold, 2)], ['Models combined', d.members.join(', ')], ['Built', when(d.created)]]} />
+      <p className="muted">Models cannot be trained or replaced from here. See the maintenance guide.</p>
+    </Card>
+  )
+}
+
 export function Model() {
   const m = useApi('/model/status', 8000)
   return (
     <Load of={m}>{(d) => (<>
+      {d.kind !== 'flow' && <p className="notice"><Badge kind="warning">Demo model</Badge> This model suits only the simulated traffic. Use the flow model (NGFW_DETECTOR=flow) on real networks.</p>}
       <div className="tiles">
         <Tile label="Model version" value={<code>{d.version}</code>} sub={`${d.verified_files} files match the manifest${d.digest_pinned ? ', digest pinned' : ''}`} />
         <Tile label="Health" value={d.errors ? `${num(d.errors)} errors` : 'No errors'} kind={d.errors ? 'critical' : 'good'} sub="Since the service started" />
@@ -217,12 +273,7 @@ export function Model() {
         <Card className="span-6" title="Detections by type" sub="Since the service started"><Bars items={Object.entries(d.class_counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ key: words(k), value: v }))} /></Card>
         <Card className="span-6" title="Confidence of recent decisions" sub="Number of flows in each confidence range"><Bars items={d.confidence_histogram.map((b) => ({ key: `${b.from * 100}–${b.to * 100}%`, value: b.count }))} /></Card>
         {d.drift.ready && <Card className="span-6" title="Inputs that differ most from training" sub="Population stability index. Above 0.2 counts as drift."><Bars items={d.drift.worst.map(([k, v]) => ({ key: words(k), value: v }))} format={(v) => num(v, 2)} /></Card>}
-        <Card className="span-6" title="Test results from training" sub={`Measured on held-out ${d.dataset.name || ''} data. This is not a measurement of your network.`}>
-          <KeyValues items={[['Accuracy', pct(d.evaluation.accuracy, 2)], ['Threats detected', pct(d.evaluation.detection_rate, 2)], ['False positive rate', pct(d.evaluation.false_positive_rate, 2)],
-            ['Training flows', `${num(d.dataset.train)} (including balancing samples)`], ['Validation / test flows', `${num(d.dataset.val)} / ${num(d.dataset.test)}`], ['Alert threshold', num(d.threshold, 2)], ['Models combined', d.members.join(', ')], ['Built', when(d.created)]]} />
-          {d.evaluation.member_accuracy && <><h3>Accuracy of each model</h3><Bars max={1} items={Object.entries(d.evaluation.member_accuracy).map(([k, v]) => ({ key: k, value: v }))} format={(v) => pct(v)} /></>}
-          <p className="muted">Models cannot be trained or replaced from here. See the maintenance guide.</p>
-        </Card>
+        {d.kind === 'flow' ? <FlowResults d={d} /> : <EnsembleResults d={d} />}
       </div>
     </>)}</Load>
   )

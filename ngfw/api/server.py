@@ -39,7 +39,8 @@ from ..firewall.pipeline import NGFW
 from ..firewall.states import DECISIONS, FROM_ENFORCEMENT, RULE_STATES, TRANSITIONS
 from ..integrations import ext_authz
 from ..integrations.threatintel import ThreatIntel
-from ..models.engine import DetectionEngine
+from ..maintenance import Maintenance, settings as maintenance_settings
+from ..models.flow_engine import bundled_model, load_engine
 from ..security.auth import (COOKIE, AuthError, Identity, auth_enabled, authenticate, check_password_policy,
                              current_principal, is_prod, require, require_ingest, set_identity, validate_startup)
 from ..security.middleware import AuthMiddleware, HardeningMiddleware
@@ -53,10 +54,13 @@ from ..state.store import make_store
 from ..zerotrust.pdp import AccessRequest, PolicyError
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-MODEL_DIR = os.getenv("NGFW_MODEL_DIR", os.path.join(ROOT, "artifacts", "model"))
+
 POLICY = os.getenv("NGFW_POLICY", os.path.join(ROOT, "config", "policy.yaml"))
 AUDIT = os.getenv("NGFW_AUDIT", os.path.join(ROOT, "artifacts", "audit.jsonl"))
 DASHBOARD = os.path.join(ROOT, "dashboard", "dist")
+
+
+MODEL_DIR = bundled_model()
 
 from ..mlops.metrics import configure_logging  # noqa: E402
 configure_logging(json_logs=os.getenv("JSON_LOGS", "0") == "1", level=os.getenv("LOG_LEVEL", "INFO"))
@@ -93,8 +97,13 @@ async def _lifespan(_app):
     if not auth_enabled():
         log.warning("AUTH IS DISABLED (AUTH_DISABLED=1): anyone who can reach this API has admin. "
                     "This is for local demos only.")
+    maintenance_settings()      # a bad setting stops startup, with a clear message
     try:
-        ngfw()
+        n = ngfw()
+        state["maintenance"] = Maintenance(
+            n, state["store"], POLICY, lambda: os.getenv("NGFW_BACKUP_DIR") or os.path.join(
+                os.path.dirname(os.path.abspath(n.audit.path)), "backups"))
+        state["maintenance"].start()
     except HTTPException as e:
         log.error("started without detection: %s", e.detail)
     _stop.clear()
@@ -103,6 +112,8 @@ async def _lifespan(_app):
     yield
     _stop.set()
     worker.join(timeout=15)
+    if "maintenance" in state:
+        state["maintenance"].close()
     if "sim" in state:
         state["sim"].stop()
     if "ngfw" in state and state["store"] is not None:
@@ -148,9 +159,9 @@ def _build() -> NGFW:
         state["identity"] = Identity(store=state["store"])
         set_identity(state["identity"])
     if "ngfw" not in state:
-        if not os.path.exists(os.path.join(MODEL_DIR, "ensemble.joblib")):
-            raise HTTPException(503, f"No trained model in {MODEL_DIR}. Run: python -m scripts.train")
-        eng = DetectionEngine.load(MODEL_DIR)
+        if not os.path.exists(os.path.join(MODEL_DIR, "MANIFEST.json")):
+            raise HTTPException(503, f"No trained model in {MODEL_DIR}. See docs/REPRODUCIBILITY_GUIDE.md")
+        eng = load_engine(MODEL_DIR)
         store = state["store"]
         safety = SafetyController(mode=os.getenv("NGFW_MODE", "assisted"), guardrails=Guardrails.from_env(), store=store,
                                   ml_trusted=os.getenv("NGFW_ML_ENFORCE", "0") == "1")
@@ -160,7 +171,8 @@ def _build() -> NGFW:
         n = NGFW(eng, POLICY, AUDIT, rl_path=os.path.join(MODEL_DIR, "rl_policy.pt"),
                  backend=os.getenv("NGFW_BACKEND", "dryrun"),
                  segmentation_mode=os.getenv("NGFW_SEGMENTATION", "monitor"),
-                 store=store, safety=safety, metrics=True, intel=intel, strict_identity=auth_enabled())
+                 store=store, safety=safety, metrics=True, intel=intel, strict_identity=auth_enabled(),
+                 model_dir=MODEL_DIR)
         state["sim"] = Simulator(n, rate=float(os.getenv("SIM_RATE", "25")))
         state["ngfw"] = n
         if os.getenv("SIM_AUTOSTART", "0") == "1" and simulator_allowed():
@@ -169,9 +181,10 @@ def _build() -> NGFW:
 
 
 def simulator_allowed() -> bool:
-    """Synthetic traffic must never mix with real monitoring or drive real firewall rules."""
+    """Synthetic traffic must never mix with real monitoring or drive real firewall rules. The flow
+    model is not trained on it either, so its verdicts there would mean nothing."""
     n = state.get("ngfw")
-    return not is_prod() and not (n and n.fw.live)
+    return not is_prod() and not (n and (n.fw.live or n.flow_model))
 
 
 # Added last runs first: limits and headers, rate limit, authentication, then load shedding.
@@ -679,7 +692,8 @@ def simulator(cmd: str, campaign: str | None = None, principal=Depends(require("
     ngfw()
     sim: Simulator = state["sim"]
     if cmd in ("start", "attack") and not simulator_allowed():
-        raise HTTPException(409, "the simulator is disabled in production and while enforcing real rules")
+        raise HTTPException(409, "the simulator is disabled in production, while enforcing real rules, and with "
+                                 "the flow model. For a demo, use NGFW_DETECTOR=ensemble")
     ngfw().record_admin(principal.subject, f"SIMULATOR_{cmd.upper()[:16]}", f"{principal.subject}: simulator {cmd[:16]}")
     if cmd == "start":
         sim.start()
@@ -710,6 +724,8 @@ def readiness() -> dict[str, bool]:
         "model_loaded": n is not None,
         "enforcement_healthy": bool(n and n.fw.status()["healthy"]),
         "housekeeping_running": bool(last and time.time() - last < 30 and not state.get("housekeeping_error")),
+        "audit_writable": bool(n and n.audit.status()["healthy"]),
+        **(state["maintenance"].checks() if "maintenance" in state else {}),
     }
 
 

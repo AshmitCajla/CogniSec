@@ -56,11 +56,7 @@ def main() -> int:
     with cf.ThreadPoolExecutor(a.parallel) as ex:
         for sid, code, text in ex.map(run, plan()):
             failed += code != 0
-            note = text
-            if code == 0 and text.startswith("{"):
-                d = json.loads(text.splitlines()[-1]) if text.endswith("}") and text.count("{") else {}
-                note = f"{d.get('bytes', '?')} bytes" if d else "recorded"
-            print(f"{sid}: {'FAILED ' + text if code else note}", flush=True)
+            print(f"{sid}: {'FAILED ' + text if code else 'kept' if text == 'kept' else 'recorded'}", flush=True)
     dropped = []
     for name in sorted(os.listdir(a.out)):
         if name.endswith(".json"):

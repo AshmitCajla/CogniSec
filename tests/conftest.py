@@ -30,3 +30,20 @@ def api(tmp_path, monkeypatch):
         # role tests must not be hidden behind 429s; rate limiting has its own test
         c.no_limits = lambda: monkeypatch.setattr("ngfw.security.ratelimit.TokenBucket.allow", lambda *a, **k: True)
         yield c
+
+
+def pytest_terminal_summary(terminalreporter):
+    """One line for scripts/run_tests.py, so a run that tested nothing can never look like a pass."""
+    import json
+    s = terminalreporter.stats
+
+    def n(key):
+        return len([r for r in s.get(key, []) if not hasattr(r, "when") or r.when in ("call", "setup", "collect")])
+    reasons = []
+    for r in s.get("skipped", []):
+        text = r.longrepr[2] if isinstance(getattr(r, "longrepr", None), tuple) else str(getattr(r, "longrepr", ""))
+        reasons.append(text.removeprefix("Skipped: "))
+    out = {"passed": n("passed"), "failed": len(s.get("failed", [])), "errors": len(s.get("error", [])),
+           "skipped": len(s.get("skipped", [])), "xfailed": len(s.get("xfailed", [])), "xpassed": len(s.get("xpassed", [])),
+           "deselected": len(s.get("deselected", [])), "skip_reasons": sorted(set(reasons))}
+    terminalreporter.write_line("CS_RESULT " + json.dumps(out))

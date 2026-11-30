@@ -1,20 +1,25 @@
 import { useEffect, useState } from 'react'
 import { api, setSignedOutHandler, useApi, useEvents } from './api'
-import { Audit, System } from './pages/admin'
+import { Audit, Backups, Configuration, Health, Users } from './pages/admin'
 import { Firewall, Model, Response, ZeroTrust } from './pages/control'
-import { Devices, enforcementState, Network, Overview, Threats } from './pages/monitor'
+import { Devices, enforcementState, Investigation, Network, Overview, Threats } from './pages/monitor'
 import { Badge, Field, Icon, Session, UiProvider } from './ui'
 
-const PAGES = {
-  overview: ['Overview', Overview], network: ['Network', Network], threats: ['Threats', Threats], firewall: ['Firewall', Firewall],
-  devices: ['Devices', Devices], access: ['Zero Trust', ZeroTrust], model: ['AI model', Model], response: ['Response', Response],
-  audit: ['Audit', Audit], system: ['System', System],
+const GROUPS = {
+  Monitor: { overview: ['Security overview', Overview], network: ['Live network', Network], threats: ['Threat detection', Threats],
+    investigation: ['Investigation', Investigation] },
+  Control: { firewall: ['Firewall', Firewall], devices: ['Devices', Devices], access: ['Zero Trust', ZeroTrust],
+    model: ['AI model', Model], response: ['Response (SOAR)', Response] },
+  Manage: { audit: ['Audit and compliance', Audit], health: ['System health', Health], backups: ['Backup and recovery', Backups],
+    users: ['Users and roles', Users], config: ['Configuration', Configuration] },
 }
+const PAGES = Object.assign({}, ...Object.values(GROUPS))
 
 const Logo = () => <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path className="logo" d="M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z" /><path d="m11 16 4 4 7-8" stroke="#fff" strokeWidth="2.6" fill="none" /></svg>
 
 function usePage() {
-  const read = () => (PAGES[location.hash.slice(2)] ? location.hash.slice(2) : 'overview')
+  // The part after "?" belongs to the page, for example #/investigation?ip=192.0.2.1
+  const read = () => { const p = location.hash.slice(2).split('?')[0]; return Object.hasOwn(PAGES, p) ? p : 'overview' }
   const [page, set] = useState(read)
   useEffect(() => {
     const on = () => set(read())
@@ -68,7 +73,8 @@ function Shell({ me, onSignOut, theme, toggleTheme }) {
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main').focus() }}>Skip to content</a>
       <aside className={menu ? 'open' : ''}>
         <div className="brand"><Logo /><b>CogniSecure</b></div>
-        <nav aria-label="Main">{Object.entries(PAGES).map(([k, [t]]) => <a key={k} href={`#/${k}`} aria-current={k === page ? 'page' : undefined}>{t}</a>)}</nav>
+        <nav aria-label="Main">{Object.entries(GROUPS).map(([group, pages]) => [<p key={group} className="nav-group">{group}</p>,
+          ...Object.entries(pages).map(([k, [t]]) => <a key={k} href={`#/${k}`} aria-current={k === page ? 'page' : undefined}>{t}</a>)])}</nav>
         <p className="muted">Version {me.version}</p>
       </aside>
       <div className="content">
@@ -83,6 +89,7 @@ function Shell({ me, onSignOut, theme, toggleTheme }) {
           {me.auth_enabled && <button className="ghost" onClick={onSignOut}>Sign out</button>}
         </header>
         {!me.auth_enabled && <p className="notice critical"><Icon kind="critical" /> Sign-in is turned off. Anyone who can open this page has full control. Use this only for local demos.</p>}
+        {fw.error && <p className="notice critical" role="alert"><Icon kind="critical" /> The server cannot be reached, so this page may be out of date. {fw.error}</p>}
         <main id="main" tabIndex={-1}><Page key={page} stream={stream} /></main>
       </div>
     </div>

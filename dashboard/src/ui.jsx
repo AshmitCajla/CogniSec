@@ -102,6 +102,9 @@ const KIND = {
   new: 'serious', investigating: 'warning', resolved: 'good', false_positive: 'neutral',
   APPROVED: 'good', PENDING: 'warning', REVOKED: 'critical', EXPIRED: 'neutral',
   ok: 'good', skipped: 'neutral', error: 'critical',
+  emergency_stop: 'critical', alert_only: 'warning', not_inspected: 'warning',
+  ENFORCED: 'good', SIMULATED: 'neutral', ENFORCEMENT_FAILED: 'critical', EMERGENCY_STOP: 'critical',
+  PENDING_APPROVAL: 'warning', REMOVED: 'neutral', REJECTED: 'neutral', EXECUTED: 'good', UNINSPECTED: 'warning',
 }
 export const kindOf = (v) => KIND[v] || 'neutral'
 export const Status = ({ value }) => (value ? <Badge kind={kindOf(value)}>{value.replace(/_/g, ' ').toLowerCase()}</Badge> : '—')
@@ -139,9 +142,10 @@ export function Load({ of, children }) {
   )
 }
 
-/** columns: [heading, (row) => cell, sortKey?] */
-export function Table({ rows, columns, rowKey, empty = 'Nothing to show yet.', onRow, caption }) {
+/** columns: [heading, (row) => cell, sortKey?]. Long tables are split into pages. */
+export function Table({ rows, columns, rowKey, empty = 'Nothing to show yet.', onRow, caption, pageSize = 25 }) {
   const [sort, setSort] = useState(null)
+  const [wanted, setPage] = useState(0)
   const sorted = useMemo(() => {
     if (!sort) return rows
     const key = columns[sort.i][2]
@@ -149,7 +153,10 @@ export function Table({ rows, columns, rowKey, empty = 'Nothing to show yet.', o
     return [...rows].sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * sort.dir)
   }, [rows, sort, columns])
   if (!rows.length) return <p className="muted pad">{empty}</p>
-  return (
+  const pages = Math.ceil(rows.length / pageSize)
+  const page = Math.min(wanted, pages - 1)        // the list can get shorter while it is open
+  const from = page * pageSize
+  return (<>
     <div className="table-wrap" tabIndex={0} role="region" aria-label={caption}>
       <table>
         <caption className="sr-only">{caption}</caption>
@@ -159,13 +166,19 @@ export function Table({ rows, columns, rowKey, empty = 'Nothing to show yet.', o
               ? <button className="sort" onClick={() => setSort((s) => ({ i, dir: s?.i === i ? -s.dir : 1 }))}>{h}{sort?.i === i ? (sort.dir > 0 ? ' ↑' : ' ↓') : ''}</button>
               : h || <span className="sr-only">Actions</span>}
           </th>))}</tr></thead>
-        <tbody>{sorted.map((r) => (
+        <tbody>{sorted.slice(from, from + pageSize).map((r) => (
           <tr key={rowKey(r)}>{columns.map(([h, cell], i) => (
             <td key={h || i}>{onRow && i === 0 ? <button className="link" onClick={() => onRow(r)}>{cell(r)}</button> : cell(r)}</td>))}
           </tr>))}</tbody>
       </table>
     </div>
-  )
+    {pages > 1 && (
+      <nav className="pager" aria-label={`${caption} pages`}>
+        <button className="ghost" disabled={!page} onClick={() => setPage(page - 1)}>Previous</button>
+        <span className="muted" role="status">{from + 1}–{Math.min(from + pageSize, rows.length)} of {rows.length}</span>
+        <button className="ghost" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>Next</button>
+      </nav>)}
+  </>)
 }
 
 export function KeyValues({ items }) {

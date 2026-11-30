@@ -8,7 +8,7 @@ import pytest
 
 from ngfw.cli import read_env
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PW = "Setup-Test-Phrase-42"
 
 

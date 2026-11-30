@@ -21,7 +21,7 @@ from . import __version__
 from .audit import AuditLog
 from .state.store import SQLiteStore
 
-NAME = re.compile(r"cognisecure-backup-\d{8}-\d{6}(-\d+)?\.tar\.gz")
+NAME = re.compile(r"cognisecure-backup-\d{8}-\d{6}(-\d+)?(-scheduled)?\.tar\.gz")
 FILES = {"state.db", "audit.jsonl", "audit.jsonl.head", "policy.yaml"}
 MAX_MEMBER = 20 * 1024 ** 3
 
@@ -30,7 +30,8 @@ class BackupError(RuntimeError):
     pass
 
 
-def create(store, audit: AuditLog, policy_path: str, out_dir: str) -> str:
+def create(store, audit: AuditLog, policy_path: str, out_dir: str, scheduled: bool = False) -> str:
+    """Create and verify a backup. Only ``scheduled`` ones may later be deleted automatically."""
     if not isinstance(store, SQLiteStore):
         raise BackupError("built-in backup supports SQLite state; back up Redis with its own tools")
     os.makedirs(out_dir, mode=0o700, exist_ok=True)
@@ -50,7 +51,8 @@ def create(store, audit: AuditLog, policy_path: str, out_dir: str) -> str:
         manifest = {"product": "CogniSecure", "version": __version__, "created": time.time(),
                     "files": {n: _sha(os.path.join(tmp, n)) for n in names}}
         for i in range(100):
-            path = os.path.join(out_dir, f"cognisecure-backup-{stamp}{f'-{i}' if i else ''}.tar.gz")
+            path = os.path.join(out_dir, f"cognisecure-backup-{stamp}{f'-{i}' if i else ''}"
+                                f"{'-scheduled' if scheduled else ''}.tar.gz")
             try:
                 fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
                 break
@@ -196,6 +198,6 @@ def listing(out_dir: str) -> list[dict]:
     if not os.path.isdir(out_dir):
         return []
     rows = [{"name": n, "size": os.path.getsize(os.path.join(out_dir, n)),
-             "created": os.path.getmtime(os.path.join(out_dir, n))}
+             "created": os.path.getmtime(os.path.join(out_dir, n)), "scheduled": n.endswith("-scheduled.tar.gz")}
             for n in os.listdir(out_dir) if NAME.fullmatch(n)]
     return sorted(rows, key=lambda r: -r["created"])

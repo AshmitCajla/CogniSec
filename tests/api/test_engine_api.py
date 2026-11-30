@@ -10,7 +10,7 @@ from ngfw.data.synthetic import TrafficGenerator
 from ngfw.models.engine import DetectionEngine
 from ngfw.xai.explain import explain
 
-POLICY = os.path.join(os.path.dirname(__file__), "..", "config", "policy.yaml")
+POLICY = os.path.join(os.path.dirname(__file__), "..", "..", "config", "policy.yaml")
 
 
 @pytest.fixture(scope="module")

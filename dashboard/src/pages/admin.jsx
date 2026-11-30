@@ -24,7 +24,7 @@ export function Audit() {
         <Card title="Audit log" sub="Newest first, up to 200" actions={can('admin') && <>
           <a className="button ghost" href={`/api/v1/audit/export?format=csv&${query}`} download>Export CSV</a>
           <a className="button ghost" href={`/api/v1/audit/export?format=jsonl&${query}`} download>Export JSON</a></>}>
-          <Filters value={f} onChange={setF} options={[['kind', 'Record type', ['flow', 'admin', 'zt_access', 'zt_session_revoked']]]} />
+          <Filters value={f} onChange={setF} options={[['kind', 'Record type', ['flow', 'admin', 'rule_state', 'sensor', 'zt_access', 'zt_session_revoked', 'audit_gap']]]} />
           <Load of={rows}>{(d) => <Table caption="Audit records" rows={d} rowKey={(r) => r.hash} onRow={setOpen} empty="No records match." columns={[
             ['Time', (r) => when(r.ts)], ['Type', (r) => words(r.type)], ['Event', (r) => words(r.label || r.action || r.decision)],
             ['Who or where', (r) => r.by || r.user || r.src_ip], ['Severity', (r) => <Status value={r.severity} />], ['Result', (r) => <Status value={r.enforcement} />],
@@ -36,34 +36,56 @@ export function Audit() {
   )
 }
 
-/* --------------------------------------------------------------------------------- system */
-export function System() {
+/* --------------------------------------------------------------------------------- health */
+const AdminOnly = ({ children }) => (useCan()('admin') ? children : <Card><p className="muted pad">Only administrators can use this page.</p></Card>)
+
+export function Health() {
   const can = useCan()
-  const admin = can('admin')
   const status = useApi('/system/status', 5000)
   const nics = useApi(can('analyst') ? '/system/interfaces' : null, 10000)
-  const config = useApi(admin ? '/system/config' : null, 0)
   return (
     <div className="grid">
       <Card className="span-6" title="Service health"><Load of={status}>{(s) => (<>
-        {Object.entries(s.checks).map(([k, ok]) => <p key={k}><Badge kind={ok ? 'good' : 'critical'}>{words(k)}: {ok ? 'yes' : 'no'}</Badge></p>)}
+        {Object.entries(s.checks).map(([k, ok]) => <p key={k}><Badge kind={ok ? 'good' : 'critical'}>{words(k)}: {ok ? 'OK' : 'problem'}</Badge></p>)}
         {s.housekeeping_error && <p className="notice critical">{s.housekeeping_error}</p>}
+        {!s.audit.healthy && <p className="notice critical">The audit log cannot be written. {num(s.audit.waiting)} records are waiting in memory, and {num(s.audit.lost)} were lost. {s.audit.error}</p>}
         <KeyValues items={[['Version', s.version], ['Environment', words(s.environment)], ['Running for', `${num(s.uptime_s / 60)} minutes`],
           ['Sign-in required', s.auth_enabled ? 'Yes' : 'No (demo only)'], ['State storage', s.state_backend], ['Platform', s.host.platform],
+          ['System load', `${num(s.host.load_1m, 2)} on ${s.host.cpus} CPUs`], ['Service memory', bytes(s.host.process_memory_bytes)],
           ['Disk free', `${bytes(s.host.disk_free_bytes)} of ${bytes(s.host.disk_total_bytes)}`],
+          ['TLS certificate', s.maintenance?.certificate ? `${words(s.maintenance.certificate.status)}${s.maintenance.certificate.days_left != null ? `, ${num(s.maintenance.certificate.days_left)} days left` : ''}` : 'Not monitored here'],
           ['Log forwarding', s.siem.enabled.length ? `${s.siem.enabled.join(', ')}: ${num(s.siem.sent)} sent, ${num(s.siem.errors)} errors` : 'Not set up']]} /></>)}</Load>
+      </Card>
+      <Card className="span-6" title="Sensors" sub="A sensor that has not reported for 30 seconds is out of date. Traffic it cannot analyse still follows the address rules.">
+        <Load of={status}>{(s) => <Table caption="Sensors" rows={s.sensors} rowKey={(x) => x.sensor} empty="No sensor has reported since the service started." columns={[
+          ['Sensor', (x) => x.sensor], ['Type', (x) => words(x.kind)], ['Status', (x) => <Badge kind={x.stale ? 'critical' : 'good'}>{x.stale ? 'not reporting' : 'reporting'}</Badge>],
+          ['Packets', (x) => num(x.stats.packets)], ['Not analysed', (x) => num(Object.entries(x.stats).reduce((n, [k, v]) => n + (k.startsWith('uninspected_') ? v : 0), 0))],
+          ['Flows lost', (x) => num((x.stats.flows_lost || 0) + (x.stats.flows_refused || 0))], ['Last report', (x) => when(x.last_report)]]} />}</Load>
       </Card>
       {can('analyst') && <Card className="span-6" title="Network interfaces" sub="As seen by this server or container"><Load of={nics}>{(rows) => <Table caption="Interfaces" rows={rows} rowKey={(n) => n.index} columns={[
         ['Name', (n) => <code>{n.name}</code>, (n) => n.name], ['State', (n) => n.state || 'unknown'], ['Received', (n) => bytes(n.rx_bytes), (n) => n.rx_bytes], ['Sent', (n) => bytes(n.tx_bytes), (n) => n.tx_bytes]]} />}</Load></Card>}
-      <Password />
-      {admin && <><Users /><Keys /><Backups /><Intel />
-        <Card className="span-12" title="Configuration" sub={config.data?.note}><Load of={config}>{(c) => (<>
-          {c.problems.length ? c.problems.map((p) => <p key={p} className="notice critical"><Icon kind="critical" /> {p}</p>) : <p><Badge kind="good">No configuration problems found</Badge></p>}
-          <KeyValues items={[...Object.entries(c.settings).map(([k, v]) => [k, v ? <code>{v}</code> : 'Default']), ...Object.entries(c.secrets).map(([k, v]) => [k, v ? 'Set (hidden)' : 'Not set'])]} /></>)}</Load></Card>
-        <Logs /></>}
+      {can('admin') && <><Intel /><Logs /></>}
       <Simulator />
     </div>
   )
+}
+
+/* ---------------------------------------------------------------------------- configuration */
+export function Configuration() {
+  const config = useApi(useCan()('admin') ? '/system/config' : null, 0)
+  return (
+    <AdminOnly>
+      <Card title="Configuration" sub={config.data?.note}><Load of={config}>{(c) => (<>
+        {c.problems.length ? c.problems.map((p) => <p key={p} className="notice critical"><Icon kind="critical" /> {p}</p>) : <p><Badge kind="good">No configuration problems found</Badge></p>}
+        <KeyValues items={[...Object.entries(c.settings).map(([k, v]) => [k, v ? <code>{v}</code> : 'Default']), ...Object.entries(c.secrets).map(([k, v]) => [k, v ? 'Set (hidden)' : 'Not set'])]} /></>)}</Load></Card>
+    </AdminOnly>
+  )
+}
+
+/* ------------------------------------------------------------------------- users and roles */
+export function Users() {
+  return <div className="grid"><Password />{useCan()('admin') ? <><Keys /><UserList /></>
+    : <Card className="span-6"><p className="muted pad">Only administrators can manage users and API keys.</p></Card>}</div>
 }
 
 function Password() {
@@ -88,7 +110,7 @@ function Password() {
 const ROLES = { viewer: 'can view', analyst: 'can also respond to incidents', admin: 'full control' }
 const RoleSelect = (props) => <select {...props}>{Object.entries(ROLES).map(([r, t]) => <option key={r} value={r}>{words(r)} ({t})</option>)}</select>
 
-function Users() {
+function UserList() {
   const ui = useUi()
   const me = useContext(Session)
   const users = useApi('/auth/users', 15000)
@@ -147,15 +169,34 @@ function Keys() {
   )
 }
 
-function Backups() {
+export function Backups() {
+  return <AdminOnly><BackupList /></AdminOnly>
+}
+
+function BackupList() {
   const ui = useUi()
-  const list = useApi('/system/backups', 0)
+  const list = useApi('/system/backups', 15000)
+  const status = useApi('/system/status', 10000)
   return (
-    <Card className="span-6" title="Backups" sub="Include password hashes, so store downloads securely. Restore using the command-line tool."
-      actions={<button onClick={async () => { if (await ui.run(() => api('/system/backups', { method: 'POST' }), { done: (r) => `${r.name} created and verified.` })) list.reload() }}>Back up now</button>}>
-      <Load of={list}>{(rows) => <Table caption="Backups" rows={rows} rowKey={(b) => b.name} empty="No backups yet." columns={[
-        ['Created', (b) => when(b.created)], ['Size', (b) => bytes(b.size)], ['File', (b) => <a href={`/api/v1/system/backups/${b.name}`} download>{b.name}</a>]]} />}</Load>
-    </Card>
+    <div className="grid">
+      <Card className="span-12" title="Backups" sub="Include password hashes, so store downloads securely."
+        actions={<button onClick={async () => { if (await ui.run(() => api('/system/backups', { method: 'POST' }), { done: (r) => `${r.name} created and verified.` })) list.reload() }}>Back up now</button>}>
+        <Load of={list}>{(rows) => <Table caption="Backups" rows={rows} rowKey={(b) => b.name} empty="No backups yet." columns={[
+          ['Created', (b) => when(b.created), (b) => b.created], ['Type', (b) => (b.scheduled ? 'Scheduled' : 'Manual'), (b) => b.scheduled], ['Size', (b) => bytes(b.size), (b) => b.size],
+          ['File', (b) => <a href={`/api/v1/system/backups/${b.name}`} download>{b.name}</a>]]} />}</Load>
+      </Card>
+      <Card className="span-6" title="Schedule" sub="Set NGFW_BACKUP_EVERY_H and NGFW_BACKUP_KEEP to change it. Manual backups are never deleted.">
+        <Load of={status}>{({ maintenance: m }) => (!m ? <p className="muted">Unavailable until a model is loaded.</p> : <>
+          <p>{m.backup_every_h ? <Badge kind={m.backup_error ? 'critical' : 'good'}>{m.backup_error ? 'The last scheduled backup failed' : `Every ${num(m.backup_every_h, 1)} hours`}</Badge>
+            : <Badge kind="warning">Scheduled backups are off</Badge>}</p>
+          {m.backup_error && <p className="notice critical">{m.backup_error}. It is tried again every 10 minutes.</p>}
+          {m.backup_every_h > 0 && <p className="muted">Keeps the newest {num(m.backup_keep)} scheduled backups, on this server only. Copy them to another machine too.</p>}</>)}</Load>
+      </Card>
+      <Card className="span-6" title="Restore" sub="For safety, restoring works only from the command line, with the service stopped.">
+        <pre>python -m ngfw.cli restore FILE --env .env</pre>
+        <p className="muted">The backup is checked before anything changes, and current data is kept under another name. Restoring signs everyone out. If the emergency stop is on, it stays on.</p>
+      </Card>
+    </div>
   )
 }
 
@@ -193,7 +234,7 @@ function Simulator() {
   if (!allowed) return null
   const call = async (path, done) => { await ui.run(() => api(`/simulator/${path}`, { method: 'POST' }), { done }); summary.reload() }
   return (
-    <Card className="span-6" title="Demo traffic" sub="Generates synthetic traffic. Not available in production or while real rules are enforced.">
+    <Card className="span-6" title="Demo traffic" sub="Generates synthetic traffic. Available only with the demo model, outside production, and when rules are not enforced.">
       <Load of={summary}>{(s) => (<>
         <p><Badge kind={s.simulator.running ? 'warning' : 'neutral'}>{s.simulator.running ? 'Running: figures include synthetic traffic' : 'Stopped'}</Badge></p>
         <button onClick={() => call(s.simulator.running ? 'stop' : 'start', s.simulator.running ? 'Demo traffic stopped.' : 'Demo traffic started.')}>{s.simulator.running ? 'Stop' : 'Start'} demo traffic</button>

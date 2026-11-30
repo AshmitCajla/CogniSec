@@ -18,9 +18,7 @@ import struct
 import urllib.request
 from collections import Counter, defaultdict
 
-import numpy as np
 
-from ..data.schema import SEQ_CHANNELS, SEQ_LEN
 
 GREASE = {0x0a0a + 0x1010 * i for i in range(16)}
 

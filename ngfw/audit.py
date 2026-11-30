@@ -9,6 +9,10 @@ Each record stores the hash of the previous one, so editing or deleting a line b
   so cutting records off the end is detected. Someone who can restore *both* files to an earlier
   genuine state is not detected; forward records to a SIEM to cover that.
 * Writers on one machine take a file lock, so processes sharing the file cannot fork the chain.
+* If a record cannot be written (for example, the disk is full), it waits in memory, in order, and
+  is written once writing works again. ``status()`` shows this and readiness fails. Records are
+  lost if the process stops first, or beyond ``BACKLOG`` records; the number lost is written to the
+  log as its own record.
 * A partial last line left by a crash is moved to a ``.torn`` file rather than blocking startup.
 
 A log written without a key must be archived before a key is enabled; verification would
@@ -30,6 +34,7 @@ from collections import deque
 log = logging.getLogger("ngfw.audit")
 
 GENESIS = "0" * 64
+BACKLOG = 20_000
 
 
 def _key(key: str | None) -> bytes:
@@ -51,7 +56,10 @@ class AuditLog:
         self.prev = GENESIS
         self.count = 0
         self._offset = 0
-        self.errors = 0
+        self.errors = 0             # writes that failed
+        self.lost = 0               # records dropped because the backlog was full
+        self.write_error: str | None = None
+        self.backlog: deque = deque()
         with self._exclusive():
             self._catch_up(repair=True)
             if self.count and not os.path.exists(path + ".head"):
@@ -101,21 +109,65 @@ class AuditLog:
         os.replace(tmp, self.path + ".head")
 
     def append(self, record: dict) -> str:
-        with self._exclusive():
-            self._catch_up(repair=True)
-            # normalise first, so the stored text is exactly what was hashed
-            record = json.loads(json.dumps(record, default=str))
-            h = _digest(self.key, self.prev + json.dumps(record, sort_keys=True))
-            line = (json.dumps({"prev": self.prev, "hash": h, "record": record}) + "\n").encode()
-            fd = os.open(self.path, os.O_CREAT | os.O_WRONLY | os.O_APPEND, 0o600)
-            with open(fd, "ab") as f:
-                f.write(line)
-                f.flush()
-            self._offset += len(line)
-            self.prev = h
-            self.count += 1
-            self._write_head()
-            return h
+        """Write a record and return its hash, or "" if it had to wait in memory."""
+        with self.lock:
+            # normalise now, so the record cannot change while it waits
+            self.backlog.append(json.loads(json.dumps(record, default=str)))
+            if len(self.backlog) > BACKLOG:
+                self.backlog.popleft()
+                self.lost += 1
+            return self.flush()
+
+    def flush(self) -> str:
+        """Try to write everything that is waiting. Returns the last hash, or "" on failure."""
+        with self.lock:
+            if not self.backlog and not self.lost:
+                return ""
+            try:
+                with self._exclusive():
+                    self._catch_up(repair=True)
+                    if self.lost:       # record the gap first: it came before everything still waiting
+                        lost = self.lost
+                        self._write({"type": "audit_gap", "severity": "critical", "ts": time.time(), "lost_records": lost,
+                                     "rationale": f"{lost} audit record(s) were lost while the log could not be written"})
+                        self.lost -= lost
+                    h = self.prev
+                    while self.backlog:
+                        h = self._write(self.backlog[0])
+                        self.backlog.popleft()
+                if self.write_error:
+                    log.warning("the audit log can be written again")
+                self.write_error = None
+                return h
+            except OSError as e:
+                self.errors += 1
+                if self.write_error is None:
+                    log.critical("AUDIT LOG CANNOT BE WRITTEN; records are waiting in memory: %s", e)
+                self.write_error = f"{type(e).__name__}: {e}"
+                return ""
+
+    def _write(self, record: dict) -> str:
+        h = _digest(self.key, self.prev + json.dumps(record, sort_keys=True))
+        line = (json.dumps({"prev": self.prev, "hash": h, "record": record}) + "\n").encode()
+        fd = os.open(self.path, os.O_CREAT | os.O_WRONLY | os.O_APPEND, 0o600)
+        try:
+            done = 0
+            while done < len(line):
+                done += os.write(fd, line[done:])
+        except OSError:
+            os.ftruncate(fd, self._offset)      # never leave part of a record behind
+            raise
+        finally:
+            os.close(fd)
+        self._offset += len(line)
+        self.prev = h
+        self.count += 1
+        self._write_head()
+        return h
+
+    def status(self) -> dict:
+        return {"healthy": self.write_error is None and not self.lost, "error": self.write_error,
+                "waiting": len(self.backlog), "lost": self.lost, "failed_writes": self.errors}
 
     def find(self, key: str, value: str) -> dict | None:
         return next((r for r in self._iter() if str(r["record"].get(key)) == value), None)

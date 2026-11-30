@@ -299,10 +299,10 @@ class Enforcer:
         """Re-read desired state and repair the kernel if it differs. Returns health."""
         with self._exclusive():
             self._load()
+            if self._sync_suspended():      # in simulation too, so the console shows the truth
+                return self.kernel_error is None
             if self.backend is None:
                 return True
-            if self._sync_suspended():
-                return self.kernel_error is None
             if self.kernel_error is None and self.backend.in_sync(self.rules.values()):
                 return True
             # nothing we want has changed, yet the kernel differs: someone else changed it

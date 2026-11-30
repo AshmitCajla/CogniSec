@@ -10,6 +10,7 @@
 # private folder), set GRAFANA_PASSWORD, and add `--profile metrics`.
 services:
   api:
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
     build: .
     image: cognisecure/ngfw:2.0.0-rc1
     env_file: [.env]
@@ -30,6 +31,7 @@ services:
     restart: unless-stopped
 
   caddy:
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
     image: caddy:2.8-alpine
     depends_on: { api: { condition: service_healthy } }
     ports: ["443:443", "80:80"]
@@ -42,6 +44,7 @@ services:
     restart: unless-stopped
 
   prometheus:
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
     image: prom/prometheus:v3.0.1
     profiles: [metrics]
     volumes:
@@ -55,6 +58,7 @@ services:
     restart: unless-stopped
 
   grafana:
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
     image: grafana/grafana:11.4.0
     profiles: [metrics]
     environment:

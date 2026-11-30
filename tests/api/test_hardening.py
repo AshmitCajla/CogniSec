@@ -106,7 +106,7 @@ def test_load_shed_returns_503_past_capacity():
 def test_dataset_export_and_benchmark(tmp_path):
     import subprocess
     import sys
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     out = tmp_path / "ds"
     r = subprocess.run([sys.executable, "-m", "scripts.export_dataset", "--out", str(out),
                         "--train", "600", "--val", "150", "--test", "300"],

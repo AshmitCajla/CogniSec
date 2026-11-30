@@ -135,7 +135,7 @@ def test_threat_intel_static(tmp_path):
 
 # ---- real-dataset loaders (skipped if data absent) ----------------------------------
 def test_cicids_loader_if_present():
-    path = os.path.join(os.path.dirname(__file__), "..", "data", "cicids2017")
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "data", "cicids2017")
     if not os.path.isdir(path):
         pytest.skip("CIC-IDS2017 data not present")
     from ngfw.data.loaders import load_cicids

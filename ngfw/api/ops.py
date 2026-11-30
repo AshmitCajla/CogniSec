@@ -24,7 +24,8 @@ from ..soar.playbooks import PLAYBOOK_BY_LABEL
 SETTINGS = ["NGFW_ENV", "NGFW_BACKEND", "NGFW_EXECUTE", "NGFW_FW_MODE", "NGFW_MGMT_CIDRS", "NGFW_MODE", "NGFW_ML_ENFORCE",
             "NGFW_SEGMENTATION", "NGFW_STATE", "NGFW_STATE_PATH", "NGFW_AUDIT", "NGFW_DATAPLANE",
             "NGFW_PROTECTED_CIDRS", "NGFW_ALLOWLIST_IPS", "NGFW_SESSION_TTL", "NGFW_SESSION_IDLE",
-            "NGFW_MAX_INFLIGHT", "NGFW_MODEL_DIGEST", "CORS_ORIGINS", "AUTH_DISABLED", "SIM_AUTOSTART"]
+            "NGFW_MAX_INFLIGHT", "NGFW_MODEL_DIGEST", "NGFW_DETECTOR", "NGFW_POSTURE_MAX_AGE",
+            "NGFW_BACKUP_EVERY_H", "NGFW_BACKUP_KEEP", "NGFW_TLS_CERT_FILE", "NGFW_MIN_FREE_MB", "CORS_ORIGINS", "AUTH_DISABLED", "SIM_AUTOSTART"]
 SECRETS = ["JWT_SECRET", "JWT_SECRET_PREVIOUS", "NGFW_AUDIT_KEY", "BOOTSTRAP_ADMIN", "NGFW_PEP_TOKEN",
            "NGFW_METRICS_TOKEN", "SPLUNK_HEC_TOKEN", "ELASTIC_API_KEY", "SENTINEL_SHARED_KEY", "MISP_KEY"]
 ALERT_STATES = ("new", "investigating", "resolved", "false_positive")
@@ -79,7 +80,9 @@ def make_router(ngfw, state: dict, model_dir: str, policy_path: str, readiness) 
         load = os.getloadavg()
         return {"version": __version__, "environment": os.getenv("NGFW_ENV", "dev"), "auth_enabled": auth_enabled(),
                 "uptime_s": round(time.time() - n.started), "checks": readiness(),
-                "housekeeping_error": state.get("housekeeping_error"),
+                "housekeeping_error": state.get("housekeeping_error"), "audit": n.audit.status(),
+                "sensors": n.sensor_status(),
+                "maintenance": state["maintenance"].status() if "maintenance" in state else None,
                 "host": {"platform": platform.platform(), "cpus": os.cpu_count(), "load_1m": round(load[0], 2),
                          "process_memory_bytes": _memory_used(),
                          "disk_total_bytes": disk.total, "disk_free_bytes": disk.free},
@@ -207,6 +210,10 @@ def make_router(ngfw, state: dict, model_dir: str, policy_path: str, readiness) 
                 "verified_files": len(n.engine.manifest.get("files", {})),
                 "manifest_digest": manifest_digest(model_dir) if os.path.exists(os.path.join(model_dir, MANIFEST))
                 else None, "digest_pinned": bool(os.getenv("NGFW_MODEL_DIGEST")),
+                "kind": "flow" if n.flow_model else "ensemble",
+                "trained_classes": getattr(n.engine, "trained_classes", None),
+                "enforcement_allowed": bool(n.safety and n.safety.ml_trusted),
+                "external_test": n.engine.metrics.get("external_test", {}),
                 "members": n.engine.members, "threshold": n.engine.threshold,
                 "anomaly_ratio": n.engine.anomaly_ratio, "errors": s["model_errors"],
                 "latency_ms_p50": s["latency_ms_p50"], "latency_ms_p99": s["latency_ms_p99"],

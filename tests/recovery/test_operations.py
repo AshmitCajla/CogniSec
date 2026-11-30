@@ -10,7 +10,7 @@ from ngfw.audit import AuditLog
 from ngfw.firewall.enforcer import Enforcer, Rule
 from ngfw.state.store import SQLiteStore
 
-from .test_api_security import scan
+from tests.helpers import scan
 
 POLICY = os.path.join(os.path.dirname(__file__), "..", "..", "config", "policy.yaml")
 KEY = "k" * 40

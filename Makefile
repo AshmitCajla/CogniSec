@@ -2,9 +2,10 @@
 PY ?= python3
 IMAGE ?= cognisecure/ngfw:2.0.0-rc1
 .DEFAULT_GOAL := help
-.PHONY: help install ui setup doctor run image demo-up demo-down test test-image test-security test-enforcement \
-  test-e2e test-deploy validate-deploy security-test test-all lint audit measure sbom release \
-  train rl federated zeroday adversarial benchmark onnx dataset dataset-bench verify brutal demo fl-net worker loadtest dev
+.PHONY: help install ui setup doctor run image demo-up demo-down test test-local security-test enforcement-test \
+  e2e-test failure-test frontend-test performance-test deployment-test release-check ai-dataset ai-benchmark lint audit \
+  measure sbom release train rl federated zeroday adversarial benchmark onnx dataset dataset-bench verify brutal demo \
+  fl-net worker loadtest dev
 
 help:             ## list commands
 	@grep -hE '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 22
@@ -27,28 +28,32 @@ demo-up: image    ## start the demo (create a user first: see README)
 demo-down:        ## stop the demo (its data is kept)
 	docker compose down
 
-# ---- test. Exit code 3 means BLOCKED BY ENVIRONMENT, which is never a pass.
-test:             ## product tests on this machine (kernel and end-to-end tests are skipped)
-	$(PY) -m pytest -q -rs
-test-image:       ## product tests on the image's exact package versions
-	docker build -q -t cs-test-suite --build-arg PRODUCT=$(IMAGE) -f tests/Dockerfile tests
-	docker run --rm --network none --tmpfs /tmp -v "$(CURDIR):/repo:ro" -w /repo cs-test-suite \
-	  python -m pytest -q -rs -p no:cacheprovider tests --ignore tests/enforcement --ignore tests/e2e
-test-security:    ## authentication, authorisation, API abuse, audit, TLS and model-tampering tests
-	$(PY) -m pytest -q -rs tests/security tests/test_cli.py
-test-enforcement: ## firewall states, transitions and failures, on a real kernel
-	./scripts/enforcement_lab.sh
-test-e2e:         ## full user journey on a live gateway
-	PRODUCT=$(IMAGE) SKIP_BUILD=1 ./scripts/e2e_lab.sh
-test-deploy:      ## start the production stack and test it, including TLS
-	PRODUCT=$(IMAGE) ./scripts/deploy_smoke.sh
-validate-deploy:  ## check every deployment file with its own tool
-	./scripts/validate_deploy.sh
-security-test:    ## everything security-related, with a PASS/FAIL/BLOCKED summary
-	IMAGE=$(IMAGE) ./scripts/security_test.sh
-test-all: security-test ## same as security-test (it includes the product tests)
+# ---- test. Build the image first (make image). Every target uses scripts/run_tests.py, which fails if
+# tests did not run, too few ran, or an unapproved test was skipped. Exit code 3 means BLOCKED BY
+# ENVIRONMENT, which is never a pass.
+RUN = IMAGE=$(IMAGE) $(PY) scripts/run_tests.py
+test:             ## product tests, on the image's exact package versions
+	$(RUN) test
+test-local:       ## quick check with this computer's packages. NOT evidence: kernel, browser and other labs are skipped
+	$(PY) -m pytest -q -rs tests
+enforcement-test: ## firewall states and failures, on a real kernel with real packets
+	$(RUN) enforcement-test
+e2e-test:         ## full user journey on a live gateway
+	$(RUN) e2e-test
+failure-test:     ## a full disk, a Redis outage, a locked database, a stuck model
+	$(RUN) failure-test
+frontend-test:    ## the console in a real browser
+	$(RUN) frontend-test
+performance-test: ## performance limits
+	$(RUN) performance-test
+deployment-test:  ## check every deployment file, then start and test the production stack with TLS
+	$(RUN) deployment-test
+security-test:    ## product, enforcement, gateway and failure tests, plus every scanner
+	$(RUN) security-test
+release-check:    ## everything, including a check of a fresh clone. Required before tagging a release
+	$(RUN) release-check
 lint:             ## static checks
-	ruff check --select E9,F ngfw scripts tests
+	ruff check --select E9,F ngfw scripts tests lab/traffic
 	bandit -q -r ngfw -lll
 audit:            ## known vulnerabilities in dependencies
 	pip-audit -r requirements.lock --no-deps --disable-pip
@@ -59,6 +64,14 @@ sbom:             ## list every component in the image (SPDX)
 	docker run --rm -v /var/run/docker.sock:/var/run/docker.sock anchore/syft:v1.18.1 $(IMAGE) -q -o spdx-json > sbom.spdx.json
 release:          ## build a verified release ZIP outside this repository
 	$(PY) scripts/release.py
+
+# ---- AI. DATA must be outside this repository.
+ai-dataset:       ## record the lab sessions: make ai-dataset DATA=/path/to/folder (about 15 minutes)
+	$(PY) scripts/traffic_sessions.py "$(DATA)"
+ai-benchmark:     ## run every experiment: make ai-benchmark DATA=/path/to/dataset OUT=/path/to/new/folder
+	docker run --rm --network none --tmpfs /tmp -v "$(CURDIR):/repo:ro" -v "$(DATA):/data:ro" \
+	  -v "$(dir $(abspath $(OUT))):/out" -w /repo -u root $(IMAGE) \
+	  python -W ignore -m scripts.ai_experiments --data /data --out "/out/$(notdir $(abspath $(OUT)))"
 
 # ---- research
 train:            ## train on synthetic traffic, replacing artifacts/model

@@ -19,6 +19,7 @@
 # IP forwarding is your decision. Nothing here turns it on.
 services:
   cognisecure:
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
     build: .
     image: cognisecure/ngfw:2.0.0-rc1
     network_mode: host
@@ -39,6 +40,7 @@ services:
     restart: unless-stopped
 
   caddy:
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
     image: caddy:2.8-alpine
     network_mode: host
     depends_on: { cognisecure: { condition: service_healthy } }

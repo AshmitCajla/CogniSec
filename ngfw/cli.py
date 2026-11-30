@@ -92,12 +92,15 @@ def build_config(mode: str, mgmt: str, data_dir: str, protected: str = "", autom
         "NGFW_STATE_PATH": f"{data_dir}/state/cognisecure.db",
         "NGFW_AUDIT": f"{data_dir}/audit/audit.jsonl",
         "NGFW_BACKUP_DIR": f"{data_dir}/backups",
+        "NGFW_BACKUP_EVERY_H": "0" if mode == "demo" else "24",
+        "NGFW_BACKUP_KEEP": "7",
         "NGFW_BACKEND": "nftables" if live else "dryrun",
         "NGFW_EXECUTE": "1" if live else "0",
         # Real deployments start by recording decisions only, until an operator changes it.
         "NGFW_MODE": automation or ("assisted" if mode == "demo" else "shadow"),
-        # The bundled model only fits synthetic traffic, so only the demo lets it act alone.
+        # No model has been validated on your network, so only the demo lets its model act alone.
         "NGFW_ML_ENFORCE": "1" if mode == "demo" else "0",
+        "NGFW_DETECTOR": "ensemble" if mode == "demo" else "flow",
         "NGFW_SEGMENTATION": "monitor",
         "SIM_AUTOSTART": "1" if mode == "demo" else "0",
         "JWT_SECRET": secrets.token_hex(32),
@@ -158,12 +161,11 @@ def checks() -> list[tuple[str, str, str]]:
     add(os.path.isdir(os.path.join(ROOT, "dashboard", "dist")), "Console", "built" if os.path.isdir(
         os.path.join(ROOT, "dashboard", "dist")) else "not built; run: make ui", "WARN")
 
-    model = os.getenv("NGFW_MODEL_DIR", os.path.join(ROOT, "artifacts", "model"))
     try:
-        from .models.integrity import verify_model
-        m = verify_model(model)
-        from .models.engine import DetectionEngine
-        eng = DetectionEngine.load(model)
+        from .models.flow_engine import bundled_model, load_engine
+        model = bundled_model()
+        eng = load_engine(model)
+        m = eng.manifest
         import pandas as pd
         eng.predict(pd.DataFrame([{"src_ip": "192.0.2.1", "dst_ip": "192.0.2.2"}]))
         out.append(("PASS", "AI model", f"version {m['model_version']}: files verified and a test prediction ran"))
@@ -200,6 +202,25 @@ def checks() -> list[tuple[str, str, str]]:
         from .audit import AuditLog
         v = AuditLog.verify(audit)
         add(v["valid"], "Audit log", f"{v['records_checked']} records intact" if v["valid"] else v["reason"])
+
+    from . import maintenance
+    try:
+        cfg = maintenance.settings()
+        add(bool(cfg["every_h"]) or not is_prod(), "Scheduled backups", f"every {cfg['every_h']:g} hours"
+            if cfg["every_h"] else "off; set NGFW_BACKUP_EVERY_H", "WARN")
+        if cfg["cert"]:
+            c = maintenance.certificate(cfg["cert"])
+            add(c["status"] == "ok", "TLS certificate", f"{c['path']}: {c['status'].replace('_', ' ')}" + (
+                f" ({c['days_left']} days left)" if "days_left" in c else f" ({c['detail']})"),
+                "WARN" if c["status"] == "expiring_soon" else "FAIL")
+    except ValueError as e:
+        out.append(("FAIL", "Maintenance settings", str(e)))
+    try:
+        from .firewall.protections import ProtectionConfig
+        ProtectionConfig.from_env()
+        out.append(("PASS", "Protection rules", "settings are valid"))
+    except ValueError as e:
+        out.append(("FAIL", "Protection rules", str(e)))
 
     if live:
         add(shutil.which("nft") is not None, "Firewall tool", shutil.which("nft") or "nft not found; install nftables")
@@ -466,6 +487,10 @@ def cmd_restore(a) -> int:
         return 1
     out = backup.restore(a.file, state, audit)
     print("Restored:\n  " + "\n  ".join(out["restored"]))
+    print("Everyone has been signed out, and all access sessions and JIT grants have ended.")
+    if out["emergency_stop"]:
+        print("THE EMERGENCY STOP IS ON, because it was on (or its state could not be read). Nothing is enforced.\n"
+              "When it is safe, an administrator can turn enforcement back on with: python -m ngfw.cli resume")
     if out["previous_files"]:
         print("Previous files kept as:\n  " + "\n  ".join(out["previous_files"]))
     return cmd_audit_verify(argparse.Namespace(env=None, file=audit)) if os.path.exists(audit) else 0
