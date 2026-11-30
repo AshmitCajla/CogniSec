@@ -320,3 +320,36 @@ def test_host_mode_isolate_and_loopback():
     assert not tcp_ok(SRV4, ns=None) and not tcp_ok("10.99.2.1", ns="server")
     fw.add(Rule("BLOCK", src_ip="127.0.0.1"))
     assert tcp_ok("127.0.0.1", ns=None)      # local services always reach each other
+
+
+# --------------------------------------------------------------------- emergency stop
+def cli(*args, **env):
+    import subprocess
+    import sys
+    return subprocess.run([sys.executable, "-m", "ngfw.cli", *args], capture_output=True, text=True,
+                          env={**os.environ, **env}, cwd="/repo")
+
+
+def test_command_line_stop_beats_a_running_service(tmp_path):
+    from ngfw.state.store import SQLiteStore
+    db = str(tmp_path / "s.db")
+    fw = live(store=SQLiteStore(db))
+    fw.add(Rule("BLOCK", src_ip=ATT4, ttl_seconds=None))
+    assert not tcp_ok(SRV4)
+    r = cli("emergency-stop", NGFW_STATE="sqlite", NGFW_STATE_PATH=db)
+    assert r.returncode == 0, r.stdout + r.stderr
+    fw.expire()                                  # the still-running service must not put it back
+    assert tcp_ok(SRV4) and fw.suspended and "cognisecure" not in kernel()
+    again = live(store=SQLiteStore(db))          # nor may a restart
+    assert tcp_ok(SRV4) and not again.live
+    assert cli("resume", "--yes", NGFW_STATE="sqlite", NGFW_STATE_PATH=db).returncode == 0
+    fw.expire()
+    assert not tcp_ok(SRV4)
+
+
+def test_command_line_stop_opens_traffic_with_broken_state_and_config():
+    live().add(Rule("BLOCK", src_ip=ATT4))
+    assert not tcp_ok(SRV4)
+    r = cli("emergency-stop", "--env", "/does/not/exist", NGFW_STATE="redis", REDIS_URL="redis://127.0.0.1:1/0")
+    assert tcp_ok(SRV4)
+    assert r.returncode == 1 and "STOP the CogniSecure service now" in r.stdout     # honest about the risk
