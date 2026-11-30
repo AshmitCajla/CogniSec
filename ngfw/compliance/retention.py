@@ -23,7 +23,7 @@ import hmac
 import json
 import os
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 CERT_IN_RETENTION_DAYS = 180
 CERT_IN_REPORT_HOURS = 6
@@ -48,7 +48,10 @@ class RetentionPolicy:
 def pseudonymise(record: dict, fields=("user", "src_ip", "dst_ip", "device"), key: str | None = None) -> dict:
     """Keyed-HMAC pseudonymisation of direct identifiers for DPDP-compliant exports/analytics.
     Reversible only by whoever holds the key (kept out of the export)."""
-    k = (key or os.getenv("PSEUDONYM_KEY", "rotate-me")).encode()
+    secret = key or os.getenv("PSEUDONYM_KEY", "")
+    if len(secret) < 16:        # with a known key, anyone could reverse the pseudonyms by guessing
+        raise ValueError("set PSEUDONYM_KEY to a secret of at least 16 characters")
+    k = secret.encode()
     out = dict(record)
     for f in fields:
         if f in out and out[f] not in (None, "-", ""):
@@ -95,25 +98,34 @@ def cert_in_report(incident: dict, org: dict) -> dict:
     }
 
 
-def purge_expired(audit_path: str, policy: RetentionPolicy, out_path: str | None = None, now: float | None = None
-                  ) -> dict:
-    """Copy the audit log forward, dropping only records older than the legal minimum. The
-    hash chain is preserved for the retained tail; a compaction marker records what was removed."""
-    if not os.path.exists(audit_path):
-        return {"purged": 0, "kept": 0}
+def purge_expired(audit_path: str, policy: RetentionPolicy, out_path: str | None = None, now: float | None = None,
+                  key: str | None = None) -> dict:
+    """Write a new audit log without expired records. The original is never changed.
+
+    Removing records necessarily ends the old hash chain. The new log is a valid chain of its own.
+    Its first record states how many records were left out and the final hash of the original, so
+    the two logs can be matched. Keep the original or a backup as long as your policy requires.
+    """
+    from ..audit import AuditLog
+    check = AuditLog.verify(audit_path, key)
+    if not check["valid"]:
+        raise ValueError(f"refusing to compact a damaged audit log: {check['reason']}")
     now = now or time.time()
     out_path = out_path or audit_path + ".compacted"
-    kept = purged = 0
-    with open(audit_path) as fin, open(out_path, "w") as fout:
-        for line in fin:
-            if not line.strip():
-                continue
-            rec = json.loads(line)
-            age = (now - float(rec.get("record", {}).get("ts", now))) / 86400
-            ok, _ = policy.may_delete(age)
-            if ok:
-                purged += 1
-            else:
-                fout.write(line)
-                kept += 1
-    return {"purged": purged, "kept": kept, "output": out_path, "policy": policy.name}
+    if os.path.exists(out_path) or os.path.exists(out_path + ".head"):
+        raise FileExistsError(f"{out_path} already exists")
+    kept, purged = [], 0
+    if os.path.exists(audit_path):
+        with open(audit_path) as fin:
+            for line in fin:
+                rec = json.loads(line)["record"]
+                if policy.may_delete((now - float(rec.get("ts", now))) / 86400)[0]:
+                    purged += 1
+                else:
+                    kept.append(rec)
+    log = AuditLog(out_path, key)
+    log.append({"type": "retention_compaction", "ts": now, "severity": "info", "policy": policy.name,
+                "records_removed": purged, "records_kept": len(kept), "original_last_hash": check.get("head")})
+    for rec in kept:
+        log.append(rec)
+    return {"purged": purged, "kept": len(kept), "output": out_path, "policy": policy.name}

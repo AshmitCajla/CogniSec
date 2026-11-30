@@ -1,3 +1,6 @@
+> **Not tested in 1.2.0:** this environment has no Wi-Fi hardware. The setup script changes network
+> interfaces, NAT and IP forwarding, so use it only on a dedicated test machine with console access.
+
 # Wireless deployment — CogniSecure as a Wi-Fi access point (Linux kernel + hostapd)
 
 This is the true wireless inline deployment: the firewall host **is** the Wi-Fi access point.
@@ -30,7 +33,7 @@ sudo WLAN_IFACE=wlan0 UPLINK_IFACE=eth0 SSID=CogniNet PASSPHRASE='ChangeMe12345'
      ./lab/wifi-ap/setup-ap.sh
 
 # 2) Start the inline firewall bound to the Wi-Fi interface (another terminal)
-CAP_IFACE=wlan0 docker compose -f lab/docker-compose.gateway.yml up --build
+# follow docs/NETWORK_DEPLOYMENT.md in gateway mode, with --interface wlan0
 ```
 Clients now see the `CogniNet` network, join with the passphrase, and get a `10.9.0.x` lease.
 
@@ -49,24 +52,24 @@ inspects and drops it. Verify on the host:
 ```bash
 sudo nft list table inet cognisecure        # shows: ip saddr <attacker> ... drop
 ```
-Dashboard: `http://10.9.0.1:8000/attack`
+Dashboard: `the HTTPS address you set up (see docs/NETWORK_DEPLOYMENT.md)`
 
 **B. Attacker is also a Wi-Fi client (same SSID).** With `ap_isolate=0` (the default here),
 same-subnet client-to-client frames are relayed by hostapd at L2 and may not traverse the IP
 forward chain — so for a reliable east-west demo, either put the attacker on the uplink side
 (topology A), or run the **host-firewall** mode and have the attacker hit the AP host itself
-(`docs/USAGE.md` §3). This is an honest limitation of a single flat wireless segment, not of the
+. This is an honest limitation of a single flat wireless segment, not of the
 firewall — real deployments segment attacker and victim onto different interfaces/VLANs.
 
 ## Teardown
 ```bash
 sudo WLAN_IFACE=wlan0 ./lab/wifi-ap/teardown-ap.sh
-# stop the firewall: docker compose -f lab/docker-compose.gateway.yml down
+# stop the firewall: docker compose -f docker-compose.gateway.yml down
 ```
 
 ## For a 1–5 person team (small-scale production shape)
 Leave the AP up; teammates join `CogniNet` and are protected while they work. For the production
-pattern (a dedicated AP in bridge mode, firewall between AP and router), see `docs/USAGE.md` §4b —
+pattern (a dedicated AP in bridge mode, firewall between AP and router), see `docs/NETWORK_DEPLOYMENT.md` —
 same firewall container, wired upstream of the AP, which avoids the inter-client L2 caveat entirely
 and scales past what one Wi-Fi radio can carry.
 

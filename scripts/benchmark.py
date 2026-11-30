@@ -25,10 +25,9 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
 from sklearn.ensemble import RandomForestClassifier  # noqa: E402
 from sklearn.linear_model import LogisticRegression  # noqa: E402
-from sklearn.metrics import classification_report, confusion_matrix, f1_score  # noqa: E402
+from sklearn.metrics import f1_score  # noqa: E402
 
 from ngfw.data.loaders import load_cicids, load_unsw  # noqa: E402
 from ngfw.data.preprocess import Preprocessor, balance, encode_labels, make_splits  # noqa: E402
@@ -141,7 +140,6 @@ def run_cross(a) -> dict:
     sp.gnn_train = (sp.X_tr, sp.y_tr, sp.df_tr); sp.S_tr_raw = sp.S_tr
     sp.X_tr, sp.S_tr, sp.y_tr = Xb, Sb, yb
     eng = DetectionEngine.train(sp, pre, members=MEMBERS, epochs=a.epochs, seed=a.seed)
-    rep = evaluate_engine(eng, sp.X_te, sp.S_te, sp.y_te, te)
     base = baselines(sp.X_tr, sp.y_tr, sp.X_te, sp.y_te)
     # in cross-dataset the useful headline is benign-vs-attack, since class taxonomies differ
     P = eng.predict_proba_matrix(sp.X_te, sp.S_te, te["src_ip"].astype(str).values, te["dst_ip"].astype(str).values)

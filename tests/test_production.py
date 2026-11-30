@@ -140,6 +140,5 @@ def test_cicids_loader_if_present():
         pytest.skip("CIC-IDS2017 data not present")
     from ngfw.data.loaders import load_cicids
     df, S = load_cicids(path, per_class_cap=500)
-    from ngfw.data.schema import TABULAR_FEATURES
     assert "label" in df.columns and set(df["label"]) and df["bytes_per_s"].abs().sum() > 0
     assert set(["duration_ms", "fwd_pkts"]) <= set(df.columns)

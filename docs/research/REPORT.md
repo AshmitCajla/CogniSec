@@ -1,3 +1,9 @@
+> **Historical research document (project version 1.1).** It records the academic work and has not
+> been updated. Some claims, commands and file names no longer apply, including "evasion-robust",
+> "production-ready", worker throughput projections and the old dashboards. Public-dataset figures
+> were not re-measured for 1.2.0. See [PRODUCTION_ACCEPTANCE_REPORT](../PRODUCTION_ACCEPTANCE_REPORT.md)
+> for what has been verified.
+
 # CogniSecure NGFW — Project Report
 
 **AI-Driven Next-Generation Firewall for Dynamic Threat Detection and Zero Trust Implementation**

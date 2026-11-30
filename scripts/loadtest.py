@@ -60,10 +60,10 @@ def main() -> None:
             print(name, res["configs"][name])
         except Exception as e:
             res["configs"][name] = {"error": str(e)}
+    # Only measured values are reported. Never multiply by a worker count that was not run.
     best = max((v["flows_per_sec"] for c in res["configs"].values() if isinstance(c, dict)
                 for v in c.values() if isinstance(v, dict) and "flows_per_sec" in v), default=0)
     res["single_worker_best_fps"] = best
-    res["projected_10_workers_fps"] = best * 10  # stateless workers scale ~linearly behind the bus
     json.dump(res, open(a.out, "w"), indent=2)
     print("\nsaved", a.out)
 

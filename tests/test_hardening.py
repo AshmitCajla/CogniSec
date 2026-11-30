@@ -1,7 +1,6 @@
 """Production-hardening tests: auth startup guard, load shedding, dataset release, XDP guard."""
 import json
 import os
-import time
 
 import pytest
 

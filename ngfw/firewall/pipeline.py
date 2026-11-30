@@ -18,7 +18,7 @@ import pandas as pd
 from ..audit import AuditLog
 from ..data.schema import ATTACK_CLASSES, SEQ_CHANNELS, SEQ_LEN
 from ..integrations.siem import SiemForwarder
-from ..rl.agent import ACTIONS, CRITICALITY, DQNAgent, make_state
+from ..rl.agent import CRITICALITY, DQNAgent, make_state
 from ..soar.playbooks import SOAREngine
 from ..xai.explain import explain
 from ..zerotrust.pdp import PolicyDecisionPoint

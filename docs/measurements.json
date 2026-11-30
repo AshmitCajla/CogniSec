@@ -1,0 +1,129 @@
+{
+ "version": "1.2.0",
+ "model": "b9ebb4e73053",
+ "machine": {
+  "platform": "Linux-6.12.76-linuxkit-aarch64-with-glibc2.41",
+  "cpus": 8,
+  "python": "3.12.16"
+ },
+ "detection_synthetic_unseen_seed": {
+  "seed": 20261130,
+  "pytorch": {
+   "flows": 6000,
+   "tp": 2644,
+   "fp": 7,
+   "fn": 14,
+   "tn": 3335,
+   "precision": 0.9974,
+   "recall": 0.9947,
+   "f1": 0.996,
+   "false_positive_rate": 0.0021,
+   "flows_per_second": 4824
+  },
+  "onnx_with_gnn": {
+   "flows": 6000,
+   "tp": 2644,
+   "fp": 7,
+   "fn": 14,
+   "tn": 3335,
+   "precision": 0.9974,
+   "recall": 0.9947,
+   "f1": 0.996,
+   "false_positive_rate": 0.0021,
+   "flows_per_second": 3752
+  },
+  "label_agreement_with_gnn": 1.0,
+  "onnx_without_gnn": {
+   "flows": 6000,
+   "tp": 2642,
+   "fp": 11,
+   "fn": 16,
+   "tn": 3331,
+   "precision": 0.9959,
+   "recall": 0.994,
+   "f1": 0.9949,
+   "false_positive_rate": 0.0033,
+   "flows_per_second": 3968
+  },
+  "label_agreement_without_gnn": 0.9988
+ },
+ "packet_path": {
+  "parse_packets_per_second": 20133,
+  "decide_packets_per_second": 842639,
+  "note": "single process, measured in isolation, without the kernel queue"
+ },
+ "kernel": {
+  "add_and_verify_with_10_rules": {
+   "n": 10,
+   "p50_ms": 32.97,
+   "p95_ms": 34.3,
+   "p99_ms": 34.55
+  },
+  "add_and_verify_with_100_rules": {
+   "n": 10,
+   "p50_ms": 33.91,
+   "p95_ms": 42.0,
+   "p99_ms": 42.12
+  },
+  "add_and_verify_with_1000_rules": {
+   "n": 10,
+   "p50_ms": 66.94,
+   "p95_ms": 75.12,
+   "p99_ms": 76.64
+  }
+ },
+ "api": {
+  "ingest_batch1_clients1": {
+   "n": 40,
+   "p50_ms": 23.91,
+   "p95_ms": 37.8,
+   "p99_ms": 45.06,
+   "failed": 0,
+   "flows_per_second": 40
+  },
+  "ingest_batch100_clients1": {
+   "n": 40,
+   "p50_ms": 123.08,
+   "p95_ms": 155.87,
+   "p99_ms": 202.33,
+   "failed": 0,
+   "flows_per_second": 796
+  },
+  "ingest_batch100_clients8": {
+   "n": 40,
+   "p50_ms": 1735.9,
+   "p95_ms": 1864.32,
+   "p99_ms": 1932.7,
+   "failed": 0,
+   "flows_per_second": 457
+  },
+  "GET /api/v1/summary": {
+   "n": 40,
+   "p50_ms": 1.17,
+   "p95_ms": 1.43,
+   "p99_ms": 1.84
+  },
+  "GET /api/v1/hosts": {
+   "n": 40,
+   "p50_ms": 2.15,
+   "p95_ms": 2.22,
+   "p99_ms": 2.35
+  },
+  "GET /api/v1/alerts": {
+   "n": 40,
+   "p50_ms": 3.2,
+   "p95_ms": 3.33,
+   "p99_ms": 5.87
+  },
+  "GET /api/v1/rules": {
+   "n": 40,
+   "p50_ms": 0.98,
+   "p95_ms": 1.1,
+   "p99_ms": 1.14
+  },
+  "memory_mb": {
+   "after_start": 535.3,
+   "after_about_18000_flows": 690.1
+  }
+ }
+}

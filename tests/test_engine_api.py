@@ -44,7 +44,7 @@ def test_pipeline_contains_attacks(model_dir, tmp_path):
     gen = TrafficGenerator(seed=4)
     rows, seqs = zip(*[gen.flow("PORTSCAN") for _ in range(30)] + [gen.flow("BENIGN") for _ in range(30)])
     import pandas as pd
-    evs = n.process(pd.DataFrame(rows), np.stack(seqs))
+    n.process(pd.DataFrame(rows), np.stack(seqs))
     assert n.summary()["threats"] > 0
     assert len(n.fw.rules) > 0
     # second wave from the same scanner is dropped by the rule fast path

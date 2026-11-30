@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # ---- dashboard ----
 FROM node:22-alpine AS ui
 WORKDIR /ui

@@ -3,33 +3,33 @@
   "results": [
     {
       "epsilon_std_units": 0.0,
-      "surrogate_detection": 1.0,
-      "ensemble_detection": 1.0,
-      "ensemble_plus_autoencoder": 1.0
+      "surrogate_detection": 0.9987,
+      "ensemble_detection": 0.9993,
+      "ensemble_plus_autoencoder": 0.9993
     },
     {
       "epsilon_std_units": 0.1,
-      "surrogate_detection": 0.996,
-      "ensemble_detection": 1.0,
-      "ensemble_plus_autoencoder": 1.0
+      "surrogate_detection": 0.9933,
+      "ensemble_detection": 0.996,
+      "ensemble_plus_autoencoder": 0.996
     },
     {
       "epsilon_std_units": 0.25,
-      "surrogate_detection": 0.9567,
-      "ensemble_detection": 0.9973,
-      "ensemble_plus_autoencoder": 0.9973
+      "surrogate_detection": 0.9473,
+      "ensemble_detection": 0.98,
+      "ensemble_plus_autoencoder": 0.98
     },
     {
       "epsilon_std_units": 0.5,
-      "surrogate_detection": 0.656,
-      "ensemble_detection": 0.89,
-      "ensemble_plus_autoencoder": 0.9147
+      "surrogate_detection": 0.5927,
+      "ensemble_detection": 0.932,
+      "ensemble_plus_autoencoder": 0.9587
     },
     {
       "epsilon_std_units": 1.0,
-      "surrogate_detection": 0.2493,
-      "ensemble_detection": 0.4993,
-      "ensemble_plus_autoencoder": 0.894
+      "surrogate_detection": 0.224,
+      "ensemble_detection": 0.4647,
+      "ensemble_plus_autoencoder": 0.9393
     }
   ]
 }

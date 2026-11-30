@@ -23,7 +23,7 @@ import torch
 import torch.nn.functional as F
 
 from ..data.schema import ATTACK_CLASSES
-from .agent import ACTIONS, STATE_DIM, DQNAgent, make_state
+from .agent import ACTIONS, DQNAgent, make_state
 
 CRIT = {"db": 1.0, "servers": 0.8, "finance": 0.8, "dev": 0.5, "corp": 0.4, "iot": 0.3, "internet": 0.2}
 

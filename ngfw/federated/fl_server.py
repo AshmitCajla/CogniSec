@@ -107,7 +107,6 @@ class FLServer:
     def _aggregate(self):
         import torch
         ids = list(self.updates)
-        weights = [self.samples[i] for i in ids]
         # each masked update is pre-weighted by the client, so masks cancel in a plain sum
         agg = aggregate_masked([self.updates[i] for i in ids])
         t = torch.from_numpy(agg.astype(np.float32))

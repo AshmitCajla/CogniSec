@@ -39,7 +39,9 @@ ATTACKER_IP, VICTIM_IP = "10.10.2.10", "10.20.0.10"
 # ---------------------------------------------------------------- API access
 def _get(api: str, path: str, timeout: float = 5.0):
     try:
-        with urllib.request.urlopen(f"{api}{path}", timeout=timeout) as r:
+        # Create a viewer key in the console (System > API keys) and set NGFW_API_KEY
+        req = urllib.request.Request(f"{api}{path}", headers={"X-API-Key": os.getenv("NGFW_API_KEY", "")})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read())
     except Exception:
         return None
@@ -168,7 +170,7 @@ def render_report(m: dict) -> str:
         "attacker with real `nftables` rules — the victim is protected.", "",
         "## 2. Topology",
         f"- **Attacker** `{m['topology']['attacker']}` (dev segment)",
-        f"- **Gateway** CogniSecure NGFW — forwards + inspects + enforces",
+        "- **Gateway** CogniSecure NGFW — forwards + inspects + enforces",
         f"- **Victim** `{m['topology']['victim']}` (servers segment)", "",
         "## 3. Result",
         f"- Baseline victim reachable before attack: {ok(tl['baseline_reachable'])}",
@@ -299,7 +301,7 @@ def main():
     m = orchestrate(a.api, a.keep_up)
     c = sum(x["pass"] for x in m["verification"])
     print(f"\n[demo] {c}/{len(m['verification'])} checks passed.")
-    print(f"[demo] report: artifacts/demo/REPORT.md")
+    print("[demo] report: artifacts/demo/REPORT.md")
 
 
 if __name__ == "__main__":

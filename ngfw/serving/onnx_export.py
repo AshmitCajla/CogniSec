@@ -17,6 +17,7 @@ import torch
 
 from ..data.schema import SEQ_CHANNELS, SEQ_LEN
 from ..models.engine import DetectionEngine
+from ..models.integrity import write_manifest
 
 
 def export(model_dir: str, out_dir: str | None = None) -> dict:
@@ -58,7 +59,6 @@ def export(model_dir: str, out_dir: str | None = None) -> dict:
 def verify(model_dir: str, n: int = 256, tol: float = 1e-3) -> dict:
     """Confirm ONNX outputs match PyTorch within tolerance on random-but-realistic inputs."""
     import onnxruntime as ort
-    import torch.nn.functional as F
     eng = DetectionEngine.load(model_dir)
     out_dir = os.path.join(model_dir, "onnx")
     rng = np.random.default_rng(0)
@@ -126,10 +126,12 @@ def main() -> None:
     a = ap.parse_args()
     ex = export(a.model)
     print("exported:", list(ex))
+    # export() verified the model before loading it. Record the new files, because the steps below
+    # load the model again and unlisted files are refused.
+    write_manifest(a.model)
     print("verification:", verify(a.model))
     if not a.no_serving_meta:
         print("serving meta (GNN-free fast path):", fit_serving_meta(a.model))
-    from ..models.integrity import write_manifest
     print("model version:", write_manifest(a.model)["model_version"])
 
 

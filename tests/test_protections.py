@@ -1,5 +1,4 @@
 """Deterministic protection engine + input-hardening tests (no model, no network)."""
-import time
 
 import pytest
 

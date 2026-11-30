@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import base64
-import copy
 import io
 import time
 
@@ -14,7 +13,7 @@ import numpy as np
 import requests
 
 from ..models.nets import TabularMLP
-from .fedavg import flat, load_flat, local_train
+from .fedavg import load_flat, local_train
 from .fedavg import Node as _Node
 from .secure_agg import Participant
 

@@ -1,0 +1,139 @@
+# Configuration
+
+Use `python -m ngfw.cli setup` rather than writing these by hand. Settings come from environment
+variables or the file passed with `--env`, **which wins**. Use one `KEY=value` per line, without quotes.
+Check them with `python -m ngfw.cli validate --env .env`, then restart the service. Keep the file private
+(`chmod 600`).
+
+Only external SIEM and threat-intelligence settings send data elsewhere. Use `https://` addresses for
+them: plain `http://` is not refused, and would send security events unencrypted.
+
+Network segments, roles, resources and risk limits are in `config/policy.yaml`. The sample describes a
+fictional company, so **change it to match your network**. Docker copies it into the image, so rebuild
+after editing it.
+
+## Basics
+
+| Setting | Default | What it does |
+|---|---|---|
+| `NGFW_ENV` | dev | `prod` refuses to start with insecure settings |
+| `NGFW_PORT` | 8000 | Port |
+| `NGFW_BIND` | 127.0.0.1 (image: 0.0.0.0) | Address to listen on |
+| `NGFW_POLICY` | config/policy.yaml | Zero Trust policy |
+| `LOG_LEVEL` | INFO | Log detail |
+| `JSON_LOGS` | 0 | `1` writes logs as JSON |
+| `SIM_AUTOSTART` | 0 | `1` starts synthetic traffic. Ignored in `prod` and when enforcing |
+| `SIM_RATE` | 25 | Synthetic flows per second |
+
+## Storage
+
+| Setting | Default | What it does |
+|---|---|---|
+| `NGFW_STATE` | memory (image: sqlite) | `sqlite` (recommended), `redis`, or `memory` (lost on restart) |
+| `NGFW_STATE_PATH` | artifacts/state/cognisecure.db | SQLite file |
+| `REDIS_URL` | redis://localhost:6379/0 | Use a password and TLS (`rediss://`). Turn off key eviction, which could delete rules |
+| `NGFW_AUDIT` | artifacts/audit.jsonl | Audit log |
+| `NGFW_BACKUP_DIR` | `backups`, beside the audit log | Backup folder |
+
+## Firewall
+
+| Setting | Default | What it does |
+|---|---|---|
+| `NGFW_BACKEND` | dryrun | `nftables` renders rules |
+| `NGFW_EXECUTE` | 0 | `1`, with `nftables`, **changes the real firewall** |
+| `NGFW_FW_MODE` | forward | `forward` (gateway) or `host` |
+| `NGFW_MGMT_CIDRS` | none | **Required to enforce.** Never filtered by CogniSecure, so keep it small |
+| `NGFW_PROTECTED_CIDRS` | 10.30.0.0/24 | Networks that automation must never block. **Set this to your own** |
+| `NGFW_ALLOWLIST_IPS` | none | Addresses that automation must never block. Administrators still can |
+| `NGFW_LOCK_FILE` | none | Lets processes on one machine update rules safely. Setup adds it |
+| `NGFW_SEGMENTATION` | monitor | `enforce` blocks traffic that the segment policy does not allow. **Match the policy to your network first** |
+
+## Detection and response
+
+| Setting | Default | What it does |
+|---|---|---|
+| `NGFW_MODE` | assisted (setup: shadow) | Automation level at first start. The console's choice is saved and wins after that |
+| `NGFW_ML_ENFORCE` | 0 | `1` lets AI verdicts act without approval. **Only after measuring false positives on your own traffic** |
+| `NGFW_PROTECTIONS` | 1 | `0` turns off scan, flood and brute-force rules |
+| `NGFW_PROT_SCAN_DISTINCT_PORTS` | 15 | Ports in 10 seconds that count as a scan |
+| `NGFW_PROT_SCAN_DISTINCT_HOSTS` | 15 | Hosts in 10 seconds that count as a scan |
+| `NGFW_PROT_SYN_FLOOD_COUNT` | 100 | Half-open connections in 10 seconds |
+| `NGFW_PROT_CONN_FLOOD_COUNT` | 150 | Connections in 10 seconds. **A busy proxy can exceed this, so raise it or trust the proxy** |
+| `NGFW_PROT_UDP_FLOOD_COUNT` | 200 | UDP flows in 10 seconds |
+| `NGFW_PROT_BRUTE_FORCE_COUNT` | 12 | Connections to sign-in ports in 30 seconds |
+| `NGFW_MODEL_DIR` | artifacts/model | Model folder |
+| `NGFW_MODEL_DIGEST` | none | Expected manifest digest. Detects a replaced model. Show it with `python -m ngfw.models.integrity` |
+| `NGFW_ANOMALY_RATIO` | from the model | Lower values flag more unusual traffic, with more false positives |
+| `AUDIT_BENIGN_RATE` | 0.03 | Share of allowed flows that are also audited |
+
+## Traffic sources
+
+| Setting | Default | What it does |
+|---|---|---|
+| `NGFW_DATAPLANE` | none | `none`, `capture` (passive) or `nfqueue` (inline) |
+| `CAP_IFACE` | none | Interface for `capture` |
+| `CAP_FILTER` | none | tcpdump filter, for example `not port 8000` |
+| `NGFW_FLOW_IDLE` | 15 | Seconds before an unfinished flow is analysed |
+| `NGFW_NFQUEUE` | 0 | NFQUEUE number |
+| `NGFW_API_KEY` | created for the built-in sensor | Key for separate sensors and tools |
+| `NGFW_INLINE_ML_POST` | set automatically | Where a sensor sends flows |
+
+## Sign-in and security
+
+| Setting | Default | What it does |
+|---|---|---|
+| `JWT_SECRET` | random at each start | Signs sessions. **Required in `prod`** (32+ characters) unless you use OIDC |
+| `JWT_SECRET_PREVIOUS` | none | The old secret, during a change |
+| `NGFW_AUDIT_KEY` | none | Protects the audit log. **Required in `prod`.** Back it up separately. Changing it makes older records unverifiable |
+| `BOOTSTRAP_ADMIN` | none | `user:password`, used only if that user does not exist. Prefer `create-user`, which keeps passwords out of the environment |
+| `NGFW_SESSION_TTL` | 28800 | Longest session, in seconds |
+| `NGFW_SESSION_IDLE` | 1800 | Sign out after this many idle seconds |
+| `NGFW_COOKIE_SECURE` | 1 in `prod` | `1` sends the cookie only over HTTPS |
+| `AUTH_DISABLED` | 0 | Turns sign-in **off**. Refused in `prod` and when enforcing |
+| `CORS_ORIGINS` | none | Other websites allowed to call the API. `*` is ignored |
+| `FORWARDED_ALLOW_IPS` | 127.0.0.1 | Your HTTPS proxy's address. Never use `*` unless only the proxy can connect |
+| `NGFW_METRICS_TOKEN` | none | Lets Prometheus read `/metrics` (16+ characters) |
+| `NGFW_PEP_TOKEN` | none | Shared secret with Envoy (16+ characters) |
+| `NGFW_MAX_BODY` | 8388608 | Largest request, in bytes |
+| `NGFW_MAX_INFLIGHT` | 64 | Flow requests handled at once; more get a 503 |
+| `OIDC_JWKS_URL` | none | HTTPS address of your sign-in provider's keys. OIDC tokens work with the API, but **the console has no OIDC sign-in page** |
+| `OIDC_ISSUER` | none | Required with OIDC |
+| `OIDC_AUDIENCE` | none | Required with OIDC |
+| `OIDC_ROLE_CLAIM` | role | Claim that holds the role |
+| `PSEUDONYM_KEY` | none | Secret for pseudonymised exports (16+ characters) |
+
+## Integrations (off unless set)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `SPLUNK_HEC_URL` | none | Splunk address |
+| `SPLUNK_HEC_TOKEN` | none | Splunk token |
+| `ELASTIC_URL` | none | Elasticsearch address |
+| `ELASTIC_API_KEY` | none | Elasticsearch key |
+| `SENTINEL_WORKSPACE_ID` | none | Microsoft Sentinel workspace |
+| `SENTINEL_SHARED_KEY` | none | Sentinel key |
+| `ALERT_WEBHOOK_URL` | none | Receives high and critical events |
+| `INTEL_STATIC` | none | JSON file of known-bad addresses |
+| `TAXII_URL` | none | TAXII server (also install `taxii2-client`, which the image does not include) |
+| `TAXII_COLLECTION` | none | Collection |
+| `TAXII_USER` | none | User |
+| `TAXII_PASS` | none | Password |
+| `MISP_URL` | none | MISP server |
+| `MISP_KEY` | none | MISP key |
+
+## Not working: do not rely on these
+
+| Setting | Default | What it does |
+|---|---|---|
+| `NGFW_BUS` | none | Flow queue. Nothing publishes to it |
+| `WORKER_ONNX` | none | Experimental worker |
+| `WORKER_GNN` | none | Experimental worker |
+| `JIRA_URL` | none | `ngfw/integrations/connectors.py` is not connected to the product |
+| `JIRA_PROJECT` | none | `ngfw/integrations/connectors.py` is not connected to the product |
+| `JIRA_TOKEN` | none | `ngfw/integrations/connectors.py` is not connected to the product |
+| `SERVICENOW_URL` | none | `ngfw/integrations/connectors.py` is not connected to the product |
+| `SERVICENOW_TOKEN` | none | `ngfw/integrations/connectors.py` is not connected to the product |
+| `THEHIVE_URL` | none | `ngfw/integrations/connectors.py` is not connected to the product |
+| `THEHIVE_KEY` | none | `ngfw/integrations/connectors.py` is not connected to the product |
+| `SLACK_WEBHOOK_URL` | none | `ngfw/integrations/connectors.py` is not connected to the product |
+| `PUBLIC_API_URL` | none | `ngfw/integrations/connectors.py` is not connected to the product |

@@ -15,7 +15,6 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import numpy as np  # noqa: E402
 import uvicorn  # noqa: E402
 
 from ngfw.data.preprocess import Preprocessor, make_splits  # noqa: E402

@@ -18,8 +18,7 @@ import logging
 import os
 import queue
 import socket
-import time
-from typing import Callable, Iterator
+from typing import Callable
 
 
 log = logging.getLogger("ngfw.bus")

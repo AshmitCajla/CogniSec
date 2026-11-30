@@ -2,12 +2,12 @@
 # Turn this Linux machine into a Wi-Fi access point whose traffic is inspected by CogniSecure.
 # Clients that join the SSID route through this host; the firewall sits inline on the IP forward
 # path and drops attackers in nftables. This is the "firewall IS the access point" deployment
-# (USAGE.md 4a) — a genuine *wireless* inline firewall using only the Linux kernel + hostapd.
+# — a genuine *wireless* inline firewall using only the Linux kernel + hostapd.
 #
-#   sudo WLAN_IFACE=wlan0 UPLINK_IFACE=eth0 SSID=CogniNet PASSPHRASE='ChangeMe12345' \
+#   sudo WLAN_IFACE=wlan0 UPLINK_IFACE=eth0 SSID=CogniNet PASSPHRASE='<a long passphrase>' \
 #        ./lab/wifi-ap/setup-ap.sh
 #
-# Then (another terminal):  docker compose -f lab/docker-compose.gateway.yml up --build
+# Then follow docs/NETWORK_DEPLOYMENT.md, choosing this Wi-Fi interface.
 # Teardown:                 sudo ./lab/wifi-ap/teardown-ap.sh
 set -euo pipefail
 
@@ -38,7 +38,7 @@ NFT=""; command -v nft >/dev/null && NFT=1 || command -v iptables >/dev/null || 
 echo "==> Verifying $WLAN_IFACE supports AP mode"
 if ! iw list 2>/dev/null | grep -A10 "Supported interface modes" | grep -qw AP; then
   echo "WARNING: could not confirm AP mode on your Wi-Fi card. If hostapd fails, the card"
-  echo "         likely lacks AP support — use a different adapter or deployment (USAGE.md 4b/4c)."
+  echo "         likely lacks AP support — use a different adapter or deployment."
 fi
 
 mkdir -p "$RUN"
@@ -85,9 +85,7 @@ cat <<EOF
     Clients that join '$SSID' get a $AP_SUBNET address and route through this host.
 
 Next: start the inline firewall so client traffic is inspected and attackers are dropped:
-    CAP_IFACE=$WLAN_IFACE docker compose -f lab/docker-compose.gateway.yml up --build
-  (the gateway compose runs forward mode + nft enforcement on this host's stack)
+    follow docs/NETWORK_DEPLOYMENT.md (gateway mode, --interface $WLAN_IFACE)
 
-Dashboard once up:  http://$AP_ADDR:8000/attack
 Teardown:           sudo ./lab/wifi-ap/teardown-ap.sh
 EOF

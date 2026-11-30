@@ -1,17 +1,15 @@
-# CogniSecure documentation
+# Documentation
 
-Start with the root [`README.md`](../README.md) for the overview and quick start. Then:
-
-| Doc | What it's for |
+| I want to... | Read |
 |---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | **How it works** — every component, the decision pipeline, data planes, the production platform |
-| [ROADMAP.md](ROADMAP.md) | **What we built and why**, phase by phase — the engineering journey + interview guide |
-| [USAGE.md](USAGE.md) | **Every way to run it** — one-machine demo, 3-system gateway, 2-system host, wireless (hostapd), admin console, env vars |
-| [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) | **Honest scorecard** — what's production-ready, partial, or genuinely needs scale |
-| [RESULTS.md](RESULTS.md) | **Real benchmark numbers** (CIC-IDS2017, UNSW-NB15, cross-dataset) with baselines |
-| [DATASET_DATASHEET.md](DATASET_DATASHEET.md) | The **publishable CogniSecure-Synth dataset** — datasheet, schema, limitations, citation |
-| [DEMO_GUIDE.md](DEMO_GUIDE.md) | **Pitch, live-demo runbook, 3-minute video script, interview Q&A** |
-| [REPORT.md](REPORT.md) | The **capstone report** (academic write-up) |
-
-Lab runbooks live in [`../lab/`](../lab/): `LAB_GUIDE.md`, `HOST_FIREWALL.md`, `GATEWAY_DEPLOY.md`,
-`INLINE_DATAPLANE.md`, `WIFI_AP_DEPLOY.md`, `XDP_DATAPLANE.md`.
+| Try it in 10 minutes | [QUICK_START](QUICK_START.md) |
+| Install it | [INSTALLATION](INSTALLATION.md), [DOCKER](DOCKER_DEPLOYMENT.md), [NETWORK](NETWORK_DEPLOYMENT.md), [KUBERNETES](KUBERNETES_DEPLOYMENT.md) |
+| Use the console | [USER_MANUAL](USER_MANUAL.md) |
+| Administer it | [ADMIN_GUIDE](ADMIN_GUIDE.md), [CONFIGURATION](CONFIGURATION.md), [MAINTENANCE](MAINTENANCE.md) |
+| Fix a problem | [TROUBLESHOOTING](TROUBLESHOOTING.md) |
+| Back up or recover | [BACKUP_AND_RECOVERY](BACKUP_AND_RECOVERY.md) |
+| Integrate with it | [API_REFERENCE](API_REFERENCE.md) |
+| Understand it | [ARCHITECTURE](ARCHITECTURE.md), [SECURITY](SECURITY.md), [SECURITY_HARDENING](SECURITY_HARDENING.md) |
+| Know what was verified | [PRODUCTION_ACCEPTANCE_REPORT](PRODUCTION_ACCEPTANCE_REPORT.md), [PRODUCTION_READINESS](PRODUCTION_READINESS.md), [TEST_REPORTS](TEST_REPORTS.md), [FINAL_DELIVERY_REPORT](FINAL_DELIVERY_REPORT.md) |
+| See what was found and changed | [ENGINEERING_AUDIT](ENGINEERING_AUDIT.md), [ENGINEERING_PROGRESS](ENGINEERING_PROGRESS.md), [RELEASE_NOTES](RELEASE_NOTES.md) |
+| Read the original academic work | [research/](research/) (historical) |

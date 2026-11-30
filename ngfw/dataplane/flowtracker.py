@@ -10,7 +10,6 @@ Pure Python, no OS dependencies — unit-tested by feeding it :class:`Packet` ev
 """
 from __future__ import annotations
 
-import math
 from collections import Counter, OrderedDict
 from dataclasses import dataclass, field
 

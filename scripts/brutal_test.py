@@ -20,7 +20,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _post(api, path, payload, timeout=20):
-    req = urllib.request.Request(api + path, json.dumps(payload).encode(), {"Content-Type": "application/json"})
+    req = urllib.request.Request(api + path, json.dumps(payload).encode(), {"Content-Type": "application/json",
+                                  "X-API-Key": os.getenv("NGFW_API_KEY", "")})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, json.loads(r.read())
@@ -32,7 +33,8 @@ def _post(api, path, payload, timeout=20):
 
 def _get(api, path, timeout=10):
     try:
-        with urllib.request.urlopen(api + path, timeout=timeout) as r:
+        req = urllib.request.Request(api + path, headers={"X-API-Key": os.getenv("NGFW_API_KEY", "")})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read())
     except Exception:
         return None
@@ -153,7 +155,6 @@ def t_benign_fp(api):
 
 def t_memory_bound_flood(api):
     """A spoofed-source flood must not grow tracked state without bound."""
-    base = ((_get(api, "/api/v1/summary") or {}).get("protection") or {}).get("tracked_sources", 0)
     for b in range(4):
         flows = [{"src_ip": f"198.51.{b}.{i % 256}", "dst_ip": "10.20.0.10", "dst_port": 1 + i,
                   "features": {"fwd_pkts": 1, "proto_tcp": 1, "syn_cnt": 1, "fwd_bytes": 60}} for i in range(500)]
