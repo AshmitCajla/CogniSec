@@ -1,7 +1,7 @@
 # Third-party notices
 
 CogniSecure includes these components, under their own licences. This list comes from the packages'
-own metadata in the 1.2.0 image. It is **not legal advice**. Each package's full licence text ships
+own metadata in the 1.2.0 image, and 2.0.0-rc1 uses the same Python package versions. It is **not legal advice**. Each package's full licence text ships
 with the package.
 
 **Check this before choosing a licence:** Scapy is licensed under GPL-2.0-only, and CogniSecure imports it

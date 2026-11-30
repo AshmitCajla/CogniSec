@@ -1,70 +1,91 @@
 # Production acceptance report
 
-Version 1.2.0, 30 November 2026. Evidence: [TEST_REPORTS](TEST_REPORTS.md).
+Version 2.0.0-rc1, 1 December 2026. Evidence: [TEST_REPORTS](TEST_REPORTS.md),
+[AI_MODEL_VALIDATION](AI_MODEL_VALIDATION.md) and [V2_SECURITY_ASSESSMENT](V2_SECURITY_ASSESSMENT.md).
 
-## Decision
+## Decision: RESEARCH/DEMO READY. Production validation is incomplete
 
 | Use | Decision |
 |---|---|
-| Demo, teaching and evaluation | **Accepted** |
-| Monitoring in a controlled environment | **Accepted, with limits:** review AI alerts as suggestions |
+| Demo, teaching, research and the capstone | **Accepted** |
 | Enforcement in an isolated lab | **Accepted** |
-| Enforcement on a production network | **Not accepted.** Complete the actions below first |
-| Letting the AI block traffic by itself | **Not accepted.** It misclassified 50 of 50 normal lab connections |
+| Supervised, passive monitoring with enforcement off, on a network you may monitor | **Accepted for evaluation only.** People must review the alerts |
+| Staging or production enforcement, inline or passive | **Not accepted.** See the actions below |
+| Letting the AI block by itself | **Not accepted.** It meets one of five requirements, and only on one capture |
 
-VERIFIED means the stated scope was tested and passed. It does not mean free from defects.
-PARTIAL means that important parts have not been tested. BLOCKED means it cannot be tested here.
+**Why not STAGING READY?** It has never run on physical network hardware or a real network. The longest
+continuous load test was 30 minutes. No one outside the team has tested its security, and two internal
+reviews in a row found critical problems in versions whose tests all passed.
 
-| # | Dimension | Status | Evidence and results | Limits and remaining actions |
-|---|---|---|---|---|
-| 1 | Functional correctness | **PARTIAL** | 253 product, 43 kernel and 8 end-to-end tests passed | Some console controls were not clicked, and some API success paths lack tests. Add browser tests |
-| 2 | Security | **PARTIAL** | All 1.1 exploits fixed and tested; scans passed | No independent penetration test or MFA. Arrange a test |
-| 3 | Firewall enforcement | **VERIFIED** (isolated Linux 6.12 lab) | Real packets for each rule action, expiry, conflicts, failures, recovery and lockout protection | **Physical hardware: BLOCKED.** Fails open |
-| 4 | AI detection | **PARTIAL: not accurate enough to act alone** | Recall 99.5% on synthetic traffic; **50 of 50 normal live connections misclassified** | Collect labelled traffic from your network, retrain and test again |
-| 5 | Network compatibility | **PARTIAL** | IPv4 and IPv6, TCP, UDP and ICMP blocking, gateway, host and NFQUEUE | Physical network cards, VLANs, Wi-Fi and other kernels not tested. Live capture adds no DNS, TLS or QUIC details |
-| 6 | Performance | **PARTIAL** | Measured in one setup; results varied by up to 2x | Gateway throughput, latency and packet loss not measured. Measure on your hardware |
-| 7 | Scalability | **NOT IMPLEMENTED** | One node only | Workers receive no traffic. Needs a new design |
-| 8 | Availability | **PARTIAL** | Crash and restart tested; blocks remain | No failover. Reboot and state-storage failure were simulated. No long or overload tests |
-| 9 | Observability | **PARTIAL** | Metrics, readiness, audit and log tests passed; every alert uses an exported metric | Prometheus and Grafana were not run, and no alert was delivered. Connect and test Alertmanager |
-| 10 | Deployment simplicity | **PARTIAL** | Setup, 13 file checks and 41 live checks passed | Kubernetes (no cluster), intel image and native Linux were not tested. Ask a new user to follow the guides |
-| 11 | Console usability | **PARTIAL** | 10 pages and the main workflows checked by hand | No user or screen-reader testing. See section 6 of the test reports |
-| 12 | Documentation | **PARTIAL** | Links, headings, commands, files, settings and API reference are tested | No one outside the project has followed the guides |
-| 13 | Maintainability | **PARTIAL** | Tests, pinned packages, static checks and one entry point | CI and release workflows not run (no GitHub remote). Research modules not reviewed line by line |
-| 14 | Backup and recovery | **VERIFIED** (SQLite, same machine) | Backup, restore after changes, damaged and malicious archives, emergency stop | Restoring on another machine, in Docker, and from Redis not tested |
+**Supported for evaluation:** one Linux server, or Docker for passive use, running one copy with SQLite.
+We tested Linux 6.12 (arm64) in Docker Desktop, with IPv4 and IPv6. **Other systems have not been tested.**
+Kubernetes is for passive use only, and has never been installed. Wi-Fi, XDP, GPU and multiple nodes are
+not supported.
 
-## Before production enforcement
+## Definition of done
 
-1. **Validate or replace the AI model** using labelled traffic from your network, or leave
-   `NGFW_ML_ENFORCE=0`.
-2. Arrange an **independent penetration test** and fix its findings.
-3. Test on **your own gateway hardware**: throughput, delay, packet loss, real reboots and a week or more
-   of continuous use.
-4. Decide whether **fail-open** is acceptable. If not, add your own default-deny rules and failover.
-5. Connect alerts to people, and forward audit events to a SIEM. Test both.
-6. Restrict who can reach the console, and require MFA through a VPN.
-7. Restore a backup on a different machine.
-8. **Choose a licence,** after legal advice about Scapy's GPL-2.0-only licence.
-9. Set up a private way to report vulnerabilities.
+| # | Requirement | Status | Evidence, and what is missing |
+|---|---|---|---|
+| 1 | Critical security problems fixed and tested | **MET** for known problems | Every critical one has a test. There may be more |
+| 2 | Sign-in and roles on every sensitive action | **MET** | Every HTTP route is checked automatically |
+| 3 | Decisions match real enforcement | **MET in the lab** | Kernel readback and real packets |
+| 4 | IPv4 and IPv6 for every claimed feature | **PARTIAL** | Blocking, scans and fragments were tested on both. Malformed packets used IPv4 only. Two flood tools and one scanner option also used only IPv4 |
+| 5 | Emergency stop and recovery tested | **MET in the lab** | Broken database and settings, restart, restore, Redis outage and sudden kill. No real reboot |
+| 6 | AI tested on representative, unseen data | **NOT MET** | New lab sessions, and one held-out real capture that resembles a training capture |
+| 7 | False alarms and missed attacks reported openly | **MET** | Including the failures |
+| 8 | Automatic AI enforcement needs proven reliability | **MET** | Off by default, because the requirements are not met. An administrator can still turn it on, against this advice |
+| 9 | Failure and recovery checked | **MOSTLY MET** | See the failure table in TEST_REPORTS. Real reboots and hardware faults were not tested |
+| 10 | Saved data and backups work from start to finish | **PARTIAL** | Same-machine SQLite tests. Not restored to another machine or in Docker |
+| 11 | Console workflows automated | **MOSTLY MET** | 29 browser tests. A few controls are not covered, such as the simulator and threat intelligence refresh |
+| 12 | Deployments validated | **PARTIAL** | The running HTTPS stack was tested. Kubernetes files were only checked, and the gateway was not tested on hardware |
+| 13 | Dependencies and images reviewed | **MET** for fixable high and critical problems | Lower-severity and unfixable ones are not release blockers |
+| 14 | Documentation matches the product | **PARTIAL** | Commands, settings, the API and AI results are tested automatically. No outside reader has followed the guides |
+| 15 | Release ZIP checked | **Checked when the release is built** | See the delivery report |
+| 16 | Limits are visible | **MET** | In the README, the console, the reports and the release manifest |
+| 17 | Hardware and operational tests for the intended site | **BLOCKED** | Needs your hardware and network |
 
-## Requirements not fully met
+## By area
 
-| Requirement | Status |
+| Area | Status | Main limits |
+|---|---|---|
+| Firewall enforcement | **VERIFIED** (isolated Linux 6.12 lab) | Physical hardware: **BLOCKED** |
+| Detection rules | **PARTIAL** | Lab traffic and two real captures. Known gaps, including Slowloris |
+| AI | **PARTIAL: recommends only** | Poor on some new attacks. Other networks unknown |
+| Zero Trust | **PARTIAL** | Decisions, device checks and grants were tested. Not tested with a real proxy or identity provider |
+| SOAR | **PARTIAL** | Approvals, rejections, failures, limits and undoing firewall rules were tested, but not each playbook step. Other changes cannot be undone |
+| Security | **PARTIAL** | No penetration test or local MFA |
+| Reliability | **PARTIAL** | Failures were tested, but the longest load test was 30 minutes |
+| Performance | **PARTIAL** | One computer. Real gateway speed, delay and packet loss: **BLOCKED** |
+| Backup and recovery | **VERIFIED** (SQLite, same machine) | See item 10 |
+| Console | **PARTIAL** | Tested in one browser (Chromium). No testing with users or screen readers |
+| Deployment | **PARTIAL** | See item 12 |
+| Monitoring | **PARTIAL** | Metrics and their names were tested. Prometheus, Grafana and alert delivery were not run |
+| Documentation and tests | **PARTIAL** | CI and release workflows have never run on GitHub |
+| Scaling and failover | **NOT IMPLEMENTED** | One server only |
+
+## Before any production use
+
+1. Run **passively, in shadow mode, for at least 14 days** on your network, with people reviewing the alerts.
+2. Test on **your gateway hardware:** speed, delay, packet loss, real reboots and at least a week of use.
+3. Arrange an **independent penetration test** and fix what it finds.
+4. Keep `NGFW_ML_ENFORCE=0` unless new evidence meets all five
+   [AI requirements](EXPERIMENTAL_METHODOLOGY.md#requirements-before-the-ai-may-block-by-itself).
+5. Decide whether **fail-open** is acceptable. If not, add default-deny rules and failover.
+6. Turn on anti-spoofing filters. Protect web servers from Slowloris separately.
+7. Restore a backup to another machine, and send audit events and alerts to people elsewhere.
+8. Require MFA through a VPN, and limit who can reach the console.
+9. **Choose a licence,** after legal advice about Scapy (GPL-2.0-only). **This also blocks the 2.0.0 release.**
+10. Set up a private way to report vulnerabilities.
+
+## Not implemented
+
+| What | Note |
 |---|---|
-| Scale-out workers and distributed operation | **NOT IMPLEMENTED.** Shared state was checked only in small tests |
-| DNS parsing and live TLS or QUIC metadata | **NOT IMPLEMENTED.** TLS details come only from capture files and external collectors. QUIC is assumed from UDP port 443 |
-| Active device discovery and identification | **PARTIAL.** Devices are found passively by address, without names, types or operating systems |
-| Zero Trust in real network traffic | **PARTIAL.** Access decisions and their API are tested, but the Envoy example was only validated. No packet test covers segmentation (`NGFW_SEGMENTATION=enforce`) |
-| Role, resource and segmentation editing in the console | **NOT IMPLEMENTED.** Edit `config/policy.yaml` |
-| Playbook editing, manual retry and saved incident history | **NOT IMPLEMENTED.** Failed firewall rules are retried automatically; other failed steps are not. Alert investigations and approvals are saved |
-| Every playbook action | **PARTIAL.** Some were tested directly, not each step, failure and undo. Undo covers firewall rules only |
-| Model training or deployment in the console | **NOT IMPLEMENTED** on purpose. Training history is limited to the latest run |
-| Updates, configuration changes and full logs in the console | **NOT IMPLEMENTED.** Use the command line. The console shows recent logs and read-only settings |
-| Web-based setup wizard | **NOT IMPLEMENTED.** Setup is guided on the command line |
-| Self-service password reset and MFA for local accounts | **NOT IMPLEMENTED** |
-| Scheduled backups and log rotation | **NOT IMPLEMENTED** as built-in features. The backup guide includes a cron example |
-| Database migrations | **PARTIAL.** There is only one format so far, and incompatible backups are refused |
-| Capture and NFQUEUE at high traffic volume | **NOT TESTED** |
-| GPU, XDP, Wi-Fi access point, public datasets | **BLOCKED** (not available here) |
-| Signed release files | **PARTIAL.** Releases have checksums. Image signing is configured but was not run |
-| SBOM | **PARTIAL.** `make sbom` is provided but was not run for this release |
-| Screenshots and beginner-friendly guides | **PARTIAL.** There is one screenshot, and no outside user has tested the guides |
+| Scaling to several servers, and automatic failover | The worker code is experimental, and nothing sends flows to it |
+| TLS and QUIC handshake analysis, and encrypted DNS | Only plain DNS names are analysed |
+| Device discovery, identification and enrolment certificates | Devices are found passively. Zero Trust uses the device name that the integration reports, so **it does not prove a device's identity** |
+| MFA for local accounts, self-service password reset and a limit on concurrent sessions | Administrators reset passwords |
+| Editing policies, playbooks or settings in the console, or replacing models there | Use files and the command line. Restoring and replacing models there are left out on purpose, for safety |
+| Automatic audit log rotation | Containers limit their own logs. The audit log needs manual care |
+| Database migrations | There is only one format so far. Other formats are refused |
+| Signed releases and SBOM | Configured, but not run. Releases have checksums |
