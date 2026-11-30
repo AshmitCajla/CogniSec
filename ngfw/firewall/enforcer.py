@@ -13,6 +13,7 @@ enforcement was requested but is not in place. Callers must not describe ``faile
 from __future__ import annotations
 
 import contextlib
+import functools
 import ipaddress
 import logging
 import math
@@ -36,6 +37,17 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
 
 class RuleError(ValueError):
     """The rule is malformed or unsafe and was not accepted."""
+
+
+@functools.lru_cache(maxsize=65_536)
+def _address(ip: str):
+    """Parse an address once and remember it: the packet path checks every rule against it.
+    IPv4-mapped IPv6 becomes IPv4, so it cannot dodge a rule."""
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return None
+    return getattr(a, "ipv4_mapped", None) or a
 
 
 def parse_network(value, what: str = "address"):
@@ -118,14 +130,10 @@ class Rule:
 
     @staticmethod
     def _hit(net, ip: str) -> bool:
-        if net.prefixlen == net.max_prefixlen and str(net.network_address) == ip:
-            return True
-        try:
-            a = ipaddress.ip_address(ip)
-        except ValueError:
+        a = _address(ip)
+        if a is None:
             return False
-        a = getattr(a, "ipv4_mapped", None) or a
-        return a in net
+        return a == net.network_address if net.prefixlen == net.max_prefixlen else a in net
 
     def matches(self, src: str, dst: str, port: int, proto: str | None = None) -> bool:
         if self.action == "ISOLATE":  # quarantine: any traffic from or to the host

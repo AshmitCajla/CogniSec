@@ -48,7 +48,7 @@ def suites(image: str) -> dict[str, dict]:
         "failure": {"title": "Real failures (full disk, Redis outage, locked database...)", "min": 30,
                     "cmd": ["./scripts/failure_lab.sh"]},
         "frontend": {"title": "Console in a real browser", "min": 28, "cmd": ["./scripts/frontend_lab.sh"]},
-        "performance": {"title": "Performance limits", "min": 3,
+        "performance": {"title": "Performance limits", "min": 6,
                         "cmd": ["./scripts/image_tests.sh", "tests/performance"]},
         "deploy-files": {"title": "Deployment file validation", "kind": "script", "min": 13,
                          "cmd": ["./scripts/validate_deploy.sh"]},

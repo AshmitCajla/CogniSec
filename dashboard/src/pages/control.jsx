@@ -236,13 +236,13 @@ function FlowResults({ d }) {
     <Card className="span-6" title="Harder lab test: attacker shares an address with a normal user" sub="This is like a compromised computer or a shared address. This is not a measurement of your network.">
       <KeyValues items={[['Average for tools used in training', pct(mixed.mean_tool_recall_known)], ['Average for new tools', pct(mixed.mean_tool_recall_held_out)],
         ['False alarm rate', pct(mixed.false_positive_rate, 2)], ['Normal flows from addresses with no recent activity, wrongly flagged', pct(d.test_cold.false_positive_rate, 2)]]} />
-      <h3>Attack flows detected, by tool</h3><Bars max={1} format={(v) => pct(v, 0)} items={toolBars(mixed)} />
+      <h3>Attack flows detected, by tool</h3><Bars max={1} format={(v) => pct(v, 1)} items={toolBars(mixed)} />
     </Card>
     <Card className="span-6" title="Easier lab test: attacker has its own address" sub="Real attack tools in an isolated lab, in sessions not used for training. Real attackers are often harder to detect. This is not a measurement of your network.">
       <KeyValues items={[['Attack flows detected', pct(lab.recall)], ['95% range across sessions', range(lab.interval_95_by_session?.recall)],
         ['False alarm rate', pct(lab.false_positive_rate, 2)], ['95% range across sessions ', range(lab.interval_95_by_session?.false_positive_rate)],
         ['Average for tools used in training', pct(lab.mean_tool_recall_known)], ['Average for new tools', pct(lab.mean_tool_recall_held_out)]]} />
-      <h3>Attack flows detected, by tool</h3><Bars max={1} format={(v) => pct(v, 0)} items={toolBars(lab)} />
+      <h3>Attack flows detected, by tool</h3><Bars max={1} format={(v) => pct(v, 1)} items={toolBars(lab)} />
     </Card>
     <Card className="span-6" title="Real normal traffic" sub="One 2017 recording of web browsing. A similar recording was used for training, so other networks may have many more false alarms. It contains no attacks.">
       <KeyValues items={[['False alarm rate', pct(ext.false_positive_rate, 2)], ['Normal flows', num(ext.flows)], ['False alarms', num(ext.fp)],

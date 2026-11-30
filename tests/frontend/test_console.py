@@ -54,7 +54,8 @@ print(i.issue_api_key('sensor', 'collector'))"""
     # many quick page loads from one address would otherwise reach the rate limit, which has its own tests
     proc = subprocess.Popen([sys.executable, "-c", "import uvicorn, ngfw.security.ratelimit as r\n"
                              "r.TokenBucket.allow = lambda *a, **k: True\n"
-                             "uvicorn.run('ngfw.api.server:app', port=8077, log_level='warning')"],
+                             "uvicorn.run('ngfw.api.server:app', port=8077, log_level='warning', "
+                             "timeout_graceful_shutdown=15)"],
                             env=env, stdout=log, stderr=subprocess.STDOUT)
     try:
         for _ in range(240):
@@ -78,7 +79,7 @@ print(i.issue_api_key('sensor', 'collector'))"""
         yield {"key": key, "db": str(tmp / "s.db"), "env": env}
     finally:
         proc.terminate()
-        proc.wait(20)
+        proc.wait(45)
         log.close()
 
 
@@ -434,7 +435,8 @@ for i, ip in (('appr-00000001', '203.0.113.91'), ('appr-00000002', '203.0.113.92
     toast(pg, "simulated")
     row(pg, "Pending approvals", "203.0.113.92").get_by_role("button", name="Reject").click()
     toast(pg, "Nothing was changed")
-    expect(pg.get_by_text("Nothing is waiting for approval.")).to_be_visible()
+    for ip in ("203.0.113.91", "203.0.113.92"):     # AI suggestions from the sample traffic can remain
+        expect(row(pg, "Pending approvals", ip)).to_have_count(0)
     rules = [r["src_ip"] for r in call("/rules", token=admin_token())]
     assert "203.0.113.91" in rules and "203.0.113.92" not in rules
     cleanup_rules()

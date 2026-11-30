@@ -3,6 +3,7 @@ numpy>=1.26
 pandas>=2.1
 pyarrow>=14.0         # parquet export for the publishable dataset release
 scikit-learn==1.7.2   # must match the version that saved artifacts/model
+threadpoolctl>=3.1
 imbalanced-learn>=0.12
 torch>=2.2            # CPU build is enough: pip install torch --index-url https://download.pytorch.org/whl/cpu
 joblib>=1.3

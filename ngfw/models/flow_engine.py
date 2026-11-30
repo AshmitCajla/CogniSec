@@ -14,6 +14,7 @@ import time
 import joblib
 import numpy as np
 import pandas as pd
+from threadpoolctl import threadpool_limits
 
 from ..data.features import FEATURES, VERSION, FeatureBuilder, transform
 from ..data.schema import ATTACK_CLASSES
@@ -76,7 +77,10 @@ class FlowEngine:
         """(class probabilities, calibrated attack score) for already transformed features."""
         Z = X if self.scaler is None else np.clip(self.scaler.transform(X), -8, 8).astype(np.float32)
         P = np.zeros((len(X), len(ATTACK_CLASSES)))
-        P[:, self.model.classes_.astype(int)] = self.model.predict_proba(Z)
+        # One thread. Otherwise each thread that calls this starts its own group of threads, and they
+        # all compete for the same cores. With eight clients, that made scoring several times slower.
+        with threadpool_limits(limits=1):
+            P[:, self.model.classes_.astype(int)] = self.model.predict_proba(Z)
         raw = 1 - P[:, 0]
         return P, np.clip(0.999 * self.calibrator.predict(raw) + 0.001 * raw, 0, 1)
 

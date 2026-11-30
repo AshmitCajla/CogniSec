@@ -32,6 +32,36 @@ def test_packet_decisions_stay_fast_during_a_flood_from_one_source():
     assert r > 1000
 
 
+def test_many_rules_do_not_slow_each_packet_much():
+    """Every packet used to parse its addresses again for every rule: about 5,600 a second with 100 rules."""
+    from ngfw.firewall.enforcer import Rule
+    fw = Enforcer()
+    for k in range(100):
+        fw.add(Rule("BLOCK", src_ip=f"198.18.0.{k + 1}"))
+    r = rate(5000, lambda i: fw.check(f"10.0.{i % 100}.1", "10.1.0.1", 443, "tcp"))
+    print(f"\n{r:.0f} checks/s")
+    assert r > 8000
+
+
+def test_concurrent_scoring_is_not_much_slower_than_taking_turns():
+    """Each client's scoring used to start its own threads, which then competed for the same cores."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from ngfw.models.flow_engine import FlowEngine
+    e = FlowEngine.load("artifacts/flow_model")
+    X = np.random.default_rng(0).random((100, len(e.reference))).astype(np.float32)
+
+    def run(workers):
+        with ThreadPoolExecutor(workers) as ex:
+            list(ex.map(lambda _: e.score_matrix(X), range(8)))
+            t = time.perf_counter()
+            list(ex.map(lambda _: e.score_matrix(X), range(80)))
+            return time.perf_counter() - t
+    one, eight = run(1), run(8)
+    print(f"\n{one:.2f}s with 1 thread, {eight:.2f}s with 8")
+    assert eight < one * 3
+
+
 def test_many_different_sources_stay_fast():
     e = ProtectionEngine(ProtectionConfig())
     r = rate(30_000, lambda i: e.check(f"10.{i % 200}.{i % 251}.1", "10.0.0.1", i % 65535, FEATS, ts=1000 + i / 1000,
