@@ -18,7 +18,7 @@ artifacts/state/
 artifacts/backups/
 artifacts/audit/
 # downloaded datasets (several GB)
-data/
+/data/
 # runtime output
 artifacts/audit*.jsonl*
 artifacts/*.log
@@ -28,7 +28,7 @@ artifacts/registry/
 # generated
 config/indicators.json
 # generated dataset releases (reproducible via scripts/export_dataset.py)
-dataset/
+/dataset/
 # generated TLS certs/keys — never commit
 certs/
 artifacts/dataset_benchmark.json

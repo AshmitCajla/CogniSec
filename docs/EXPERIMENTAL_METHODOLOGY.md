@@ -110,3 +110,7 @@ apart from small floating-point differences between processors.
    different address. Other UDP servers could reply the same way, which would split one conversation
    into two one-way flows. Clients now use the address that replies, a simple two-way stream replaces
    iperf3, and the dataset build stops if too much normal UDP traffic goes unanswered.
+2. **Before any dataset or result existed:** a `.gitignore` pattern had left `ngfw/data/features.py` and
+   `ngfw/data/capture_dataset.py` out of the first two commits of this plan (`94bd9c9` and `ff54fe0`). They
+   were added in the next commit, before the first session of the new recording finished. The plan's
+   text and the experiment script were in the first commit.
