@@ -1,0 +1,7 @@
+1 AI-only score 0.999: ALLOW git-server medium risk 84.9 revoked -> ['risk rose to 85']
+2 grant PENDING has requester field: False -> approved by the requesting analyst: APPROVED
+3 posture 3 years old: ALLOW
+4 before restore: suspended {'suspended': True} session valid: False
+  after restore:  suspended None revoked session valid again: True
+6 trusted host 10.10.1.5 after playbook: [('ISOLATE', '10.10.1.5')]
+7 unrecognised attack labels become: {'Infiltration - Portscan': 'BENIGN', 'Botnet Ares': 'BENIGN', 'SSH-Patator - Attempted': 'BENIGN', 'totally-new-attack': 'BENIGN'}
