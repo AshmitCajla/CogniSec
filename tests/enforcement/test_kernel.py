@@ -1,0 +1,322 @@
+"""Every firewall state, verified by real packets and the kernel's own ruleset."""
+import os
+import threading
+import time
+
+import pytest
+
+from ngfw.firewall.enforcer import Enforcer, Rule, RuleError
+from ngfw.firewall.nft import EnforcementError
+from ngfw.state.store import MemoryStore
+
+from .conftest import (ATT4, ATT6, GW4, SRV4, SRV6, kernel, ping_ok, sh, tcp_ok, udp_echo_count,
+                       udp_ok)
+
+
+def live(**kw):
+    kw.setdefault("cache_ttl", 0)
+    return Enforcer("nftables", execute=True, **kw)
+
+
+def state(fw, r):
+    return next(x["enforcement"] for x in fw.list() if x["rule_id"] == r.rule_id)
+
+
+# -------------------------------------------------------------------------------- states
+def test_baseline_traffic_flows_with_no_rules():
+    live()
+    assert tcp_ok(SRV4) and tcp_ok(SRV6) and udp_ok(SRV4) and udp_ok(SRV6)
+    assert ping_ok(SRV4) and ping_ok(SRV6)
+
+
+@pytest.mark.parametrize("src,dst", [(ATT4, SRV4), (ATT6, SRV6)], ids=["ipv4", "ipv6"])
+def test_block_drops_tcp_udp_icmp_then_unblock_restores(src, dst):
+    fw = live()
+    r = fw.add(Rule("BLOCK", src_ip=src), strict=True)
+    assert state(fw, r) == "enforced" and r.rule_id in kernel()
+    assert not tcp_ok(dst) and not udp_ok(dst) and not ping_ok(dst)
+    assert fw.backend.counters()[r.rule_id] > 0
+    assert fw.remove(r.rule_id, strict=True)
+    assert r.rule_id not in kernel()
+    assert tcp_ok(dst) and udp_ok(dst) and ping_ok(dst)
+
+
+def test_block_one_family_leaves_the_other():
+    live().add(Rule("BLOCK", src_ip=ATT4))
+    assert not tcp_ok(SRV4) and tcp_ok(SRV6)
+
+
+def test_block_network_cidr():
+    live().add(Rule("BLOCK", src_ip="10.99.1.0/24"))
+    assert not tcp_ok(SRV4)
+
+
+def test_port_rule_covers_tcp_and_udp_but_not_other_ports():
+    fw = live()
+    fw.add(Rule("BLOCK", src_ip=ATT4, dst_port=22))
+    assert not tcp_ok(SRV4, 22) and tcp_ok(SRV4, 80)
+    fw.add(Rule("BLOCK", src_ip=ATT4, dst_port=5353))
+    assert not udp_ok(SRV4)
+
+
+def test_proto_rules():
+    fw = live()
+    r = fw.add(Rule("BLOCK", src_ip=ATT4, proto="icmp"))
+    assert not ping_ok(SRV4) and tcp_ok(SRV4)
+    fw.remove(r.rule_id)
+    fw.add(Rule("BLOCK", src_ip=ATT4, proto="udp"))
+    assert not udp_ok(SRV4) and tcp_ok(SRV4) and ping_ok(SRV4)
+
+
+def test_isolate_cuts_both_directions():
+    live().add(Rule("ISOLATE", src_ip=SRV4))
+    assert not tcp_ok(SRV4)
+    assert not tcp_ok(ATT4, ns="server")
+
+
+def test_block_is_one_directional_unlike_isolate():
+    live().add(Rule("BLOCK", src_ip=SRV4, proto="udp"))
+    assert not udp_ok(SRV4)                  # the server's replies have it as source
+    assert tcp_ok(SRV4)
+
+
+def test_rate_limit_drops_excess_only():
+    assert udp_echo_count(SRV4, 400) > 300
+    live().add(Rule("RATE_LIMIT", src_ip=ATT4))
+    got = udp_echo_count(SRV4, 400)
+    assert 0 < got < 150, got
+
+
+def test_monitor_and_allow_do_not_drop():
+    fw = live()
+    m = fw.add(Rule("MONITOR", src_ip=ATT4))
+    assert tcp_ok(SRV4) and fw.backend.counters()[m.rule_id] > 0
+    a = fw.add(Rule("ALLOW", src_ip=ATT4))
+    assert tcp_ok(SRV4) and state(fw, a) == "enforced"
+
+
+@pytest.mark.parametrize("order", [("ALLOW", "BLOCK"), ("BLOCK", "ALLOW")])
+def test_conflicts_resolve_by_severity_whatever_the_order(order):
+    fw = live()
+    for action in order:
+        fw.add(Rule(action, src_ip=ATT4))
+    assert fw.check(ATT4, SRV4, 80).action == "BLOCK"
+    assert not tcp_ok(SRV4)
+
+
+# ------------------------------------------------------------------------- transitions
+def test_transition_monitor_block_allow():
+    fw = live()
+    m = fw.add(Rule("MONITOR", src_ip=ATT4))
+    assert tcp_ok(SRV4)
+    b = fw.add(Rule("BLOCK", src_ip=ATT4))
+    assert not tcp_ok(SRV4)
+    fw.remove(b.rule_id), fw.remove(m.rule_id)
+    fw.add(Rule("ALLOW", src_ip=ATT4))
+    assert tcp_ok(SRV4)
+
+
+@pytest.mark.parametrize("store", [None, MemoryStore], ids=["local", "store"])
+def test_block_expires_in_the_kernel(store):
+    fw = live(store=store() if store else None)
+    r = fw.add(Rule("BLOCK", src_ip=ATT4, ttl_seconds=1))
+    assert not tcp_ok(SRV4)
+    time.sleep(1.3)
+    fw.expire()
+    assert r.rule_id not in kernel() and fw.list() == []
+    assert tcp_ok(SRV4)
+
+
+def test_permanent_rule_is_not_shortened_by_a_timed_one():
+    fw = live(store=MemoryStore())
+    fw.add(Rule("BLOCK", src_ip=ATT4, ttl_seconds=None))
+    r = fw.add(Rule("BLOCK", src_ip=ATT4, ttl_seconds=1))
+    assert r.ttl_seconds is None and len(fw.list()) == 1 and kernel().count("drop") == 1
+
+
+# ------------------------------------------------------------------- restart / recovery
+def test_restart_restores_stored_rules_without_duplicates():
+    store = MemoryStore()
+    live(store=store).add(Rule("BLOCK", src_ip=ATT4, ttl_seconds=None))
+    for _ in range(3):
+        fw = live(store=store)
+    assert kernel().count("counter packets") == 1 and not tcp_ok(SRV4)
+    sh("nft flush ruleset")                  # as after a reboot
+    assert tcp_ok(SRV4)
+    live(store=store)
+    assert not tcp_ok(SRV4) and len(fw.list()) == 1
+
+
+def test_restart_without_stored_rules_clears_orphans():
+    live().add(Rule("BLOCK", src_ip=ATT4))
+    live()
+    assert "drop" not in kernel() and tcp_ok(SRV4)
+
+
+@pytest.mark.parametrize("tamper", ["nft flush chain inet cognisecure forward",
+                                    "nft delete table inet cognisecure",
+                                    "nft insert rule inet cognisecure forward accept"])
+def test_external_tampering_is_repaired(tamper):
+    fw = live()
+    fw.add(Rule("BLOCK", src_ip=ATT4))
+    sh(tamper)
+    assert tcp_ok(SRV4)                      # the tampering really did open the firewall
+    fw.expire()
+    assert not tcp_ok(SRV4) and fw.status()["drift_repairs"] == 1
+
+
+def test_no_false_drift_when_nothing_changed():
+    fw = live()
+    fw.add(Rule("RATE_LIMIT", src_ip=ATT4))
+    tcp_ok(SRV4)
+    for _ in range(3):
+        fw.expire()
+    assert fw.status()["drift_repairs"] == 0
+
+
+def test_two_processes_share_one_table(tmp_path):
+    store, lock = MemoryStore(), str(tmp_path / "l")
+    a, b = live(store=store, lock_path=lock), live(store=store, lock_path=lock)
+    a.add(Rule("BLOCK", src_ip="192.0.2.1"))
+    b.add(Rule("BLOCK", src_ip="192.0.2.2"))
+    a.expire(), b.expire()                   # also proves expire() -> reconcile() cannot deadlock
+    assert "192.0.2.1" in kernel() and "192.0.2.2" in kernel()
+    assert a.status()["drift_repairs"] == b.status()["drift_repairs"] == 0
+
+
+def test_concurrent_adds_are_all_enforced():
+    fw = live(store=MemoryStore())
+    ts = [threading.Thread(target=lambda i=i: fw.add(Rule("BLOCK", src_ip=f"192.0.2.{i}"))) for i in range(1, 21)]
+    [t.start() for t in ts], [t.join() for t in ts]
+    assert all(r["enforcement"] == "enforced" for r in fw.list()) and kernel().count("drop") == 20
+
+
+# ------------------------------------------------------------------------ failure modes
+def test_backend_failure_is_reported_not_hidden(monkeypatch):
+    fw = live()
+    monkeypatch.setenv("PATH", "/nonexistent")
+    with pytest.raises(EnforcementError):
+        fw.add(Rule("BLOCK", src_ip=ATT4), strict=True)
+    assert fw.list() == []                   # the operator change was undone
+    r = fw.add(Rule("BLOCK", src_ip=ATT4))   # automated: kept, marked failed, retried
+    assert state(fw, r) == "failed" and not fw.status()["healthy"]
+    monkeypatch.undo()
+    assert tcp_ok(SRV4)                      # traffic was NOT protected while failed
+    fw.expire()
+    assert state(fw, r) == "enforced" and fw.status()["healthy"] and not tcp_ok(SRV4)
+
+
+def test_failed_removal_keeps_the_rule_visible(monkeypatch):
+    fw = live(store=MemoryStore())
+    r = fw.add(Rule("BLOCK", src_ip=ATT4))
+    monkeypatch.setenv("PATH", "/nonexistent")
+    with pytest.raises(EnforcementError):
+        fw.remove(r.rule_id, strict=True)
+    monkeypatch.undo()
+    assert [x["rule_id"] for x in fw.list()] == [r.rule_id] and not tcp_ok(SRV4)
+
+
+def test_insufficient_permission_is_reported():
+    pid = os.fork()
+    if pid == 0:
+        os.setuid(65534)
+        s = live().status()
+        os._exit(0 if not s["healthy"] and s["kernel_error"] else 1)
+    assert os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 0
+
+
+def test_store_outage_keeps_enforcing_and_recovers():
+    class Flaky(MemoryStore):
+        down = False
+
+        def _gate(self):
+            if self.down:
+                raise ConnectionError("store down")
+
+        def hvals(self, ns):
+            self._gate()
+            return super().hvals(ns)
+
+        def hset(self, *a, **k):
+            self._gate()
+            return super().hset(*a, **k)
+
+        def hdel(self, *a):
+            self._gate()
+            return super().hdel(*a)
+
+    store = Flaky()
+    fw = live(store=store)
+    fw.add(Rule("BLOCK", src_ip=ATT4))
+    store.down = True
+    fw.expire()
+    assert not tcp_ok(SRV4) and not fw.status()["healthy"]
+    n = fw.add(Rule("BLOCK", src_ip="192.0.2.50"))
+    assert state(fw, n) == "enforced"
+    store.down = False
+    fw.expire()
+    assert fw.status()["healthy"] and len(store.hvals("fw_rules")) == 2
+
+
+# ------------------------------------------------------------------------------- safety
+def test_administrator_rules_are_preserved():
+    sh("nft add table inet admin_owned && nft add chain inet admin_owned c "
+       "&& nft add rule inet admin_owned c ip saddr 192.0.2.99 drop")
+    fw = live()
+    r = fw.add(Rule("BLOCK", src_ip=ATT4))
+    fw.remove(r.rule_id)
+    fw.emergency_disable()
+    assert "admin_owned" in kernel() and "192.0.2.99" in kernel() and "cognisecure" not in kernel()
+
+
+@pytest.mark.parametrize("bad", ["1.2.3.4 drop ; delete table inet admin_owned ; add rule x",
+                                 "1.2.3.4\nflush ruleset", "0.0.0.0/0", "::/0", "::ffff:0:0/96", "fe80::1%eth0"])
+def test_injection_and_match_all_are_refused(bad):
+    sh("nft add table inet admin_owned")
+    with pytest.raises(RuleError):
+        live().add(Rule("BLOCK", src_ip=bad))
+    assert "admin_owned" in kernel()
+
+
+def test_management_network_cannot_be_locked_out():
+    fw = live(mgmt_cidrs=["10.99.1.0/24"])
+    for kw in ({"src_ip": ATT4}, {"src_ip": "10.0.0.0/8"}, {"dst_ip": ATT4}):
+        with pytest.raises(RuleError):
+            fw.add(Rule("BLOCK", **kw))
+    # allowed because the target is the server, but management traffic still gets through
+    fw.add(Rule("BLOCK", dst_ip=SRV4))
+    assert tcp_ok(SRV4)
+
+
+def test_emergency_disable_restores_traffic():
+    fw = live()
+    fw.add(Rule("BLOCK", src_ip=ATT4))
+    assert not tcp_ok(SRV4)
+    fw.emergency_disable()
+    assert tcp_ok(SRV4) and not fw.status()["live"]
+
+
+# ---------------------------------------------------------------------------- host mode
+def test_host_mode_protects_this_machine():
+    fw = live(mode="host")
+    assert tcp_ok(GW4)
+    r = fw.add(Rule("BLOCK", src_ip=ATT4))
+    assert not tcp_ok(GW4)
+    assert tcp_ok(SRV4)                      # forwarded traffic is out of scope in host mode
+    fw.remove(r.rule_id)
+    assert tcp_ok(GW4)
+
+
+def test_host_mode_blocks_outbound_to_a_bad_destination():
+    fw = live(mode="host")
+    assert tcp_ok(SRV4, ns=None)
+    fw.add(Rule("BLOCK", dst_ip=SRV4))
+    assert not tcp_ok(SRV4, ns=None)
+
+
+def test_host_mode_isolate_and_loopback():
+    fw = live(mode="host")
+    fw.add(Rule("ISOLATE", src_ip=SRV4))
+    assert not tcp_ok(SRV4, ns=None) and not tcp_ok("10.99.2.1", ns="server")
+    fw.add(Rule("BLOCK", src_ip="127.0.0.1"))
+    assert tcp_ok("127.0.0.1", ns=None)      # local services always reach each other
