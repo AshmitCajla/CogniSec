@@ -7,14 +7,17 @@
 | Someone on the network using the API | Deny by default, sessions, roles, rate limits and HTTPS |
 | Malicious traffic data | Strict parsing, size and range limits, and no commands built from text. React escapes displayed text |
 | Mistakes by administrators | Confirmations, rule checks, management networks, change history and emergency stop |
-| Automation mistakes | Shadow mode, guardrails and approvals. AI verdicts only recommend by default |
+| Automation mistakes | Shadow mode, guardrails, trusted devices and approvals. By default, AI verdicts only recommend and cannot end sessions |
+| Someone approving their own request | The requester of a temporary grant is recorded, and cannot approve it |
+| Restoring old access | Restoring a backup ends all sessions and grants, and keeps an active emergency stop |
 | Tampering with the audit log | Keyed hash chain and an authenticated `.head` file |
 | Tampering with model files | Hashes are checked before loading; the manifest can be pinned |
 | A compromised proxy user claiming another identity | A shared proxy secret. Roles come from CogniSecure's own directory |
 
 **Not protected against:** someone with root access on the server, a compromised administrator, theft of
 both `.env` and the data, restoring older copies of both audit files, physical access, or attacks that do
-not cross the gateway. Slow or distributed attacks can evade the rate-based rules. Attackers can also
+not cross the gateway. Attacks spread over many sources, slow password guessing, Slowloris and large
+floods inside a single connection can evade the rules. Attackers can also
 **fake source addresses to get someone else blocked**. Protect important systems with
 `NGFW_PROTECTED_CIDRS`, and block fake addresses at your network edge.
 
@@ -23,7 +26,12 @@ not cross the gateway. Slow or distributed attacks can evade the rate-based rule
 - **API:** every request under `/api`, `/ws`, `/metrics` and `/docs` needs credentials, except sign-in.
   `/healthz` and `/readyz` are open and show only basic status.
 - **Collectors are trusted to describe traffic honestly.** A stolen collector key can submit fake flows
-  and cause addresses to be blocked, within the guardrails. Give each sensor its own key.
+  and cause addresses to be blocked, within the guardrails. It can also send false sensor reports. These
+  appear in alerts and the audit log (with the key's name), but cannot change a rule. Give each sensor its own key.
+- **`mfa_passed` is the calling integration's word.** CogniSecure cannot check MFA without an identity
+  provider, so only give the analyst role to integrations that check it themselves.
+- **DNS names in queries are sent from sensors to the API** to detect tunnels. They are used in memory and
+  are not stored, except that a tunnel alert names the parent domain.
 - **The sensor and API run as root in the gateway container,** with only NET_ADMIN and NET_RAW. They share
   the host's network, so a flaw in either could affect the host's networking. The monitoring and demo
   containers do not run as root.

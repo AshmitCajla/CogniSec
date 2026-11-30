@@ -53,9 +53,41 @@ def label_for(flow: dict, manifest: dict) -> tuple[str, str] | None:
     return None
 
 
-def rows(pcap: str, labeller, capture: str, skipped: Counter) -> dict:
+COLD_SHARE = 0.1        # the share of flows that are also seen without any context
+
+
+def views(flows: list[dict], labels: list, manifest: dict | None, seed: int) -> dict[str, list]:
+    """The same packets, as seen in other realistic situations. Only the *context* differs.
+
+    * ``mixed`` - each attacker shares an address with a normal user, as on a compromised computer or
+      behind NAT. The normal user's flows keep their BENIGN label.
+    * ``cold`` - a random share of flows with no context, as when a device has just appeared.
+
+    Returns ``{view: features for each flow, or None if it is not in that view}``.
+    """
+    def build(b, f, src):
+        return b.build(src, f["dst_ip"], f["dst_port"], f["ts"], f["features"], f["outcome"], f["dns_query"])
+    out: dict[str, list] = {}
+    rng = np.random.default_rng(seed)
+    cold = rng.random(len(flows)) < COLD_SHARE
+    out["cold"] = [build(FeatureBuilder(), f, f["src_ip"]) if c else None for f, c in zip(flows, cold)]
+    if manifest is not None:
+        users = sorted({f["src_ip"] for f, lab in zip(flows, labels) if lab and lab[0] == "BENIGN"})
+        shared = {}
+        for i, src in enumerate(sorted({x["src_ip"] for x in manifest["attacks"]})):
+            same = [u for u in users if (":" in u) == (":" in src)]
+            shared[src] = same[(i + seed) % len(same)]
+        b = FeatureBuilder()
+        out["mixed"] = [build(b, f, shared.get(f["src_ip"], f["src_ip"])) for f in flows]
+    return out
+
+
+def rows(pcap: str, labeller, capture: str, skipped: Counter, manifest: dict | None = None,
+         with_views: bool = False) -> dict:
     """Features, sequences and labels for one capture, in live order."""
     builder = FeatureBuilder()
+    if with_views:
+        return _rows_with_views(pcap, labeller, capture, skipped, manifest)
     X, S, L, y, tool, pair, outcome, unlabelled = [], [], [], [], [], [], [], 0
     for f in extract(pcap, idle_timeout_s=IDLE_S, skipped=skipped, as_reported=True):
         x = builder.build(f["src_ip"], f["dst_ip"], f["dst_port"], f["ts"], f["features"], f["outcome"],
@@ -83,13 +115,41 @@ def rows(pcap: str, labeller, capture: str, skipped: Counter) -> dict:
             "benign_outcomes": dict(Counter(o for o, c in zip(outcome, y) if c == 0))}
 
 
-def build(lab: str | None, benign: list[tuple[str, str, str]], out: str) -> dict:
+def _rows_with_views(pcap: str, labeller, capture: str, skipped: Counter, manifest: dict | None) -> dict:
+    flows = extract(pcap, idle_timeout_s=IDLE_S, skipped=skipped, as_reported=True)
+    labels = [labeller(f) for f in flows]
+    b = FeatureBuilder()
+    every = {"normal": [b.build(f["src_ip"], f["dst_ip"], f["dst_port"], f["ts"], f["features"], f["outcome"],
+                                f["dns_query"]) for f in flows],
+             **views(flows, labels, manifest, seed=int(hashlib.sha256(capture.encode()).hexdigest()[:8], 16))}
+    X, y, tool, view, src, dst = [], [], [], [], [], []
+    for name, xs in every.items():
+        for f, lab, x in zip(flows, labels, xs):
+            if lab is None or x is None:
+                continue
+            X.append(x)
+            y.append(CLASS_TO_ID[lab[0]])
+            tool.append(lab[1])
+            view.append(name)
+            src.append(f["src_ip"])
+            dst.append(f["dst_ip"])
+    if not X:
+        raise DatasetError(f"{capture}: no labelled flows")
+    return {"X": transform(X), "y": np.array(y, np.int64), "tool": np.array(tool), "view": np.array(view),
+            "src": np.array(src), "dst": np.array(dst), "capture": np.array([capture] * len(X)),
+            "unlabelled": sum(lab is None for lab in labels),
+            "benign_outcomes": dict(Counter(f["outcome"] for f, lab in zip(flows, labels) if lab and lab[0] == "BENIGN"))}
+
+
+def build(lab: str | None, benign: list[tuple[str, str, str]], out: str, with_views: bool = False,
+          only: tuple[str, ...] = ("",)) -> dict:
+    """``with_views`` adds the mixed and cold views (round 2). ``only`` limits sessions by name prefix."""
     if os.path.exists(out):
         raise DatasetError(f"{out} already exists; datasets are never overwritten")
     parts: dict[str, list[dict]] = defaultdict(list)
     captures = []
 
-    def add(name: str, split: str, pcap: str, labeller, **info) -> None:
+    def add(name: str, split: str, pcap: str, labeller, manifest: dict | None = None, **info) -> None:
         if split not in SPLITS:
             raise DatasetError(f"unknown split {split!r}")
         if any(c["name"] == name for c in captures):
@@ -98,7 +158,7 @@ def build(lab: str | None, benign: list[tuple[str, str, str]], out: str) -> dict
         if any(c["sha256"] == digest for c in captures):
             raise DatasetError(f"{name} is the same file as another capture")
         skipped: Counter = Counter()
-        r = rows(pcap, labeller, name, skipped)
+        r = rows(pcap, labeller, name, skipped, manifest, True) if with_views else rows(pcap, labeller, name, skipped)
         parts[split].append(r)
         captures.append({"name": name, "split": split, "sha256": digest, "bytes": os.path.getsize(pcap),
                          "flows": len(r["y"]), "unlabelled_flows_left_out": r["unlabelled"],
@@ -108,13 +168,15 @@ def build(lab: str | None, benign: list[tuple[str, str, str]], out: str) -> dict
         print(f"{name:24} {split:14} {len(r['y'])} flows", flush=True)
 
     for path in sorted(glob.glob(os.path.join(lab, "*.json"))) if lab else []:
+        if not os.path.basename(path).startswith(tuple(only)):
+            continue
         with open(path) as f:
             m = json.load(f)
         if set(m["benign_sources"]) & set(m["attack_sources"]):
             raise DatasetError(f"{path}: an address is both benign and an attacker")
         if m["split"] != "test" and any(a["held_out"] for a in m["attacks"]):
             raise DatasetError(f"{path}: a held-out tool is outside the test split")
-        add(m["session"], m["split"], path[:-5] + ".pcap", lambda fl, m=m: label_for(fl, m), kind="lab",
+        add(m["session"], m["split"], path[:-5] + ".pcap", lambda fl, m=m: label_for(fl, m), manifest=m, kind="lab",
             network=m["network"], held_out_tools=sorted(a["tool"] for a in m["attacks"] if a["held_out"]))
         bo = captures[-1]["benign_outcomes"]
         if bo.get("one_way", 0) > 0.2 * bo.get("answered", 0):
@@ -132,7 +194,9 @@ def build(lab: str | None, benign: list[tuple[str, str, str]], out: str) -> dict
     for split in SPLITS:
         if not parts[split]:
             continue
-        data = {k: np.concatenate([p[k] for p in parts[split]]) for k in ("X", "S", "L", "y", "tool", "src", "dst", "capture")}
+        names = (("X", "y", "tool", "view", "src", "dst", "capture") if with_views else
+                 ("X", "S", "L", "y", "tool", "src", "dst", "capture"))
+        data = {k: np.concatenate([p[k] for p in parts[split]]) for k in names}
         row = [(x.tobytes(), int(c)) for x, c in zip(np.round(data["X"], 4), data["y"])]
         before = len(row)
         if split == "train":
@@ -189,13 +253,15 @@ def main() -> None:
     ap.add_argument("--lab", help="folder of lab sessions")
     ap.add_argument("--benign", action="append", default=[], metavar="NAME=FILE:SPLIT")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--views", action="store_true", help="add the mixed and cold views (round 2)")
+    ap.add_argument("--only", default="", help="comma-separated session name prefixes to include")
     a = ap.parse_args()
     items = []
     for b in a.benign:
         name, rest = b.split("=", 1)
         path, split = rest.rsplit(":", 1)
         items.append((name, path, split))
-    m = build(a.lab, items, a.out)
+    m = build(a.lab, items, a.out, a.views, tuple(a.only.split(",")))
     print(json.dumps({"dataset_id": m["dataset_id"], "splits": m["splits"]}, indent=1))
 
 

@@ -1,6 +1,6 @@
 """Record every lab session for the dataset: a fixed plan, so it can be repeated.
 
-    python3 scripts/traffic_sessions.py OUT_DIR [--parallel 3]
+    python3 scripts/traffic_sessions.py OUT_DIR [--parallel 3] [--round2]
 
 Uses only the standard library. Needs Docker. Existing sessions are kept, so it can be resumed.
 """
@@ -35,10 +35,22 @@ def plan() -> list[tuple[str, str, int, int, list[str]]]:
     return out
 
 
+def plan_round2() -> list[tuple[str, str, int, int, list[str]]]:
+    """Eight new test sessions, with new seeds, for round 2 of the experiment."""
+    rng, out = random.Random(7077), []
+    for i in range(8):
+        start = (i * 4 + 2) % len(KNOWN)
+        attacks = [KNOWN[(start + j) % len(KNOWN)] for j in range(3)] + [HELD_OUT[(i * 3 + j) % len(HELD_OUT)] for j in range(3)]
+        rng.shuffle(attacks)
+        out.append((f"r2test-{i + 1:02d}", "test", 9001 + i, 60, attacks))
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
     ap.add_argument("--parallel", type=int, default=3)
+    ap.add_argument("--round2", action="store_true", help="record only the new round 2 test sessions")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
 
@@ -54,7 +66,7 @@ def main() -> int:
     subprocess.run(["docker", "build", "-q", "-t", "cstest-traffic", os.path.join(ROOT, "lab", "traffic")], check=True)
     failed = 0
     with cf.ThreadPoolExecutor(a.parallel) as ex:
-        for sid, code, text in ex.map(run, plan()):
+        for sid, code, text in ex.map(run, plan_round2() if a.round2 else plan()):
             failed += code != 0
             print(f"{sid}: {'FAILED ' + text if code else 'kept' if text == 'kept' else 'recorded'}", flush=True)
     dropped = []

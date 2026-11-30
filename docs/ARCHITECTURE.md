@@ -15,8 +15,13 @@ collectors and PCAP files ──────────────────
 |---|---|---|
 | Supervisor | `ngfw/dataplane/supervisor.py` | Runs the API and sensor. If one stops, both stop |
 | Sensors | `ngfw/capture/live.py`, `ngfw/dataplane/nfqueue.py` | Passive or inline traffic source |
-| Flow tracker | `ngfw/dataplane/flowtracker.py` | Builds flows and decides which side started each connection |
+| Sender | `ngfw/dataplane/sender.py` | Sends flows and decisions to the API in the background, so packets never wait. Retries, and counts anything it loses |
+| Flow tracker | `ngfw/dataplane/flowtracker.py` | The only flow extractor, used for live traffic, captures and training. Decides which side started each connection and how it ended |
+| Features | `ngfw/data/features.py` | The flow model's inputs, calculated the same way everywhere |
 | Pipeline | `ngfw/firewall/pipeline.py` | Makes decisions and records the real outcome |
+| Protection rules | `ngfw/firewall/protections.py` | Finds scans, floods, brute force and DNS tunnels from how connections turned out |
+| States | `ngfw/firewall/states.py` | Defines every state and valid change, and records what changed |
+| Maintenance | `ngfw/maintenance.py` | Scheduled backups, and checks of disk space and certificates |
 | Enforcer | `ngfw/firewall/enforcer.py`, `nft.py` | Validates rules and reconciles them with the kernel |
 | Safety controller | `ngfw/soar/safety.py` | Modes, guardrails and approvals for all automation |
 | State | `ngfw/state/store.py` | SQLite, Redis or memory |
@@ -27,9 +32,11 @@ collectors and PCAP files ──────────────────
 
 1. **Trusted source:** allowed without checks.
 2. **Block or isolate rule:** recorded as a match.
-3. **Protections:** scans, floods and brute force, based on rates. These run even if the AI fails.
-4. **AI:** CNN, LSTM, Transformer, graph network and autoencoder results are combined by a meta-learner,
-   and a response policy suggests an action. Encrypted flows get an extra metadata-only verdict.
+3. **Protections:** these run even if the AI fails. Inline mode also follows live handshakes, so it can stop a
+   scan or flood before the flows finish. The API applies the slower rules to finished flows.
+4. **AI:** real deployments use one small **flow model** (`ngfw/models/flow_engine.py`), chosen by
+   [experiment](AI_MODEL_VALIDATION.md). A fixed policy based on its score suggests an action. The older
+   five-part ensemble and its learned response policy are used only with the demo's simulated traffic.
 5. **Segmentation, behaviour risk and threat intelligence.**
 6. **Safety gate,** then the kernel, then the audit log.
 
@@ -56,8 +63,19 @@ an operator's change fails, it is undone and reported. If an automated rule fail
 and both are saved when the database returns. Zero Trust decisions instead **fail**, because deciding
 with outdated trust is unsafe.
 
-**AI recommends and people decide.** The model is trained on synthetic traffic, so its verdicts need
-approval unless an operator turns on `NGFW_ML_ENFORCE`.
+**Judge outcomes, not first packets.** Version 1.2 counted every new connection as a possible scan probe in
+inline mode, so it blocked ordinary browsing. A handshake now counts against its source only if it is
+refused, unanswered or never finished. One exception: if one source has 15 or more ports on *one host*
+failed or unresolved at once, that is treated as a scan immediately.
+
+**Rule maintenance does not wait for the AI.** Expiry, the emergency stop and kernel repair do not use the
+lock held during traffic analysis. A stuck model makes readiness fail but cannot keep an expired block.
+
+**Keep audit records when the disk is full.** Records wait in memory, in order, and readiness fails. If any
+are lost, the log records how many.
+
+**AI recommends and people decide.** AI verdicts need approval, and cannot end sessions, unless an operator
+turns on `NGFW_ML_ENFORCE`.
 
 **Fail open for unknown traffic.** NFQUEUE uses `bypass`, so a crash does not cut the network. Existing
 blocks stay in the kernel. See [what happens when something fails](NETWORK_DEPLOYMENT.md#what-happens-when-something-fails).

@@ -15,20 +15,19 @@ Built-in backup supports SQLite. If you use Redis, back it up with its own tools
 
 ## Back up
 
-Use **System > Back up now**, or:
+Use **Backup and recovery > Back up now**, or:
 
 ```bash
 python -m ngfw.cli backup --env .env
 ```
 
 Backups are consistent even while the service is running, and each one is checked after it is created.
-They are not automatic, so schedule one at least daily and before every change. For example, with cron:
+Also create one before every change.
 
-```
-15 2 * * * cd /opt/cognisecure && docker compose -f docker-compose.prod.yml exec -T api python -m ngfw.cli backup
-```
-
-Backups are not deleted automatically. Copy them to another machine, and remove old ones according to
+**Scheduled backups.** Set `NGFW_BACKUP_EVERY_H` (the setup tool sets 24 hours, except for the demo) and
+`NGFW_BACKUP_KEEP` (7). Old *scheduled* backups are deleted only after a newer one has been checked.
+**Manual backups are never deleted.** A failure is audited, makes `/readyz` fail, and is retried every 10
+minutes. Scheduled backups stay on the same server, so **they do not protect you if you lose it**. Copy them to another machine, and remove old ones according to
 your retention policy. In Docker, download them from the console, or use
 `docker compose -f <file> cp api:/data/backups ./backups` (for the gateway:
 `cognisecure:/var/lib/cognisecure/backups`).
@@ -65,6 +64,10 @@ may be out of date. To start with enforcement off, run `emergency-stop` after re
 starting. Check the rules in the console, then resume. Restoring also brings back old passwords, users
 and API keys, so revoke any that should no longer work.
 
+**What a restore never brings back.** Everyone is signed out, and all access sessions and temporary
+grants end, so ended access cannot return. If the emergency stop is on, or its current state cannot
+be read, **it stays on**. An administrator must resume enforcement.
+
 To undo a restore, stop the service and rename the `.before-restore-…` files back to their original
 names. First move aside the restored database, along with any new `-wal` and `-shm` files beside it.
 
@@ -81,6 +84,7 @@ You lose any changes made since the last backup.
 ## What was tested
 
 Automated tests cover creating and restoring a backup after data changed, keeping the previous files, and
-refusing damaged, truncated or malicious archives without changing anything. They also cover creating
-backups in the production container. The Docker restore commands above, restoring to a different
+refusing damaged, truncated or malicious archives without changing anything. They also cover scheduling, deleting old scheduled backups, failed
+backups, a full disk, keeping the emergency stop, ending access, and creating backups in the production
+container. The Docker restore commands above, restoring to a different
 machine, large data sets and Redis were **not** tested.

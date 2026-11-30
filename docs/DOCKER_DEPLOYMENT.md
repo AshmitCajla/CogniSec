@@ -2,14 +2,14 @@
 
 For the demo, see the [README](../README.md#try-the-demo). To watch an interface or enforce rules, see
 [Network deployment](NETWORK_DEPLOYMENT.md). This guide is for monitoring flows sent by collectors, over
-HTTPS. `make test-deploy` runs these steps automatically, and they passed for this release.
+HTTPS. `make deployment-test` runs these steps automatically. See [TEST_REPORTS](TEST_REPORTS.md) for the results.
 
 ## Install
 
 ```bash
 docker compose -f docker-compose.prod.yml build
 
-docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD:/out" cognisecure/ngfw:1.2.0 \
+docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD:/out" cognisecure/ngfw:2.0.0-rc1 \
   python -m ngfw.cli setup --docker --mode monitor --data /data --no-user --env /out/.env
 ```
 

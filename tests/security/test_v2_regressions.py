@@ -540,6 +540,18 @@ def test_v19_normal_failures_are_not_a_slow_scan():
         assert e.check("10.0.0.9", f"10.{i // 250}.{i % 250}.1", 443, flow(443), ts=1000 + i * 5, outcome=o) is None
 
 
+@pytest.mark.parametrize("gap", [0.5, 5.0, 600.0])
+def test_udp_scans_are_alerted_at_any_speed_but_normal_one_way_udp_is_not(gap):
+    f = {"proto_udp": 1, "fwd_pkts": 1}
+    e = ProtectionEngine(ProtectionConfig())
+    got = [e.check(SRC, "10.0.1.1", 1000 + i, f, ts=1000 + i * gap, outcome="one_way") for i in range(30)]
+    assert [v.detector for v in got if v][:1] == ["slow_scan"] and {v.action for v in got if v} == {"MONITOR"}
+    for i in range(200):        # log forwarding to one server, and multicast discovery
+        for dst, port in (("10.0.1.9", 514), (f"239.255.255.{i}", 1900 + i), ("10.0.0.255", 137 + i), ("ff02::fb", 5353 + i)):
+            v = e.check("10.0.0.77", dst, port, f, ts=1000 + i * 60, outcome="one_way")
+            assert v is None, (dst, v)
+
+
 def test_v19_known_limit_mixing_in_new_successes_evades():
     """A real limit, recorded so that nobody claims otherwise."""
     e = ProtectionEngine(ProtectionConfig())

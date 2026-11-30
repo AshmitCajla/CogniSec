@@ -11,7 +11,7 @@ Start with `python -m ngfw.cli doctor --env .env`. With Docker, use
    ([Docker](NETWORK_DEPLOYMENT.md#emergency-stop)).
 2. If that fails, **stop CogniSecure first**, then run `sudo nft delete table inet cognisecure`.
 3. Still blocked? Another rule is responsible. Check `sudo nft list ruleset`.
-4. Find the cause in **Audit**, fix the rule, then resume.
+4. Find the cause in **Investigation** (search for the address), fix the rule, then resume.
 
 Never use `nft flush ruleset`. It deletes **all** firewall rules, including ones that protect the machine.
 
@@ -22,6 +22,8 @@ Never use `nft flush ruleset`. It deletes **all** firewall rules, including ones
 | `startup refused: …` | Fix the setting it names. `validate` lists them all |
 | `NGFW_MGMT_CIDRS must name…` | Add the address you manage the machine from |
 | `… has been altered`, or files differ from the manifest | The model was changed or is incomplete. Restore it from the release. **Do not create a new manifest to hide the problem** |
+| `NGFW_… must be a number`, or is out of range | Fix that setting. Invalid values stop startup instead of being ignored |
+| `file is not a database` | The state database is damaged. Keep it for investigation, then [restore a backup](BACKUP_AND_RECOVERY.md#restore) |
 | `NGFW_STATE must be sqlite or redis` | Use setup. In-memory state is lost on restart |
 | `needs CAP_IFACE` | Set the interface to watch |
 | `nft binary not found`, or `NET_ADMIN is required` | Install nftables. Use root, or the gateway Compose file |
@@ -55,7 +57,9 @@ Never use `nft flush ruleset`. It deletes **all** firewall rules, including ones
 
 | Result | Meaning |
 |---|---|
-| Simulated | This deployment does not enforce, or the emergency stop is active |
+| Simulated | This deployment does not enforce rules |
+| Emergency stop | An administrator stopped all enforcement. Resume it when it is safe |
+| Alert only | This rule type does not block by default |
 | Failed | See the error on the Firewall page. **Treat that traffic as unprotected** |
 | Suppressed | See the reason in the alert: shadow mode, a guardrail or an AI recommendation |
 | Enforced, but the traffic continues | See below |
@@ -72,7 +76,13 @@ rule more specific.
 
 | Problem | What to do |
 |---|---|
-| Too many AI alerts | Expected on real traffic with the bundled model. Leave `NGFW_ML_ENFORCE=0` |
+| Too many AI alerts | Check *Input drift* on the AI model page. The model may not suit your network. Leave `NGFW_ML_ENFORCE=0`, and see [Maintenance](MAINTENANCE.md#replace-the-ai-model) |
+| The simulator button is missing | It needs the demo model (`NGFW_DETECTOR=ensemble`), outside production |
+| A sensor is not reporting, or flows are lost | Check its log and key, and whether the API is overloaded. A key can be replaced without restarting the API |
+| Everyone was signed out after a restore | This is expected. It stops ended sessions from coming back |
+| Enforcement is still stopped after a restore | The emergency stop was on, or its state could not be read. Check the rules, then run `resume` |
+| A device is suddenly non-compliant | Its last posture report is more than 24 hours old. Send reports more often, or change `NGFW_POSTURE_MAX_AGE` |
+| `audit_writable: false` | **Free some disk space before restarting**, or the waiting records are lost |
 | A busy proxy or scanner is blocked | Trust it, or raise the matching `NGFW_PROT_…` limit |
 | Audit check failed | **Treat it as a possible security incident.** Keep the log, its `.head` file and the key, and compare them with backups and your SIEM. If the key changed recently, test with the old one |
 | A `.torn-…` file appeared | A crash interrupted a write. The unfinished record was moved there, and the rest of the log is intact |

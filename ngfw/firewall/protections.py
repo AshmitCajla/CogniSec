@@ -14,11 +14,11 @@ connections is normal (one web page can contact 30 servers); having them fail is
 * ``DNS_TUNNEL`` - many different long, random-looking names under one domain. Alerts only
 
 **Slow scans.** This is a cumulative-sum variant of Threshold Random Walk (Jung et al., IEEE S&P
-2004). Each target (host and port) counts once, on first contact: a failure adds one point and a
-success removes one, but never below zero. There is no time window, so slowing down does not help.
+2004). Each target (host, port and protocol) counts once, on first contact: a failure (for UDP, no
+answer) adds one point and a success removes one, but never below zero. There is no time window, so slowing down does not help.
 Because of the changes, the paper's error guarantees do not apply here.
 
-**Known limits.** A scan split over many sources, or one that mixes in as many successful *new*
+**Known limits.** Slowloris (a few idle connections held open) is not caught by these rules. A scan split over many sources, or one that mixes in as many successful *new*
 targets as failures, is not caught. Nor is a flood inside a single long flow. Memory is bounded, so
 a flood of spoofed sources can push out older ones. NAT makes many users look like one source.
 
@@ -215,7 +215,7 @@ class ProtectionEngine:
                                  f"connection flood: {len(st.conns)} conns in {self.cfg.window_s:.0f}s")
         return None
 
-    def _slow_scan(self, src: str, dst: str, port: int, failed: bool, ts: float) -> Verdict | None:
+    def _slow_scan(self, src: str, dst: str, port: int, failed: bool, ts: float, udp: bool = False) -> Verdict | None:
         cfg = self.cfg
         if not cfg.slow_scan_failures:
             return None
@@ -231,7 +231,7 @@ class ProtectionEngine:
             s = self._slow[src] = _Slow()
         else:
             self._slow.move_to_end(src)
-        target = (dst, port)
+        target = (dst, port, udp)
         if target in s.seen:        # retrying one dead server is not a scan
             return None
         s.seen[target] = None
@@ -322,7 +322,11 @@ class ProtectionEngine:
         found: list[Verdict | None] = []
 
         if udp:
-            if outcome == "one_way" or (outcome is None and bwd == 0):
+            unanswered = outcome == "one_way" or (outcome is None and bwd == 0)
+            # Multicast and broadcast are never answered, and that is normal
+            if not dst.startswith(("224.", "239.", "255.", "ff")) and not dst.endswith(".255"):
+                found.append(self._slow_scan(src, dst, port, unanswered, ts, udp=True))
+            if unanswered:
                 st.udp.append(ts)
                 self._prune(st.udp, ts - cfg.window_s)
                 if len(st.udp) >= cfg.udp_flood_count:

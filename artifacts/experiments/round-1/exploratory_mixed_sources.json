@@ -1,0 +1,101 @@
+{
+ "note": "Exploratory: designed after the main results were seen. No model or threshold was changed.",
+ "model": "0cce49cef8d5",
+ "mixed_sources": {
+  "ab_http_flood": {
+   "flows": 3123,
+   "flagged_with_separate_addresses": 0.9996797950688441,
+   "flagged_when_sharing": 0.521613832853026
+  },
+  "dns_tunnel_b32": {
+   "flows": 112,
+   "flagged_with_separate_addresses": 1.0,
+   "flagged_when_sharing": 0.3125
+  },
+  "dns_tunnel_hex": {
+   "flows": 196,
+   "flagged_with_separate_addresses": 1.0,
+   "flagged_when_sharing": 0.0
+  },
+  "hping_syn_flood": {
+   "flows": 4211,
+   "flagged_with_separate_addresses": 1.0,
+   "flagged_when_sharing": 0.9992875801472334
+  },
+  "hping_udp_flood": {
+   "flows": 3294,
+   "flagged_with_separate_addresses": 1.0,
+   "flagged_when_sharing": 0.04523375834851245
+  },
+  "hydra_ssh": {
+   "flows": 39,
+   "flagged_with_separate_addresses": 1.0,
+   "flagged_when_sharing": 0.0
+  },
+  "nmap_connect": {
+   "flows": 583,
+   "flagged_with_separate_addresses": 1.0,
+   "flagged_when_sharing": 0.9108061749571184
+  },
+  "nmap_slow": {
+   "flows": 92,
+   "flagged_with_separate_addresses": 1.0,
+   "flagged_when_sharing": 0.3695652173913043
+  },
+  "nmap_syn": {
+   "flows": 949,
+   "flagged_with_separate_addresses": 1.0,
+   "flagged_when_sharing": 0.7123287671232876
+  },
+  "nmap_udp": {
+   "flows": 466,
+   "flagged_with_separate_addresses": 1.0,
+   "flagged_when_sharing": 0.9721030042918455
+  },
+  "normal, other addresses": {
+   "flows": 5475,
+   "flagged_with_separate_addresses": 0.007488584474885845,
+   "flagged_when_sharing": 0.007488584474885845
+  },
+  "normal, sharing an attacker's address": {
+   "flows": 7068,
+   "flagged_with_separate_addresses": 0.004810413129598189,
+   "flagged_when_sharing": 0.012026032823995473
+  },
+  "nping_syn_flood": {
+   "flows": 2898,
+   "flagged_with_separate_addresses": 1.0,
+   "flagged_when_sharing": 0.9889579020013802
+  },
+  "py_conn_flood": {
+   "flows": 4671,
+   "flagged_with_separate_addresses": 1.0,
+   "flagged_when_sharing": 0.6069364161849711
+  },
+  "py_random_scan": {
+   "flows": 575,
+   "flagged_with_separate_addresses": 1.0,
+   "flagged_when_sharing": 0.688695652173913
+  },
+  "slowloris": {
+   "flows": 392,
+   "flagged_with_separate_addresses": 1.0,
+   "flagged_when_sharing": 0.29081632653061223
+  },
+  "ssh_client_bruteforce": {
+   "flows": 119,
+   "flagged_with_separate_addresses": 0.9915966386554622,
+   "flagged_when_sharing": 0.21008403361344538
+  }
+ },
+ "first_contact": {
+  "normal": {
+   "flows_without_context": 78,
+   "flagged": 0.32051282051282054
+  },
+  "attack": {
+   "flows_without_context": 48,
+   "flagged": 0.9791666666666666
+  }
+ }
+}

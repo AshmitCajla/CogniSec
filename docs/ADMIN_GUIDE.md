@@ -35,15 +35,27 @@ container already has its settings.
   cannot be removed, disabled or demoted.
 - There is no multi-factor sign-in for local accounts, and no self-service password reset. The MFA
   setting in Zero Trust covers access decisions, **not** signing in to the console.
-- API keys do not expire. Revoke unused keys in **System > API keys**.
+- API keys do not expire. Revoke unused keys in **Users and roles > API keys**.
 
 ## Automation
+
+Scan, flood and brute-force rules judge how connections **turned out**. Opening many connections is
+normal, and only failed or empty ones count as probes. Slow scans, unusual numbers of service logins
+and possible DNS tunnels **only raise alerts** at every level, unless you set
+`NGFW_PROT_SLOW_SCAN_ACTION=BLOCK` for slow scans.
+
+**Mark these as trusted:** vulnerability scanners, monitoring systems, busy proxies, and servers that run
+many short SSH jobs. Trusted devices skip these rules in both passive and inline modes, and playbooks
+cannot act on them without approval.
 
 | Level | Scan and flood rules, threat intelligence, segmentation | AI verdicts (`NGFW_ML_ENFORCE=0`) |
 |---|---|---|
 | Shadow | Recorded only | Recorded only |
 | Assisted | Act within guardrails | Disruptive steps wait for approval, or are only recommended |
 | Autonomous | Act within guardrails | **The same as assisted** |
+
+While `NGFW_ML_ENFORCE=0`, AI verdicts also cannot raise anyone's behaviour risk, so they cannot end access
+sessions.
 
 With `NGFW_ML_ENFORCE=1`, assisted asks before its more disruptive playbook steps, and autonomous asks
 for nothing. **Guardrails** apply to automation at every level:
@@ -57,7 +69,9 @@ for nothing. **Guardrails** apply to automation at every level:
 
 ## Deciding whether to trust the AI
 
-Leave `NGFW_ML_ENFORCE=0` unless **all** of these are true:
+The bundled models **do not meet** the requirements in
+[EXPERIMENTAL_METHODOLOGY](EXPERIMENTAL_METHODOLOGY.md#requirements-before-the-ai-may-block-by-itself).
+Leave `NGFW_ML_ENFORCE=0` unless your own evidence meets those requirements **and** all of these are true:
 
 1. You ran it in shadow mode on your own traffic for at least two weeks, including busy periods.
 2. People reviewed a representative sample, **including flows labelled benign**, to find missed attacks.

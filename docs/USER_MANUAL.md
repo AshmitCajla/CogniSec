@@ -18,25 +18,35 @@ hidden buttons are not the only protection.
 | **Failed** | It should be enforced but is not. **You are not protected by it.** It is retried automatically |
 | **Suppressed** | Held back, for example by shadow mode, a guardrail, or because it was only an AI recommendation |
 | **Awaiting approval** | Nothing happens until someone approves it |
-| **Uninspected** | The AI could not check this traffic, so it was allowed and recorded |
+| **Alert only** | Someone should look at it. Nothing was blocked |
+| **Emergency stop** | The rule is kept but **not applied**, because an administrator stopped all enforcement |
+| **Expired / removed** | Its time ran out / a person removed it. It no longer applies |
+| **Pending approval, executed, rejected** | The steps of a proposed action |
+| **Uninspected** | This traffic was not analysed. It passes unless an address rule stops it |
+
+**Firewall > Firewall states** lists every state, which states it can change to, and recent changes. Every
+change is audited, including rules that expire.
 
 The bar at the top always shows whether CogniSecure is enforcing. Repeated identical events may be
 summarised as one audit record a minute.
 
 ## The pages
 
-**Overview:** current status and recent activity. *Action needed* means a health check is failing, the
+**Security overview:** current status and recent activity. *Action needed* means a health check is failing, the
 emergency stop is active, or there are new critical alerts. *Protected* means enforcement is working and
 there are no new critical alerts. **It does not guarantee that there are no attacks.** Counts restart
 with the service.
 
-**Network:** a map of devices by segment. `!` marks a device with suspicious traffic. Select one to
+**Live network:** a map of devices by segment. `!` marks a device with suspicious traffic. Select one to
 highlight its connections. The tables below show the same information.
 
-**Threats:** alerts, which are kept after a restart. Filter them, then select one to see why it was
+**Threat detection:** alerts, which are kept after a restart. Filter them, then select one to see why it was
 raised, what happened and what to do. Record your findings in its status and note. Blue bars support
 the AI's decision, and red bars count against it. An explanation shows what influenced the model. **It
 does not prove the verdict is right.**
+
+**Investigation:** alerts being investigated, and a timeline of everything the audit log holds about one
+address: alerts, rule changes and people's actions. Timelines need the analyst role.
 
 **Devices:** every address seen in analysed traffic. This is not a network scan, so silent devices do not
 appear. Each address is listed separately, so a device using IPv4 and IPv6 appears twice. **Block or
@@ -55,27 +65,41 @@ be rolled back for 90 days. **Emergency stop** removes every CogniSecure rule un
 
 **Zero Trust:** who can use which resource. A person's role comes from *Identities*, never from their
 request. Unknown people are denied, and so is access to sensitive resources from devices with no
-posture record. This page makes decisions. They are enforced only where you connect something that
+posture record, or with one older than 24 hours. Nobody can approve a temporary grant that they requested,
+even for someone else. This page makes decisions. They are enforced only where you connect something that
 asks, such as Envoy.
 
-**AI model:** version, health, speed, confidence and input drift. Its test results come from **synthetic
-data, not your network**. Models cannot be trained or replaced here.
+**AI model:** version, health, speed, confidence and input drift, with test results for new attack tools and
+real normal traffic. It lists the attacks the model can recognise. **It cannot recognise any others, and
+these tests do not measure your network.** The demo uses an older model. Models cannot be trained or
+replaced here.
 
-**Response:** the automation level, approvals and response history. Before approving, check the source,
+**Response (SOAR):** the automation level, approvals and response history. Before approving, check the source,
 destination and alert, because a false positive can interrupt real work. *Undo rules* removes the
 firewall rules a response created, but not other changes, such as ended sessions. History and tickets
 restart with the service; approvals and audit records are kept.
 
-**Audit:** search, export and verify the record of decisions and changes. A failed check means the log
+**Audit and compliance:** search, export and verify the record of decisions and changes. A failed check means the log
 may have been changed. Keep the files and tell your security team.
 
-**System:** health, network interfaces and your password. Administrators also manage users, keys,
-backups, threat intelligence, configuration and logs.
+**System health:** service checks, sensors, network interfaces and certificate status. *Not analysed* counts
+packets that a sensor could not check, such as ICMP. *Flows lost* should be 0. Administrators also see
+threat intelligence and logs. The demo's simulator is here too.
+
+**Backup and recovery:** create and download backups, and check the schedule (administrators). Restoring
+is done from the command line.
+
+**Users and roles:** change your own password. Administrators also manage users and API keys.
+
+**Configuration:** the current settings (administrators). Secrets are never shown.
+
+Long tables are split into pages. **If the server cannot be reached, the console says so and keeps showing
+the last data, marked as possibly out of date.**
 
 ## Common tasks
 
-**Investigate an alert:** open it in Threats, read the explanation, and check the device's history. Ask
-whether the activity was expected. Set the status to *Investigating*, *Resolved* or *False positive*,
+**Investigate an alert:** open it in Threat detection, read the explanation, and check the device's history. Ask
+whether the activity was expected. Open the address's timeline in Investigation. Set the status to *Investigating*, *Resolved* or *False positive*,
 and say why in the note.
 
 **Stop a harmful device:** find it in Devices, choose Block or Isolate, and confirm. **Check that the
@@ -87,13 +111,19 @@ the emergency stop.
 
 ## Questions
 
-**Does it decrypt traffic?** No. For encrypted traffic it uses only metadata, such as sizes, timing and
-TLS handshake details. Live capture uses basic flow data, so it does not add TLS details. Only imported
-capture files and external collectors provide them.
+**Does it decrypt traffic?** No. It uses the amount and timing of data, and how each connection ended. It
+does not analyse TLS or QUIC handshakes. If an imported capture file contains TLS handshake details, they
+are kept for investigation but not scored.
 
 **Which protocols does it analyse?** TCP and UDP, on IPv4 and IPv6. It can block ICMP but does not analyse
-it. DNS is classified from flow patterns, not by reading queries. In capture files, UDP traffic to port
-443 is assumed to be QUIC.
+it. It reads the name in unencrypted DNS queries on UDP port 53. It cannot read encrypted DNS (DoH or DoT).
+Later packet fragments have no port numbers, so they are not analysed, but address rules still block them.
 
-**Why are there so many AI alerts?** The bundled model was trained on synthetic traffic and may misjudge
-yours. Treat its verdicts as suggestions.
+**Why was something alerted but not blocked?** Slow scans, unusual logins to databases and similar services,
+and possible DNS tunnels only raise alerts by default, because faulty devices and some ordinary software
+can look the same. AI verdicts also need approval.
+
+**What can it miss?** Any attack the model was not trained on, attacks spread over many sources, slow
+password guessing, Slowloris, large floods inside a single connection, and anything inside encrypted
+traffic. Anyone who can forge an address can also make it look guilty, so use anti-spoofing filters and
+mark important devices as trusted or protected.

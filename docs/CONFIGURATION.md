@@ -91,6 +91,11 @@ after editing it.
 | `CAP_FILTER` | none | tcpdump filter, for example `not port 8000` |
 | `NGFW_FLOW_IDLE` | 15 | Seconds before an unfinished flow is analysed |
 | `NGFW_POSTURE_MAX_AGE` | 86400 | Seconds before a device's posture check expires. An expired pass counts as non-compliant |
+| `NGFW_DETECTOR` | auto | `flow`: the model for real traffic. `ensemble`: the demo model, for simulated traffic only. `auto` uses `flow` unless `SIM_AUTOSTART=1` |
+| `NGFW_BACKUP_EVERY_H` | 0 | Hours between scheduled backups. `0` turns them off. The setup tool sets `24`, except for the demo |
+| `NGFW_BACKUP_KEEP` | 7 | How many scheduled backups to keep. Manual backups are never deleted |
+| `NGFW_MIN_FREE_MB` | 200 | Free disk space below which readiness fails |
+| `NGFW_TLS_CERT_FILE` | | A PEM certificate to watch, if Caddy does not manage it. Warns 21 days before it expires. Readiness fails if it has expired, is not valid yet or cannot be read |
 | `NGFW_NFQUEUE` | 0 | NFQUEUE number |
 | `NGFW_API_KEY` | created for the built-in sensor | Key for separate sensors and tools |
 | `NGFW_INLINE_ML_POST` | set automatically | Where a sensor sends flows |

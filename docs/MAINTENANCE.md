@@ -2,13 +2,15 @@
 
 | How often | Task |
 |---|---|
-| Daily | Check the Overview, new critical alerts, and that backups succeeded |
+| Daily | Check the overview, new critical alerts, sensors (no lost flows) and that backups succeeded |
 | Weekly | Review approvals, false positives and temporary rules. Verify the audit log |
 | Monthly | Install updates, review users, keys, trusted devices and permanent rules, and run `make audit` |
 | Quarterly | Practise a restore and the emergency stop, and reassess the AI's accuracy |
 
-The audit log is **not rotated automatically** and is read in full by searches and the Threats page, so
-those get slower as it grows. Watch disk space. Developers can use `ngfw.compliance.retention.purge_expired`
+The audit log is **not rotated automatically** and is read in full by searches and the Threat detection page, so
+those get slower as it grows. **If the disk fills up,** new audit records wait in memory and readiness fails,
+so free some space **before restarting**, or those records will be lost. A warning is recorded below
+`NGFW_MIN_FREE_MB` (200 MB by default). Docker keeps at most five 10 MB log files for each container. Developers can use `ngfw.compliance.retention.purge_expired`
 to write a verified log without expired records. It never changes the original. There is no console or
 command-line tool for this.
 
@@ -18,7 +20,7 @@ command-line tool for this.
 2. Try the new version on a test system.
 3. Build the new version, run `doctor` with it, then recreate the service:
    `docker compose -f <file> up -d --build`.
-4. Check `/readyz`, the Overview page and one test rule.
+4. Check `/readyz`, the Security overview and one test rule.
 
 When enforcing, existing kernel rules stay active while the service restarts, but **new attacks are not
 detected**.
@@ -27,6 +29,16 @@ detected**.
 you made in step 1 if the database format changed. The release notes say when it does. This release
 uses database format 1. Never open a newer database with an older version.
 
+**From 1.2:** the database format has not changed. **If you used inline enforcement in 1.2, upgrade, because
+it could block normal users.** Then review any automatic blocks it left. Other changes:
+
+- Real deployments now use the flow model. Remove `NGFW_MODEL_DIR` unless you use your own model.
+- Device posture expires after 24 hours (`NGFW_POSTURE_MAX_AGE`), so make sure your posture reports are
+  sent more often than that.
+- `NGFW_PROT_CONN_FLOOD_COUNT` is now 400 by default. An invalid `NGFW_PROT_*` value now stops startup.
+- To turn on scheduled backups, add `NGFW_BACKUP_EVERY_H=24`.
+- Update your sensors together with the API: older sensors cannot report outcomes.
+
 **From 1.1:** there is no automatic migration. Version 1.1 kept rules, users and trust in memory (or
 Redis), so add them again in 1.2. Archive the old audit log, because 1.2 cannot continue an unkeyed log
 once a key is set. Version 1.1 could leave orphaned rules in the kernel. **If you used it with
@@ -34,38 +46,32 @@ enforcement, stop it and run `sudo nft delete table inet cognisecure` before sta
 
 ## Replace the AI model
 
-Training replaces files in the model folder, so work on a copy:
+Follow the [reproducibility guide](REPRODUCIBILITY_GUIDE.md), and add labelled captures from **your** network.
+Keep whole captures separate for training and testing. The test captures should be newer, and must include
+normal traffic from your network. The experiment script refuses to overwrite results or models.
+
+Check the new model folder, then set `NGFW_MODEL_DIR` and, to detect replacement, `NGFW_MODEL_DIGEST`:
 
 ```bash
-python -m scripts.train --dataset cicids --path data/my-traffic --out new-model
+python -m ngfw.models.integrity PATH_TO_NEW_MODEL
 ```
 
-Use labelled data that represents **your** network, keep separate test data from a later time period,
-and check for missed attacks as well as false positives. Then train the response policy with
-`python -m scripts.train_rl`; check its options so that it uses `new-model`. Finally, record the new
-files and check them:
-
-```bash
-python -m ngfw.models.integrity new-model --write
-```
-
-Set `NGFW_MODEL_DIR` and, to detect replacement, `NGFW_MODEL_DIGEST`. Restart in **shadow mode**. To roll
-back, restore the old settings. **Only load models you trust:** model files can run code, and the
-manifest detects changes but does not prove who made them. Retraining on real data was not tested for
-this release.
+Restart in **shadow mode** and compare it with the old model. To roll back, restore the old settings.
+**Only load models you trust:** model files can run code, and the manifest detects changes but does not
+prove who made them.
 
 ## Update dependencies
 
 `requirements.lock` lists the exact versions in the image. To update it, install `requirements.txt` (but
 no test tools) and `NetfilterQueue` in a clean `python:3.12-slim` container with the packages from the
 Dockerfile's `deps` stage. Save the output of `pip freeze`, without the `+cpu` suffix on torch. Then run
-`make audit && make image && make security-test`. Keep `scikit-learn` at the version that saved the
+`make audit && make image && make release-check`. Keep `scikit-learn` at the version that saved the
 model, or retrain it.
 
 ## Release
 
 ```bash
-make image && make security-test    # everything must pass
+make image && make release-check    # everything must pass, including a check of a fresh clone
 make release                        # creates a verified ZIP outside the repository
 ```
 
