@@ -19,7 +19,7 @@ RUN python -m venv /venv \
 # ---- runtime ----
 FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PATH=/venv/bin:$PATH \
-    NGFW_AUDIT=/data/audit/audit.jsonl NGFW_STATE=sqlite NGFW_STATE_PATH=/data/state/cognisecure.db
+    NGFW_BIND=0.0.0.0 NGFW_AUDIT=/data/audit/audit.jsonl NGFW_STATE=sqlite NGFW_STATE_PATH=/data/state/cognisecure.db
 WORKDIR /app
 RUN apt-get update \
  && apt-get install -y --no-install-recommends nftables iproute2 tcpdump libnetfilter-queue1 tini \
@@ -41,4 +41,4 @@ STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=20s --timeout=5s --start-period=60s \
   CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
 ENTRYPOINT ["tini", "--"]
-CMD ["uvicorn", "ngfw.api.server:app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header"]
+CMD ["python", "-m", "ngfw.dataplane.supervisor"]

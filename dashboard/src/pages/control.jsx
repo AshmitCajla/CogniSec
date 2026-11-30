@@ -243,11 +243,13 @@ export function Response() {
   return (
     <div className="grid">
       <Card className="span-12" title="Automation level" sub="Guardrails apply in every mode. Scan and flood protections act without approval except in shadow mode.">
-        <Load of={summary}>{(s) => <div className="choices">{Object.entries(MODES).map(([mode, text]) => (
+        <Load of={summary}>{(s) => <><p className="notice">{s.ml_enforcement
+          ? 'AI verdicts can act on their own, within the mode below.'
+          : 'AI verdicts are recommendations. Their disruptive steps wait for your approval in every mode, because the model has not been validated on this network.'}</p><div className="choices">{Object.entries(MODES).map(([mode, text]) => (
           <button key={mode} className={`choice ${s.safety_mode === mode ? 'on' : ''}`} aria-pressed={s.safety_mode === mode} disabled={!can('admin') || s.safety_mode === mode}
             onClick={async () => { if (await ui.run(() => api(`/safety/mode?mode=${mode}`, { method: 'POST' }), { done: `Automation is now ${mode}.`,
               confirm: { title: `Switch to ${mode}?`, action: 'Switch', type: mode === 'autonomous' ? 'AUTONOMOUS' : undefined, safe: mode === 'shadow', body: text } })) summary.reload() }}>
-            <b>{words(mode)}{s.safety_mode === mode && ' (current)'}</b><span>{text}</span></button>))}</div>}</Load>
+            <b>{words(mode)}{s.safety_mode === mode && ' (current)'}</b><span>{text}</span></button>))}</div></>}</Load>
       </Card>
       {can('analyst') && <Card className="span-12" title="Waiting for approval">
         <Load of={approvals}>{(rows) => <Table caption="Pending approvals" rows={rows} rowKey={(p) => p.id} empty="Nothing is waiting for approval." columns={[

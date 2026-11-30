@@ -29,6 +29,10 @@ DESTRUCTIVE = {"isolate_internal_host", "revoke_user_sessions", "block_destinati
                "rate_limit_internal_host", "block_source_to_service"}
 
 
+# Playbook steps that change nothing on the network or for a user.
+HARMLESS = {"open_ticket", "notify", "add_watchlist", "capture_forensics"}
+
+
 @dataclass
 class Guardrails:
     protected_cidrs: list[str] = field(default_factory=lambda: ["10.30.0.0/24"])  # databases
@@ -118,7 +122,12 @@ class PendingAction:
 class SafetyController:
     MODES = ("shadow", "assisted", "autonomous")
 
-    def __init__(self, mode: str = "assisted", guardrails: Guardrails | None = None, store=None):
+    def __init__(self, mode: str = "assisted", guardrails: Guardrails | None = None, store=None,
+                 ml_trusted: bool = True):
+        # The bundled model is trained on synthetic traffic and can misjudge real traffic. Unless
+        # an operator has validated it on this network (NGFW_ML_ENFORCE=1), its verdicts are
+        # recommendations in every mode: disruptive steps wait for approval.
+        self.ml_trusted = ml_trusted
         self.mode = mode if mode in self.MODES else "assisted"
         self.guardrails = guardrails or Guardrails()
         self.store = store
@@ -127,7 +136,7 @@ class SafetyController:
         self.blocked_by_guardrail: deque = deque(maxlen=500)
         self.lock = threading.RLock()
 
-    def gate_rule(self, action: str, targets: list[str]) -> tuple[bool, str]:
+    def gate_rule(self, action: str, targets: list[str], ml: bool = False) -> tuple[bool, str]:
         """Decide whether a rule created outside a playbook may be installed.
 
         Every automated rule passes through here or :meth:`decide`, so ``shadow`` really means
@@ -136,6 +145,8 @@ class SafetyController:
         with self.lock:
             if self.mode == "shadow":
                 return False, "shadow mode: decision recorded, not enforced"
+            if ml and not self.ml_trusted:
+                return False, "recommendation only: the AI model has not been validated on this network"
             ok, why = self.guardrails.check_rule(action, targets)
             if not ok:
                 self.blocked_by_guardrail.append({"action": action, "target": ", ".join(targets), "reason": why,
@@ -154,7 +165,16 @@ class SafetyController:
         if not ok:
             self.blocked_by_guardrail.append({"action": action, "target": target, "reason": why, "ts": time.time()})
             return "skip", None
-        if self.mode == "assisted" and action in DESTRUCTIVE:
+        if (self.mode == "assisted" and action in DESTRUCTIVE) or (not self.ml_trusted and action not in HARMLESS):
+            for old in self.pending.values():       # one question per action and target
+                if old.status == "pending" and old.action == action \
+                        and self._target(action, old.params, old.event) == target \
+                        and time.time() - old.proposed_at < 3600:
+                    current = self._get(old.id)
+                    if current is not None and current.status == "pending":
+                        return "queue", old
+            if len(self.pending) > 5000:
+                self.pending = {k: v for k, v in self.pending.items() if v.status == "pending"}
             pa = PendingAction(id=f"appr-{uuid.uuid4().hex[:8]}", playbook=event.get("playbook_id", "?"),
                                action=action, params=params, event={k: event.get(k) for k in
                                ("flow_id", "label", "src_ip", "dst_ip", "user", "confidence")},

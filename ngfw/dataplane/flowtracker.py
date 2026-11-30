@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from ..data.schema import SEQ_LEN
 
 
+LATE_PACKET_S = 60.0
 MAX_PACKETS = 10_000      # a longer flow is scored in segments
 
 
@@ -50,6 +51,7 @@ class _Flow:
     gaps: list = field(default_factory=list)     # inter-arrival ms
     flags: Counter = field(default_factory=Counter)
     fins: int = 0
+    known: bool = True      # False if we cannot tell which side started the connection
 
 
 class FlowTracker:
@@ -57,6 +59,20 @@ class FlowTracker:
         self.idle_timeout_s = idle_timeout_s
         self.max_flows = max_flows
         self._flows: "OrderedDict[tuple, _Flow]" = OrderedDict()
+        self._closed: "OrderedDict[tuple, float]" = OrderedDict()   # recently finished, by 5-tuple
+
+    def _close(self, key: tuple, f: _Flow) -> dict | None:
+        del self._flows[key]
+        self._closed[key] = f.last
+        if len(self._closed) > 50_000:
+            self._closed.popitem(last=False)
+        return self._features(f) if f.known else None
+
+    def _late(self, p: Packet, key: tuple, rkey: tuple) -> bool:
+        """A last ACK or retransmission after a connection closed. It is not a new connection."""
+        if p.proto != "tcp" or (p.syn and not p.ack):
+            return False
+        return any(p.ts - self._closed.get(k, -1e18) < LATE_PACKET_S for k in (key, rkey))
 
     def observe(self, p: Packet) -> tuple[bool, dict | None]:
         """Record a packet. Returns (is_new_flow, completed_flow_features_or_None)."""
@@ -69,16 +85,29 @@ class FlowTracker:
             active_key = rkey
         else:
             f = self._flows.get(key)
+            if f is None and self._late(p, key, rkey):
+                return False, None
             if f is None:
                 if len(self._flows) >= self.max_flows:
                     self._flows.popitem(last=False)        # bound memory
-                f = _Flow(p.src, p.dst, p.dport, p.proto, p.ts, p.ts,
-                          win=p.window if p.proto == "tcp" else 0)
-                self._flows[key] = f
-                is_new = True
+                if p.proto == "tcp" and p.syn and p.ack:
+                    # A SYN-ACK is a server's reply: we missed the client's SYN. Recording the
+                    # server as the source could get the victim blocked instead of the attacker.
+                    f = _Flow(p.dst, p.src, p.sport, p.proto, p.ts, p.ts)
+                    self._flows[rkey] = f
+                    key, direction = rkey, -1
+                else:
+                    f = _Flow(p.src, p.dst, p.dport, p.proto, p.ts, p.ts,
+                              win=p.window if p.proto == "tcp" else 0)
+                    self._flows[key] = f
+                    direction = 1
+                    # With no SYN we joined partway through. Only a packet towards a well-known
+                    # port clearly comes from the client. Guessing wrong would blame the server.
+                    f.known = p.proto != "tcp" or p.syn or (p.dport < 1024 <= p.sport)
+                is_new = direction == 1 and f.known     # only a client's packet is an attempt
             else:
                 self._flows.move_to_end(key)
-            direction = 1
+                direction = 1
             active_key = key
 
         gap = (p.ts - f.last) * 1000 if f.sizes else 0.0
@@ -94,11 +123,10 @@ class FlowTracker:
 
         completed = None
         if len(f.sizes) >= MAX_PACKETS:         # one long flow must not use unlimited memory
-            completed = self._features(f)
-            del self._flows[active_key]
+            completed = self._features(f) if f.known else None
+            del self._flows[active_key]     # still open: later packets continue in a new segment
         elif p.proto == "tcp" and (p.rst or f.fins >= 2):
-            completed = self._features(f)
-            del self._flows[active_key]
+            completed = self._close(active_key, f)
         return is_new, completed
 
     def prune_idle(self, now: float) -> list[dict]:
@@ -106,10 +134,13 @@ class FlowTracker:
         out, dead = [], []
         for k, f in self._flows.items():
             if now - f.last >= self.idle_timeout_s:
-                out.append(self._features(f))
-                dead.append(k)
-        for k in dead:
-            del self._flows[k]
+                dead.append((k, f))
+        for k, f in dead:
+            done = self._close(k, f)
+            if done is not None:
+                out.append(done)
+        for k in [k for k, t in self._closed.items() if now - t >= LATE_PACKET_S]:
+            del self._closed[k]
         return out
 
     @property

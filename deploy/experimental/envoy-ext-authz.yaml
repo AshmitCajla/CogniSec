@@ -1,0 +1,92 @@
+# EXAMPLE, not ready to use: Envoy asks CogniSecure to authorise each request.
+# Replace every value marked CHANGE. The configuration syntax is tested; a live identity provider
+# and application are not.
+#
+# Order matters. (1) The Lua filter deletes every identity header the client sent. (2) jwt_authn
+# verifies the user's token and sets x-user from it. (3) CogniSecure looks up the role and decides.
+# x-cs-pep-token proves to CogniSecure that the request came from this proxy. It must equal
+# NGFW_PEP_TOKEN, so keep this file private.
+static_resources:
+  listeners:
+  - address: { socket_address: { address: 0.0.0.0, port_value: 8080 } }     # CHANGE: add TLS
+    filter_chains:
+    - filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: ingress
+          use_remote_address: true            # replaces any X-Forwarded-For the client sent
+          xff_num_trusted_hops: 0
+          skip_xff_append: false
+          normalize_path: true                # stops /x/../payroll from reaching the wrong policy
+          merge_slashes: true
+          path_with_escaped_slashes_action: REJECT_REQUEST
+          route_config:
+            virtual_hosts:
+            - name: app
+              domains: ["*"]
+              routes: [{ match: { prefix: "/" }, route: { cluster: app } }]
+          http_filters:
+          - name: envoy.filters.http.lua
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+              default_source_code:
+                inline_string: |
+                  local untrusted = {"x-user", "x-role", "x-device", "x-mfa", "x-original-method",
+                                     "x-cs-pep-token", "x-forwarded-for"}
+                  function envoy_on_request(handle)
+                    for _, name in ipairs(untrusted) do handle:headers():remove(name) end
+                    local ip = handle:streamInfo():downstreamDirectRemoteAddress()
+                    handle:headers():add("x-forwarded-for", (ip:gsub("^%[?(.-)%]?:%d+$", "%1")))
+                  end
+          - name: envoy.filters.http.jwt_authn
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.jwt_authn.v3.JwtAuthentication
+              providers:
+                idp:
+                  issuer: https://idp.example.com/                          # CHANGE
+                  audiences: [protected-app]                                # CHANGE
+                  remote_jwks:
+                    http_uri: { uri: "https://idp.example.com/jwks.json", cluster: idp, timeout: 5s }   # CHANGE
+                  claim_to_headers: [{ header_name: x-user, claim_name: sub }]
+              rules: [{ match: { prefix: "/" }, requires: { provider_name: idp } }]
+          - name: envoy.filters.http.ext_authz
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+              transport_api_version: V3
+              failure_mode_allow: false       # if CogniSecure is unavailable, deny (fail closed)
+              allowed_headers:
+                patterns: [{ exact: x-user }, { exact: x-forwarded-for }]
+              http_service:
+                server_uri: { uri: "http://api:8000", cluster: cognisecure, timeout: 1s }
+                path_prefix: /authz
+                authorization_request:
+                  headers_to_add: [{ key: x-cs-pep-token, value: CHANGE-to-NGFW_PEP_TOKEN }]
+          - name: envoy.filters.http.router
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+  - name: cognisecure
+    type: STRICT_DNS
+    load_assignment:
+      cluster_name: cognisecure
+      endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: api, port_value: 8000 } } } }] }]
+  - name: app                                                               # CHANGE: your application
+    type: STRICT_DNS
+    load_assignment:
+      cluster_name: app
+      endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: app, port_value: 8080 } } } }] }]
+  - name: idp
+    type: STRICT_DNS
+    load_assignment:
+      cluster_name: idp
+      endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: idp.example.com, port_value: 443 } } } }] }]
+    transport_socket:
+      name: envoy.transport_sockets.tls
+      typed_config:
+        "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+        sni: idp.example.com
+        common_tls_context:
+          validation_context:
+            trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
+            match_typed_subject_alt_names: [{ san_type: DNS, matcher: { exact: idp.example.com } }]

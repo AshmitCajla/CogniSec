@@ -71,12 +71,15 @@ def write_env(path: str, values: dict[str, str]) -> None:
 
 
 def load_env(path: str | None) -> None:
-    """Load a configuration file. Values already in the environment win."""
+    """Load a configuration file the operator named. It wins over existing variables.
+
+    Otherwise defaults (such as the image's data paths) could silently point a command at a
+    different database from the running service.
+    """
     if path:
         if not os.path.isfile(path):
             raise SetupError(f"{path} not found")
-        for k, v in read_env(path).items():
-            os.environ.setdefault(k, v)
+        os.environ.update(read_env(path))
 
 
 # ---------------------------------------------------------------------- configuration
@@ -93,6 +96,8 @@ def build_config(mode: str, mgmt: str, data_dir: str, protected: str = "", autom
         "NGFW_EXECUTE": "1" if live else "0",
         # Real deployments start by recording decisions only, until an operator changes it.
         "NGFW_MODE": automation or ("assisted" if mode == "demo" else "shadow"),
+        # The bundled model only fits synthetic traffic, so only the demo lets it act alone.
+        "NGFW_ML_ENFORCE": "1" if mode == "demo" else "0",
         "NGFW_SEGMENTATION": "monitor",
         "SIM_AUTOSTART": "1" if mode == "demo" else "0",
         "JWT_SECRET": secrets.token_hex(32),
@@ -296,6 +301,13 @@ def cmd_setup(a) -> int:
     cfg = build_config(mode, mgmt, a.data, protected, a.automation or "")
     if iface:
         cfg["CAP_IFACE"] = iface
+        cfg["NGFW_DATAPLANE"] = a.dataplane or "capture"
+    elif a.dataplane == "nfqueue":
+        cfg["NGFW_DATAPLANE"] = "nfqueue"
+    elif a.dataplane:
+        raise SetupError("--dataplane capture needs --interface")
+    if cfg.get("NGFW_DATAPLANE") == "nfqueue" and mode not in LINUX_ONLY:
+        raise SetupError("nfqueue inspects packets inline, so it needs host or gateway mode")
     print("\nStep 3. Sign-in and encryption\n  Secret keys are generated for you.")
     cfg["NGFW_COOKIE_SECURE"] = "0" if mode == "demo" else "1"
     if mode != "demo":
@@ -517,9 +529,9 @@ def cmd_run(a) -> int:
     problems = validate_startup()
     if problems:
         raise SetupError("refusing to start:\n  - " + "\n  - ".join(problems))
-    import uvicorn
-    uvicorn.run("ngfw.api.server:app", host=a.host, port=a.port, server_header=False, timeout_graceful_shutdown=20)
-    return 0
+    os.environ["NGFW_BIND"], os.environ["NGFW_PORT"] = a.host, str(a.port)
+    from .dataplane.supervisor import main as supervise
+    return supervise()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -541,6 +553,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--mgmt", help="management addresses or networks that are never blocked")
     p.add_argument("--protect", help="networks that automation must never block")
     p.add_argument("--interface", help="network interface to monitor")
+    p.add_argument("--dataplane", choices=["capture", "nfqueue"],
+                   help="capture (passive, the default with --interface) or nfqueue (inline)")
     p.add_argument("--automation", choices=["shadow", "assisted", "autonomous"])
     p.add_argument("--admin", help="administrator name")
     p.add_argument("--password-stdin", action="store_true", help="read the password from standard input")

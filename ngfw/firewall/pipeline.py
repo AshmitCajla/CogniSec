@@ -149,7 +149,7 @@ class NGFW:
         with self.process_lock:
             return {"configured": True, **self.drift.evaluate()}
 
-    def _auto_rule(self, **kw) -> dict:
+    def _auto_rule(self, ml: bool = False, **kw) -> dict:
         """The only way the pipeline may create a rule. Returns what really happened.
 
         ``enforcement`` is enforced | simulated | failed | suppressed; only the first two count
@@ -159,7 +159,7 @@ class NGFW:
             rule = Rule(**kw)
             if self.safety is not None:
                 # destination-only rules act on the destination; otherwise the source is affected
-                ok, why = self.safety.gate_rule(rule.action, [rule.src_ip or rule.dst_ip])
+                ok, why = self.safety.gate_rule(rule.action, [rule.src_ip or rule.dst_ip], ml=ml)
                 if not ok:
                     self.stats["suppressed"] += 1
                     return {"enforcement": "suppressed", "enforcement_detail": why}
@@ -354,14 +354,15 @@ class NGFW:
                     else:
                         ev["enforcement"] = ("awaiting_approval" if "awaiting_approval" in states else "suppressed")
                 else:
-                    ev.update(self._auto_rule(action="BLOCK", src_ip=src, dst_ip=dst, reason=f"{det.label} (policy)",
+                    ev.update(self._auto_rule(ml=True, action="BLOCK", src_ip=src, dst_ip=dst,
+                                              reason=f"{det.label} (policy)",
                                               source="rl", ttl_seconds=1800))
             elif action == "BLOCK":  # segmentation / threat-intel enforcement
                 reason = "threat-intel match" if ev.get("threat_intel") else f"{det.label} (segmentation)"
                 ev.update(self._auto_rule(action="BLOCK", src_ip=src, dst_ip=dst, reason=reason, ttl_seconds=3600,
                                           source="intel" if ev.get("threat_intel") else "segmentation"))
             elif action == "RATE_LIMIT":
-                ev.update(self._auto_rule(action="RATE_LIMIT", src_ip=src, reason=f"{det.label} (policy)",
+                ev.update(self._auto_rule(ml=True, action="RATE_LIMIT", src_ip=src, reason=f"{det.label} (policy)",
                                           source="rl", ttl_seconds=600))
             elif action == "MONITOR":
                 self.stats["monitored"] += 1

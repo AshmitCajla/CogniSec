@@ -90,6 +90,26 @@ def test_flow_tracker_provides_window_and_sequence():
     assert sum(d is not None for d in done) == 1            # a long flow is segmented, not unbounded
 
 
+def test_missed_syn_does_not_make_the_server_the_source():
+    from ngfw.dataplane.flowtracker import FlowTracker, Packet
+    t = FlowTracker()
+    new, _ = t.observe(Packet(1.0, "server", "client", 80, 5000, "tcp", 60, syn=True, ack=True))
+    assert not new                                  # a reply is not a connection attempt by the server
+    t.observe(Packet(1.01, "client", "server", 5000, 80, "tcp", 52, ack=True))
+    _, f = t.observe(Packet(1.02, "client", "server", 5000, 80, "tcp", 40, rst=True))
+    assert (f["src_ip"], f["dst_ip"], f["dst_port"]) == ("client", "server", 80)
+    assert f["packet_sizes"] == [-60.0, 52.0, 40.0]
+
+
+@pytest.mark.parametrize("iface", ["-w", "eth0;id", "a b", "$(id)", ""])
+def test_capture_interface_cannot_inject_options(iface):
+    from ngfw.capture.live import command
+    with pytest.raises(SystemExit):
+        command(iface, "")
+    cmd = command("eth0", "-z /bin/sh")
+    assert cmd.index("--") < cmd.index("-z")        # filter text can never become a tcpdump option
+
+
 def test_pcap_ipv4_ipv6_sizes_port_reuse_and_malformed(tmp_path):
     scapy = pytest.importorskip("scapy.all")
     from ngfw.capture.pcap_flows import extract

@@ -56,7 +56,7 @@ def _setup_nft(cmds: list[str]) -> None:
             raise SystemExit(f"could not install the inspection queue, so nothing would be inspected: {c} ({e})")
 
 
-def _parse(ip) -> "object | None":
+def _parse(ip, ts: float | None = None) -> "object | None":
     """scapy IP packet -> dataplane.Packet (TCP/UDP only)."""
     from scapy.layers.inet import IP, TCP, UDP
     from scapy.layers.inet6 import IPv6
@@ -64,19 +64,23 @@ def _parse(ip) -> "object | None":
     from .flowtracker import Packet
     if IP in ip:
         i = ip[IP]
+        size = int(i.len or len(i))
     elif IPv6 in ip:
         i = ip[IPv6]
+        size = 40 + int(i.plen or len(i) - 40)
     else:
         return None
+    ts = time.time() if ts is None else ts
+    # ``size`` comes from the IP header: it has no link-layer header and survives a short capture
     if TCP in ip:
         l4, proto = ip[TCP], "tcp"
         fl = int(l4.flags)
-        return Packet(time.time(), i.src, i.dst, int(l4.sport), int(l4.dport), proto, int(len(ip)),
+        return Packet(ts, i.src, i.dst, int(l4.sport), int(l4.dport), proto, size,
                       syn=bool(fl & 0x02), ack=bool(fl & 0x10), rst=bool(fl & 0x04),
                       fin=bool(fl & 0x01), psh=bool(fl & 0x08), window=int(l4.window))
     if UDP in ip:
         l4 = ip[UDP]
-        return Packet(time.time(), i.src, i.dst, int(l4.sport), int(l4.dport), "udp", int(len(ip)))
+        return Packet(ts, i.src, i.dst, int(l4.sport), int(l4.dport), "udp", size)
     return None
 
 
@@ -118,6 +122,7 @@ def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cove
     from ..soar.safety import Guardrails, SafetyController
     from ..state.store import RedisStore, SQLiteStore, make_store
     from ..firewall.protections import ProtectionConfig, ProtectionEngine
+    from .flowtracker import FlowTracker
     from .inline import VERDICT_ACCEPT, InlineEngine
 
     mode = mode or os.getenv("NGFW_FW_MODE", "forward")
@@ -141,12 +146,14 @@ def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cove
             safety.mode = saved
 
     sync_mode()
-    fw = Enforcer(backend="nftables", execute=True, mode=mode, store=store)
+    # A short cache, so an unblock made in the API process reaches this one quickly
+    fw = Enforcer(backend="nftables", execute=True, mode=mode, store=store, cache_ttl=0.25)
     _setup_nft(build_queue_rules(mode, queue_num))                    # creates the priority-0 queue chain
     ml_url = os.getenv("NGFW_INLINE_ML_POST")
     on_flow = _ml_poster(ml_url) if ml_url else None
     engine = InlineEngine(enforcer=fw, protection=ProtectionEngine(ProtectionConfig.from_env()), on_flow=on_flow,
-                          safety=safety)
+                          safety=safety,
+                          tracker=FlowTracker(idle_timeout_s=float(os.getenv("NGFW_FLOW_IDLE", "15"))))
 
     lock = threading.Lock()         # packets and housekeeping share the flow table
 
@@ -178,6 +185,11 @@ def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cove
             log.warning("packet cb error: %s", e)
             pkt.accept()
 
+    def stop(*_):
+        raise KeyboardInterrupt
+
+    import signal
+    signal.signal(signal.SIGTERM, stop)
     nfq = NetfilterQueue()
     nfq.bind(queue_num, cb)
     log.info("inline data plane bound to NFQUEUE %d (mode=%s)", queue_num, mode)

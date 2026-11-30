@@ -1,0 +1,28 @@
+# EXPERIMENTAL AND NOT FUNCTIONAL: these workers read flows from Redis, but no CogniSecure
+# component publishes flows there, so they stay idle. Kept for development only.
+# See "Scaling" in docs/ARCHITECTURE.md. Never use this for protection.
+#   REDIS_PASSWORD=$(openssl rand -hex 24) docker compose -f deploy/experimental/workers.yml up
+services:
+  redis:
+    image: redis:7-alpine
+    # noeviction: evicting keys could silently delete firewall rules
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction"]
+    environment: { REDIS_PASSWORD: "${REDIS_PASSWORD:?set REDIS_PASSWORD}" }
+    volumes: ["redis:/data"]
+    networks: [internal]
+  worker:
+    image: cognisecure/ngfw:1.2.0
+    command: ["python", "-m", "ngfw.serving.worker"]
+    depends_on: [redis]
+    environment:
+      NGFW_STATE: redis
+      NGFW_BUS: redis
+      NGFW_BACKEND: dryrun
+      NGFW_MODE: shadow
+      REDIS_URL: "redis://:${REDIS_PASSWORD}@redis:6379/0"
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal]
+networks: { internal: { internal: true } }
+volumes: { redis: {} }

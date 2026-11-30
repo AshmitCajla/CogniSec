@@ -1,24 +1,19 @@
-# TLS terminator for the CogniSecure API.
-#
-# - SITE_ADDRESS=localhost (default): Caddy serves HTTPS with its own internal CA (self-signed),
-#   fine for a lab/box demo. Clients trust it by importing Caddy's root, or with -k for curl.
-# - SITE_ADDRESS=ngfw.example.com: Caddy obtains a real Let's Encrypt certificate automatically
-#   (the host must be publicly reachable on 80/443 for the ACME challenge).
-#
-# The API stays on the internal compose network; only Caddy is exposed on 443.
+# HTTPS in front of the API.
+#   SITE_ADDRESS=localhost         uses Caddy's own certificate authority; trust its root in your browser
+#   SITE_ADDRESS=ngfw.example.com  gets a public certificate (ports 80 and 443 must be reachable)
+#   For your own certificate, add this inside the site block:  tls /path/cert.pem /path/key.pem
+{
+	admin off
+}
 
 {$SITE_ADDRESS} {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+	# /authz is for the Envoy policy check and /metrics is for Prometheus. Both use the internal network.
+	@internal path /authz /authz/* /metrics
+	respond @internal 404
 	encode gzip
-	# Security headers for the dashboard/API.
-	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-		X-Content-Type-Options "nosniff"
-		X-Frame-Options "DENY"
-		Referrer-Policy "no-referrer"
-		-Server
-	}
-	reverse_proxy api:8000 {
-		health_uri /healthz
-		health_interval 10s
-	}
+	header -Server
+	reverse_proxy {$UPSTREAM}
 }

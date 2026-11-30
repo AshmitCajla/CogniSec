@@ -1,17 +1,27 @@
+# Demo on one computer: synthetic traffic, no changes to your network, reachable only from here.
+#   docker compose build
+#   docker compose run --rm cognisecure python -m ngfw.cli create-user admin
+#   docker compose up -d          then open http://localhost:8000
 services:
-  ngfw:
+  cognisecure:
     build: .
-    image: cognisecure/ngfw:latest
-    ports: ["8000:8000"]
+    image: cognisecure/ngfw:1.2.0
+    ports: ["127.0.0.1:8000:8000"]
     environment:
-      SIM_AUTOSTART: "1"          # built-in traffic simulator for demos
-      SIM_RATE: "25"              # flows per second
-      NGFW_BACKEND: dryrun        # set "nftables" (+ privileged, host network) to enforce for real
-      NGFW_SEGMENTATION: monitor  # or "enforce"
-      NGFW_AUDIT: /app/artifacts/audit/audit.jsonl
-      # SPLUNK_HEC_URL: https://splunk:8088/services/collector/event
-      # SPLUNK_HEC_TOKEN: ...
-      # ELASTIC_URL: http://elasticsearch:9200/cognisecure/_doc
-      # ALERT_WEBHOOK_URL: https://hooks.slack.com/services/...
-    volumes:
-      - ./artifacts/audit:/app/artifacts/audit
+      NGFW_ENV: dev
+      NGFW_BACKEND: dryrun
+      NGFW_MODE: assisted
+      NGFW_ML_ENFORCE: "1"        # demo only: the model suits this synthetic traffic, not real networks
+      SIM_AUTOSTART: "1"
+    volumes: ["demo-data:/data"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: 3g
+    cpus: 2
+    stop_grace_period: 30s
+    restart: unless-stopped
+volumes:
+  demo-data:

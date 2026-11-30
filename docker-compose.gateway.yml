@@ -1,0 +1,51 @@
+# REAL NETWORK DEPLOYMENT (Linux only). This shares the machine's network, and with a host or
+# gateway configuration it changes the machine's firewall.
+# READ docs/NETWORK_DEPLOYMENT.md FIRST, and have console access ready.
+#
+# One file covers watching an interface, protecting one machine and protecting a network.
+# The choice is in .env, made by setup:
+#   docker compose -f docker-compose.gateway.yml build
+#   docker run --rm -it --network host --user "$(id -u):$(id -g)" -v "$PWD:/out" cognisecure/ngfw:1.2.0 \
+#     python -m ngfw.cli setup --docker --mode gateway --interface eth1 \
+#       --data /var/lib/cognisecure --no-user --env /out/.env
+#   docker compose -f docker-compose.gateway.yml run --rm cognisecure python -m ngfw.cli doctor
+#   docker compose -f docker-compose.gateway.yml run --rm cognisecure python -m ngfw.cli create-user admin
+#   docker compose -f docker-compose.gateway.yml up -d
+#
+# Emergency stop:  docker compose -f docker-compose.gateway.yml exec cognisecure \
+#                    python -m ngfw.cli emergency-stop
+# Last resort:     stop the container, then run  sudo nft delete table inet cognisecure
+#
+# IP forwarding is your decision. Nothing here turns it on.
+services:
+  cognisecure:
+    build: .
+    image: cognisecure/ngfw:1.2.0
+    network_mode: host
+    user: "0:0"                             # nft, tcpdump and NFQUEUE need root, with only these rights:
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    env_file: [.env]
+    environment:
+      NGFW_BIND: 127.0.0.1                  # reached only through Caddy below
+      JSON_LOGS: "1"
+    volumes: ["gateway-data:/var/lib/cognisecure"]
+    pids_limit: 512
+    mem_limit: 3g
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.8-alpine
+    network_mode: host
+    depends_on: { cognisecure: { condition: service_healthy } }
+    environment: { SITE_ADDRESS: "${SITE_ADDRESS:-localhost}", UPSTREAM: "127.0.0.1:8000" }
+    volumes: ["./deploy/Caddyfile:/etc/caddy/Caddyfile:ro", "gateway-caddy:/data"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: 256m
+    restart: unless-stopped
+volumes: { gateway-data: {}, gateway-caddy: {} }

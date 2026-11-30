@@ -1,0 +1,136 @@
+{{- $secret := required "existingSecret is required: create the Secret first, then pass its name" .Values.existingSecret }}
+{{- $name := .Release.Name }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}-data
+  annotations: { helm.sh/resource-policy: keep }     # uninstalling must not delete the audit log
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources: { requests: { storage: {{ .Values.persistence.size }} } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: { app.kubernetes.io/name: cognisecure, app.kubernetes.io/instance: {{ $name }} }
+spec:
+  # State and the audit log are on one volume with a single writer, so this cannot scale out.
+  # Recreate stops the old pod first; two pods must never share the volume.
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: cognisecure, app.kubernetes.io/instance: {{ $name }} }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: cognisecure, app.kubernetes.io/instance: {{ $name }} }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: cognisecure
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports: [{ name: http, containerPort: 8000 }]
+          env:
+            {{- range $k, $v := .Values.config.extraEnv }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+            # Listed last so extraEnv cannot turn enforcement on: a pod does not own the node's network.
+            - { name: NGFW_ENV, value: prod }
+            - { name: NGFW_STATE, value: sqlite }
+            - { name: NGFW_BACKEND, value: dryrun }
+            - { name: NGFW_EXECUTE, value: "0" }
+            - { name: NGFW_MODE, value: {{ .Values.config.mode | quote }} }
+            - { name: NGFW_SEGMENTATION, value: {{ .Values.config.segmentation | quote }} }
+            - { name: NGFW_BIND, value: "0.0.0.0" }
+            - { name: JSON_LOGS, value: "1" }
+            {{- range list "JWT_SECRET" "NGFW_AUDIT_KEY" "NGFW_METRICS_TOKEN" }}
+            - name: {{ . }}
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: {{ . }} } }
+            {{- end }}
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+          # Loading the model takes a while. Being unready (for example, if state is failing) must
+          # not restart the pod, so liveness checks only that the process responds.
+          startupProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 5, failureThreshold: 36 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 20, timeoutSeconds: 5 }
+          readinessProbe: { httpGet: { path: /readyz, port: http }, periodSeconds: 10, timeoutSeconds: 5 }
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: {{ $name }}-data }
+        - name: tmp
+          emptyDir: { sizeLimit: 1Gi }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: {{ $name }} }
+spec:
+  type: ClusterIP
+  selector: { app.kubernetes.io/name: cognisecure, app.kubernetes.io/instance: {{ $name }} }
+  ports: [{ name: http, port: 80, targetPort: http }]
+{{- if .Values.networkPolicy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: {{ $name }} }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: cognisecure, app.kubernetes.io/instance: {{ $name }} }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        {{- range prepend .Values.networkPolicy.clientNamespaces .Values.networkPolicy.ingressNamespace }}
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ . }} } }
+        {{- end }}
+      ports: [{ port: http }]
+  egress:
+    - ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    {{- with .Values.networkPolicy.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}
+{{- if .Values.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  {{- with .Values.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls:
+    - hosts: [{{ .Values.ingress.host }}]
+      secretName: {{ required "ingress.tlsSecret is required: the console works only over HTTPS" .Values.ingress.tlsSecret }}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          # Only the console and its API. /metrics and /authz stay inside the cluster.
+          {{- range list "/api" "/ws" "/assets" }}
+          - path: {{ . }}
+            pathType: Prefix
+            backend: { service: { name: {{ $name }}, port: { name: http } } }
+          {{- end }}
+          - path: /
+            pathType: Exact
+            backend: { service: { name: {{ $name }}, port: { name: http } } }
+{{- end }}

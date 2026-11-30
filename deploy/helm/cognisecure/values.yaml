@@ -1,48 +1,36 @@
 image:
   repository: cognisecure/ngfw
-  tag: latest
+  tag: "1.2.0"
   pullPolicy: IfNotPresent
 
-api:
-  replicas: 1
-  service: { type: ClusterIP, port: 80 }
-  resources:
-    requests: { cpu: "500m", memory: "1Gi" }
-    limits: { cpu: "2", memory: "3Gi" }
-
-worker:
-  enabled: true
-  replicas: 3
-  onnx: true
-  gnn: false
-  resources:
-    requests: { cpu: "500m", memory: "768Mi" }
-    limits: { cpu: "1500m", memory: "2Gi" }
-  autoscaling:
-    enabled: true
-    minReplicas: 2
-    maxReplicas: 10
-    targetCPUUtilizationPercentage: 70
-
-redis:
-  enabled: true          # set false to point at an external managed Redis
-  url: ""                # e.g. redis://managed-redis:6379/0
+# Create this Secret before installing (see docs/KUBERNETES_DEPLOYMENT.md). Required keys:
+# JWT_SECRET, NGFW_AUDIT_KEY, NGFW_METRICS_TOKEN. Secrets are never stored in this chart.
+existingSecret: ""
 
 config:
-  mode: assisted         # shadow | assisted | autonomous
-  backend: dryrun        # nftables to enforce
-  segmentation: monitor
-  jsonLogs: true
-  env: prod
+  mode: shadow              # shadow | assisted | autonomous
+  segmentation: monitor     # monitor | enforce (with this chart, rules are only simulated)
+  extraEnv: {}              # more non-secret NGFW_* settings
 
-secrets:
-  jwtSecret: "change-me-in-prod"
-  bootstrapAdmin: "admin:change-me"
+persistence:
+  size: 10Gi
+  storageClass: ""          # blank uses the cluster's default
+
+resources:
+  requests: { cpu: 500m, memory: 1Gi }
+  limits: { cpu: "2", memory: 3Gi }
 
 ingress:
-  enabled: true
+  enabled: false
   className: nginx
-  host: soc.cognisecure.local
+  host: ngfw.example.com
+  tlsSecret: ""             # required when ingress is enabled
+  annotations: {}
 
-monitoring:
-  serviceMonitor: true   # requires the Prometheus Operator
+networkPolicy:
+  enabled: true             # needs a network plugin that enforces NetworkPolicy
+  ingressNamespace: ingress-nginx
+  # Namespaces whose collectors or Prometheus may connect directly
+  clientNamespaces: []
+  # Outbound access is denied except DNS. Add rules for SIEM, OIDC or threat feeds if you use them.
+  extraEgress: []

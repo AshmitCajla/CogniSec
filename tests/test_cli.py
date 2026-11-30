@@ -69,11 +69,24 @@ def test_interactive_wizard_can_be_cancelled(tmp_path):
 
 def test_validate_reports_bad_settings(made):
     env, _ = made
+    with open(env, "a") as f:
+        f.write("NGFW_MODE=yolo\nJWT_SECRET=secret\nNGFW_PROTECTED_CIDRS=nope\n")
     os.chmod(env, 0o644)
-    r = cli("validate", "--env", env, NGFW_MODE="yolo", JWT_SECRET="secret", NGFW_PROTECTED_CIDRS="nope")
+    r = cli("validate", "--env", env)
     assert r.returncode == 1
     for text in ("NGFW_MODE", "JWT_SECRET", "NGFW_PROTECTED_CIDRS", "chmod 600"):
         assert text in r.stdout
+
+
+def test_named_configuration_wins_over_the_environment(made, tmp_path):
+    env, _ = made
+    other = str(tmp_path / "other.db")
+    assert cli("create-user", "second", "--env", env, "--password-stdin", stdin=PW + "\n",
+               NGFW_STATE_PATH=other).returncode == 0
+    from ngfw.security.auth import Identity
+    from ngfw.state.store import SQLiteStore
+    assert not os.path.exists(other)
+    assert len(Identity(SQLiteStore(read_env(env)["NGFW_STATE_PATH"])).users()) == 2
 
 
 def test_backup_restore_and_password_recovery(made, tmp_path):

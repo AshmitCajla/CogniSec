@@ -149,7 +149,8 @@ def _build() -> NGFW:
             raise HTTPException(503, f"No trained model in {MODEL_DIR}. Run: python -m scripts.train")
         eng = DetectionEngine.load(MODEL_DIR)
         store = state["store"]
-        safety = SafetyController(mode=os.getenv("NGFW_MODE", "assisted"), guardrails=Guardrails.from_env(), store=store)
+        safety = SafetyController(mode=os.getenv("NGFW_MODE", "assisted"), guardrails=Guardrails.from_env(), store=store,
+                                  ml_trusted=os.getenv("NGFW_ML_ENFORCE", "0") == "1")
         intel = ThreatIntel(store=store)
         if os.getenv("INTEL_STATIC") or os.getenv("TAXII_URL") or os.getenv("MISP_URL"):
             intel.start()
@@ -306,6 +307,7 @@ def summary() -> dict:
                   "test": {k: n.engine.metrics.get("test", {}).get(k) for k in
                            ("accuracy", "macro_f1", "false_positive_rate", "detection_rate")}}
     s["safety_mode"] = n.safety.mode if n.safety else "off"
+    s["ml_enforcement"] = bool(n.safety and n.safety.ml_trusted)
     s["intel_blocks"] = n.stats.get("intel_blocks", 0)
     s["pending_approvals"] = len(n.safety.list_pending()) if n.safety else 0
     s["state_backend"] = os.getenv("NGFW_STATE", "memory")
