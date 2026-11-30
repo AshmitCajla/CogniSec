@@ -139,7 +139,11 @@ def dialog(pg):
 
 
 def toast(pg, text):
-    expect(pg.locator(".toast").filter(has_text=text).first).to_be_visible()
+    try:
+        expect(pg.locator(".toast").filter(has_text=text).first).to_be_visible()
+    except AssertionError:
+        raise AssertionError(f"no message with {text!r}; shown: {pg.locator('.toast').all_inner_texts()}; "
+                             f"dialogs: {pg.get_by_role('dialog').all_inner_texts()}") from None
 
 
 def admin_token():
@@ -270,7 +274,7 @@ def test_emergency_stop_and_resume_need_typed_confirmation(open_as):
     go.click()
     expect(pg.locator("header.topbar")).to_contain_text("Stopped (emergency)")
     expect(row(pg, "Firewall rules", "203.0.113.77")).to_contain_text("emergency stop")
-    expect(row(pg, "Rule states", "emergency stop")).to_contain_text("1")
+    expect(row(pg, "Rule states", "an administrator stopped all enforcement")).to_contain_text("1")
     time.sleep(5)                           # background work must not undo it
     assert call("/firewall/status", token=t)["suspended"] is True
     pg.get_by_role("button", name="Resume enforcement").click()
@@ -330,7 +334,7 @@ def test_long_lists_are_paged(open_as):
 def test_alert_is_investigated_and_shown_in_the_timeline(open_as):
     pg = open_as("ann", "threats")
     pg.get_by_label("Search").fill(SCANNER)
-    pg.get_by_label("Type", exact=True).select_option("PORTSCAN")
+    pg.get_by_role("combobox", name="Type").select_option("PORTSCAN")
     table(pg, "Alerts").locator("tbody tr").first.get_by_role("button").first.click()
     d = dialog(pg)
     expect(d).to_contain_text("port scan")

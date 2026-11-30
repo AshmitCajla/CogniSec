@@ -31,6 +31,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from ..audit import AuditLog
+from ..data.features import INPUTS as LIVE_INPUTS
 from ..data.schema import SEQ_CHANNELS, SEQ_LEN, TABULAR_FEATURES
 from .. import __version__
 from ..firewall.enforcer import Rule, RuleError
@@ -208,6 +209,9 @@ MAX_FEATURES = 256
 MAX_STR = 256               # ip/user/device/flow_id length cap
 
 
+ACCEPTED_FEATURES = LIVE_INPUTS | set(TABULAR_FEATURES)
+
+
 class FlowIn(BaseModel):
     flow_id: str | None = Field(None, max_length=MAX_STR)
     src_ip: str = Field(max_length=MAX_STR)
@@ -216,7 +220,7 @@ class FlowIn(BaseModel):
     user: str = Field("-", max_length=MAX_STR)
     device: str | None = Field(None, max_length=MAX_STR)
     ts: float | None = None
-    features: dict[str, float] = Field(default_factory=dict, description=f"any of {TABULAR_FEATURES}")
+    features: dict[str, float] = Field(default_factory=dict, description=f"any of {sorted(LIVE_INPUTS | set(TABULAR_FEATURES))}")
     packet_sizes: list[float] | None = Field(None, max_length=MAX_SEQ_LEN,
                                              description="signed sizes of first packets (+client, -server)")
     packet_iats_ms: list[float] | None = Field(None, max_length=MAX_SEQ_LEN)
@@ -302,7 +306,7 @@ def ingest(flows: list[FlowIn], principal=Depends(require_ingest)) -> list[dict]
         raise HTTPException(status_code=413, detail=f"too many flows (max {MAX_FLOWS_PER_REQUEST} per request)")
     rows, seqs = [], np.zeros((len(flows), SEQ_LEN, SEQ_CHANNELS), np.float32)
     for i, f in enumerate(flows):
-        known = {k: v for k, v in f.features.items() if k in TABULAR_FEATURES}
+        known = {k: v for k, v in f.features.items() if k in ACCEPTED_FEATURES}
         rows.append({**known, "flow_id": f.flow_id or f"api-{int(time.time() * 1e6)}-{i}", "src_ip": f.src_ip,
                      "dst_ip": f.dst_ip, "dst_port": f.dst_port, "user": f.user, "device": f.device or f.src_ip,
                      "ts": f.ts or time.time(), "outcome": f.outcome, "dns_query": f.dns_query})

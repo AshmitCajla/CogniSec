@@ -54,6 +54,9 @@ PROVENANCE: "OrderedDict[str, str]" = OrderedDict([
     ("ctx_dns_names", "distinct DNS names asked for in those 60 s"),
 ])
 FEATURES = list(PROVENANCE)
+# Raw flow fields that build() reads. The API must pass every one of them through.
+INPUTS = frozenset({"duration_ms", "fwd_pkts", "bwd_pkts", "fwd_data_bytes", "bwd_data_bytes", "fwd_bytes", "bwd_bytes",
+                    "iat_mean_ms", "iat_std_ms", "iat_max_ms", "rst_cnt", "fin_cnt", "psh_cnt", "proto_tcp", "proto_udp"})
 LOG_FEATURES = {f for f in FEATURES if f not in {"psh_ratio", "proto_udp", "ctx_failed_ratio", "dns_name_entropy"}
                 and not f.startswith("outcome_")}
 

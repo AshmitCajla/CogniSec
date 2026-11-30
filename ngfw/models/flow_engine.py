@@ -63,6 +63,9 @@ class FlowEngine:
         rows = []
         with self.lock:
             for r in df.to_dict("records"):
+                # Flows in one batch can have different fields, and the table fills the gaps with NaN.
+                # Drop those, so "not reported" is handled as in a batch of one.
+                r = {k: v for k, v in r.items() if v == v}
                 q = r.get("dns_query")
                 rows.append(self.builder.build(str(r["src_ip"]), str(r["dst_ip"]), int(r.get("dst_port") or 0),
                                                float(r.get("ts") or time.time()), r, r.get("outcome"),

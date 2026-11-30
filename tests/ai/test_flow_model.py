@@ -41,6 +41,25 @@ def test_no_feature_can_identify_a_host_tool_or_lab():
     assert set(F.PROVENANCE) == set(F.FEATURES) and all(F.PROVENANCE.values())
 
 
+def test_the_api_passes_through_everything_the_features_need():
+    class Spy(dict):
+        read = set()
+
+        def get(self, k, d=None):
+            Spy.read.add(k)
+            return super().get(k, d)
+
+        def __contains__(self, k):
+            Spy.read.add(k)
+            return super().__contains__(k)
+    for f in ({**BASE}, {"proto_udp": 1, "fwd_bytes": 5}, {"proto_tcp": 1, "bwd_pkts": 1, "rst_cnt": 1}):
+        for outcome in (None, "established"):
+            F.FeatureBuilder().build("a", "b", 1, 1000, Spy(f), outcome)
+    assert Spy.read == F.INPUTS
+    from ngfw.api.server import ACCEPTED_FEATURES
+    assert F.INPUTS <= ACCEPTED_FEATURES
+
+
 def test_addresses_ports_and_header_sizes_do_not_change_the_features():
     def build(src, dst, port, **extra):
         b = F.FeatureBuilder()
@@ -82,7 +101,10 @@ def test_pcap_live_and_api_paths_give_identical_features(tmp_path, api, engine):
     from ngfw.capture.pcap_flows import extract
     from ngfw.dataplane.flowtracker import FlowTracker
     from ngfw.dataplane.nfqueue import classify
-    E, IP, T, U = (lambda: scapy.Ether(src="02:00:00:00:00:01", dst="02:00:00:00:00:02")), scapy.IP, scapy.TCP, scapy.UDP
+    E, IP, U = (lambda: scapy.Ether(src="02:00:00:00:00:01", dst="02:00:00:00:00:02")), scapy.IP, scapy.UDP
+
+    def T(**kw):        # real packets have options, so header sizes cannot be guessed
+        return scapy.TCP(options=[("NOP", None), ("NOP", None), ("Timestamp", (1, 2))], **kw)
     c, s = dict(src="10.0.0.5", dst="10.0.0.9"), dict(src="10.0.0.9", dst="10.0.0.5")
     packets, t = [], 1000.0
     for n in range(4):
@@ -125,6 +147,38 @@ def test_pcap_live_and_api_paths_give_identical_features(tmp_path, api, engine):
     r = api.post("/api/v1/flows", json=sent, headers=api.tok["collector"])
     assert r.status_code == 200, r.text
     np.testing.assert_allclose(seen[0], F.transform(want), rtol=1e-5, atol=1e-5)
+
+
+def test_flows_with_different_fields_in_one_batch_stay_correct(api):
+    """Batching them used to turn missing values into NaN. That broke the live event feed and
+    behaviour baselines, marked flows as encrypted, and changed the model's inputs."""
+    n, seen = api.server.ngfw(), []
+    n.audit_benign_rate = 1.0       # so that every flow is also written to the audit log
+    real = n.engine.observe
+    n.engine.observe = lambda df: seen.append(real(df)) or seen[-1]
+    full = {"src_ip": "10.10.1.5", "dst_ip": "10.20.0.1", "dst_port": 80, "user": "ann", "ts": 1000.0, "outcome": "established",
+            "features": {**BASE, "fwd_bytes": 900, "bwd_bytes": 4000, "is_encrypted": 0}}
+    sparse = {"src_ip": "10.10.1.6", "dst_ip": "10.20.0.1", "dst_port": 80, "user": "bob", "ts": 1000.0,
+              "features": {"proto_tcp": 1, "fwd_pkts": 5, "fwd_bytes": 1000}}
+    minimal = {"src_ip": "10.10.1.7", "dst_ip": "10.20.0.1", "dst_port": 80, "user": "cat", "ts": 1000.0, "features": {}}
+    together = api.post("/api/v1/flows", json=[full, sparse, minimal], headers=api.tok["collector"])
+    json.loads(together.text, parse_constant=lambda c: pytest.fail(f"{c} is not valid JSON"))
+    n.engine.builder = F.FeatureBuilder()
+    for f in (full, sparse, minimal):
+        api.post("/api/v1/flows", json=[f], headers=api.tok["collector"])
+    np.testing.assert_allclose(seen[0], np.concatenate(seen[1:4]))      # batching must not change the inputs
+    assert [e["encrypted"] for e in together.json()] == [False] * 3
+    for user in ("ann", "bob", "cat"):
+        p = n.ueba.profile(user)
+        assert np.isfinite([p.bytes_mean, p.bytes_var, p.risk]).all()
+    json.dumps(list(n.events), allow_nan=False)
+    with api.websocket_connect("/ws/events", headers=api.tok["viewer"]) as ws:
+        json.loads(ws.receive_text(), parse_constant=lambda c: pytest.fail(f"{c} is not valid JSON"))
+    with open(api.server.AUDIT) as log:
+        lines = log.readlines()
+    assert len(lines) >= 6
+    for line in lines:
+        json.loads(line, parse_constant=lambda c: pytest.fail(f"{c} is not valid JSON"))
 
 
 def test_blocked_and_trusted_flows_still_count_as_context(api):

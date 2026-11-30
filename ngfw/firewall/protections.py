@@ -361,7 +361,7 @@ class ProtectionEngine:
             found.append(flood)
             if failed is not None:
                 found.append(self._slow_scan(src, dst, port, failed, ts))
-        if dns_query and port == 53:
+        if isinstance(dns_query, str) and dns_query and port == 53:
             found.append(self._dns(st, dns_query, ts))
         order = {"BLOCK": 0, "RATE_LIMIT": 1, "MONITOR": 2}
         return min((v for v in found if v), key=lambda v: order[v.action], default=None)

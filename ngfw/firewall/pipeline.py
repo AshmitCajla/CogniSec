@@ -198,6 +198,10 @@ class NGFW:
         if len(df) == 0:
             return []
         df = df.reset_index(drop=True)
+        raw = df        # the flow model needs to know which values were never reported
+        # A gap is NaN. It is not valid JSON, counts as true, and would stay in running averages.
+        numeric = df.select_dtypes("number").columns
+        df = df.assign(**{c: df[c].fillna(0.0) for c in numeric})
         seqs = seqs if seqs is not None else np.zeros((len(df), SEQ_LEN, SEQ_CHANNELS), np.float32)
         t0 = time.perf_counter()
         # 0) admin allowlist: trusted sources are never blocked or inspected for enforcement
@@ -225,7 +229,7 @@ class NGFW:
         X = None
         if self.flow_model:
             try:
-                X = self.engine.observe(df)     # every flow, because it is context for later ones
+                X = self.engine.observe(raw)    # every flow, because it is context for later ones
             except Exception as e:
                 self._model_failed = True
                 self.stats["model_errors"] += 1
