@@ -118,7 +118,8 @@ def udp(f, a, port):
 for f, a in ((socket.AF_INET, '0.0.0.0'), (socket.AF_INET6, '::')):
     for port, mode in ((5432, 'echo'), (6379, 'echo'), (9000, 'greet'), (8080, 'echo')):
         threading.Thread(target=tcp, args=(f, a, port, mode), daemon=True).start()
-    threading.Thread(target=udp, args=(f, a, 123), daemon=True).start()
+    for port in (123, 5004):
+        threading.Thread(target=udp, args=(f, a, port), daemon=True).start()
 time.sleep(9999)
 """
 
@@ -152,7 +153,7 @@ location /up { return 200 "ok"; } } }""")
     cmds = [["nginx", "-c", "/srv/nginx.conf", "-g", "daemon off;"],
             ["/usr/sbin/sshd", "-D", "-f", "/srv/sshd.conf"],
             ["dnsmasq", "-C", "/srv/dns.conf"],
-            ["python", "-c", SMALL], ["iperf3", "-s"]]
+            ["python", "-c", SMALL]]
     procs = [subprocess.Popen(["ip", "netns", "exec", "server", *c], stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL) for c in cmds]
     deadline = time.time() + 20
@@ -273,11 +274,14 @@ for _ in range(random.randint(1, 4)):
     time.sleep(random.random())""", self.servers[3], self.dead)
 
     def media(self):
-        return ns("client", ["iperf3", "-c", self.servers[4], "-B", self.ip, "-t", "4", "-b",
-                             f"{self.rng.randint(1, 8)}M", *self.rng.choice([[], ["-u"], ["-u", "-R"]])], 15)[0]
+        """A voice or video call: a steady two-way UDP stream that can look a little like a flood."""
+        size, gap = self.rng.choice([(160, 0.02), (400, 0.01), (1100, 0.004)])
+        return self.py(MEDIA, self.servers[0], size, gap, self.rng.randint(3, 8))
 
+    # UDP programs that listen on every address reply from the server's first one. Clients must use
+    # that address, or one conversation would be recorded as two unrelated one-way flows.
     def quic(self):
-        return self.py(QUIC_CLIENT, self.servers[5])
+        return self.py(QUIC_CLIENT, self.servers[0])
 
     MIX = (("browse", 6), ("page", 5), ("download", 1), ("upload", 2), ("dns", 5), ("ping", 1), ("ssh", 2), ("pool", 4),
            ("health", 4), ("ntp", 1), ("failures", 2), ("media", 1), ("quic", 1))
@@ -295,6 +299,18 @@ for _ in range(random.randint(1, 4)):
             self.stop.wait(self.rng.expovariate(1 / 1.2))
 
 
+MEDIA = """
+import socket, sys, time
+ip, host, size, gap, secs = sys.argv[1:]
+s = socket.socket(socket.AF_INET6 if ':' in ip else socket.AF_INET, socket.SOCK_DGRAM); s.bind((ip, 0))
+s.connect((host, 5004)); s.setblocking(False); end = time.time() + int(secs); got = 0
+while time.time() < end:
+    s.send(b'm' * int(size)); time.sleep(float(gap))
+    try:
+        while s.recv(2000): got += 1
+    except OSError: pass
+sys.exit(0 if got > 10 else 1)
+"""
 QUIC_SERVER = """
 import asyncio
 from aioquic.asyncio import serve

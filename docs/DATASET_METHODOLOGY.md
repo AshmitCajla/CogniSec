@@ -51,7 +51,7 @@ same range for users and attackers, so they cannot give away the label.
 
 | Kind | Tools |
 |---|---|
-| Normal | Parallel browsing over HTTP and HTTPS, single pages, rate-limited downloads, uploads, DNS (dnsmasq), ping, SSH with keys, connection pools, two-byte health checks, an NTP-like exchange, ordinary failures, steady TCP and UDP streams (iperf3), and QUIC (aioquic) |
+| Normal | Parallel browsing over HTTP and HTTPS, single pages, rate-limited downloads, uploads, DNS (dnsmasq), ping, SSH with keys, connection pools, two-byte health checks, an NTP-like exchange, ordinary failures, steady two-way UDP streams like voice or video calls, and QUIC (aioquic) |
 | Attacks in every split | nmap (SYN, connect, UDP and slow scans), hping3 (SYN and UDP floods), ApacheBench (HTTP flood), hydra (SSH), and a base32 DNS tunnel |
 | Attacks **only in `test`** | A random-order connect scan, nping (SYN flood), Slowloris, a connection flood, an OpenSSH client loop (brute force), and a hex DNS tunnel |
 

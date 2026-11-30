@@ -105,4 +105,8 @@ apart from small floating-point differences between processors.
 
 ## Changes to this plan
 
-None.
+1. **Before any dataset or result existed:** the first recording was stopped after 9 of 28 sessions and
+   discarded. Normal iperf3 media streams had failed 34 of 41 times, because the server replied from a
+   different address. Other UDP servers could reply the same way, which would split one conversation
+   into two one-way flows. Clients now use the address that replies, a simple two-way stream replaces
+   iperf3, and the dataset build stops if too much normal UDP traffic goes unanswered.
