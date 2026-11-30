@@ -14,6 +14,11 @@ import math
 from collections import Counter, OrderedDict
 from dataclasses import dataclass, field
 
+from ..data.schema import SEQ_LEN
+
+
+MAX_PACKETS = 10_000      # a longer flow is scored in segments
+
 
 @dataclass
 class Packet:
@@ -23,12 +28,13 @@ class Packet:
     sport: int
     dport: int
     proto: str           # "tcp" | "udp"
-    length: int
+    length: int          # IP packet length, as in training (no link-layer header)
     syn: bool = False
     ack: bool = False
     rst: bool = False
     fin: bool = False
     psh: bool = False
+    window: int = 0      # TCP receive window
 
 
 @dataclass
@@ -67,7 +73,7 @@ class FlowTracker:
                 if len(self._flows) >= self.max_flows:
                     self._flows.popitem(last=False)        # bound memory
                 f = _Flow(p.src, p.dst, p.dport, p.proto, p.ts, p.ts,
-                          win=p.length if p.proto == "tcp" else 0)
+                          win=p.window if p.proto == "tcp" else 0)
                 self._flows[key] = f
                 is_new = True
             else:
@@ -87,7 +93,10 @@ class FlowTracker:
                 f.fins += 1
 
         completed = None
-        if p.proto == "tcp" and (p.rst or f.fins >= 2):
+        if len(f.sizes) >= MAX_PACKETS:         # one long flow must not use unlimited memory
+            completed = self._features(f)
+            del self._flows[active_key]
+        elif p.proto == "tcp" and (p.rst or f.fins >= 2):
             completed = self._features(f)
             del self._flows[active_key]
         return is_new, completed
@@ -133,4 +142,6 @@ class FlowTracker:
             "dst_port_wellknown": float(f.dport < 1024), "dst_port_norm": f.dport / 65535,
             "proto_tcp": float(f.proto == "tcp"), "proto_udp": float(f.proto == "udp"),
         }
-        return {"src_ip": f.src, "dst_ip": f.dst, "dst_port": int(f.dport), "ts": f.first, "features": feat}
+        return {"src_ip": f.src, "dst_ip": f.dst, "dst_port": int(f.dport), "ts": f.first, "features": feat,
+                "packet_sizes": [float(s) for s in f.sizes[:SEQ_LEN]],
+                "packet_iats_ms": [max(0.0, float(g)) for g in f.gaps[:SEQ_LEN]]}

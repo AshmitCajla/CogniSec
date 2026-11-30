@@ -129,6 +129,8 @@ def main() -> None:
     print("verification:", verify(a.model))
     if not a.no_serving_meta:
         print("serving meta (GNN-free fast path):", fit_serving_meta(a.model))
+    from ..models.integrity import write_manifest
+    print("model version:", write_manifest(a.model)["model_version"])
 
 
 if __name__ == "__main__":

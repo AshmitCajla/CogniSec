@@ -26,8 +26,8 @@ import time
 from dataclasses import dataclass
 
 import bcrypt
+import jwt
 from fastapi import Depends, HTTPException
-from jose import jwt
 from starlette.requests import HTTPConnection
 
 from ..state.store import MemoryStore
@@ -340,7 +340,7 @@ def _claims(token: str) -> dict:
     for i, key in enumerate(keys):
         try:
             return jwt.decode(token, key, algorithms=[ALGO], issuer="cognisecure",
-                              options={"require_exp": True, "require_sub": True})
+                              options={"require": ["exp", "sub", "iss"]})
         except Exception:
             if i == len(keys) - 1:
                 raise
@@ -353,21 +353,19 @@ def _decode_local(token: str) -> Principal:
                      session=claims.get("jti"))
 
 
-_jwks: dict = {"at": 0.0, "url": None, "keys": None}
+_jwks: dict = {"url": None, "client": None}
 
 
 def _decode_oidc(token: str) -> Principal:
-    import json
-    import urllib.request
     url = os.environ["OIDC_JWKS_URL"]
     audience, issuer = os.environ["OIDC_AUDIENCE"], os.environ["OIDC_ISSUER"]   # both mandatory
     if not url.startswith("https://"):
         raise AuthError("OIDC_JWKS_URL must use https")
-    if _jwks["url"] != url or time.time() - _jwks["at"] > 300:
-        with urllib.request.urlopen(url, timeout=5) as r:      # verifies the TLS certificate
-            _jwks.update(keys=json.loads(r.read(1_000_000)), at=time.time(), url=url)
-    claims = jwt.decode(token, _jwks["keys"], algorithms=["RS256", "ES256"], audience=audience, issuer=issuer,
-                        options={"require_exp": True, "require_sub": True})
+    if _jwks["url"] != url:         # caches keys for 5 minutes and verifies the TLS certificate
+        _jwks.update(url=url, client=jwt.PyJWKClient(url, lifespan=300, timeout=5))
+    key = _jwks["client"].get_signing_key_from_jwt(token)
+    claims = jwt.decode(token, key.key, algorithms=["RS256", "ES256"], audience=audience, issuer=issuer,
+                        options={"require": ["exp", "sub", "iss", "aud"]})
     role = claims.get(os.getenv("OIDC_ROLE_CLAIM", "role"), "viewer")
     if isinstance(role, list):  # take the highest granted role
         role = max((r for r in role if r in ROLES), key=lambda r: ROLE_RANK[r], default="viewer")

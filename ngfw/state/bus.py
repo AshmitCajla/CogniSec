@@ -14,11 +14,15 @@ Backends:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import queue
 import socket
 import time
 from typing import Callable, Iterator
+
+
+log = logging.getLogger("ngfw.bus")
 
 
 def partition(key: str, n: int) -> int:
@@ -77,8 +81,13 @@ class RedisStreamBus:
             if flows:
                 try:
                     handler(flows)
-                finally:
-                    self.r.xack(self.stream, self.group, *ids)
+                except Exception as e:
+                    # Keep the batch for investigation instead of silently losing it.
+                    log.exception("batch of %d flows failed; moved to %s:failed", len(flows), self.stream)
+                    for f in flows:
+                        self.r.xadd(f"{self.stream}:failed", {"d": json.dumps(f), "error": str(e)[:300]},
+                                    maxlen=10_000, approximate=True)
+                self.r.xack(self.stream, self.group, *ids)
 
     def pending(self) -> int:
         try:

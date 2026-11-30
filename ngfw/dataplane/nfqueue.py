@@ -53,23 +53,27 @@ def _setup_nft(cmds: list[str]) -> None:
         try:
             subprocess.run(["nft", *c.split()], check=True, capture_output=True, timeout=5)
         except Exception as e:  # pragma: no cover - needs root/nft
-            log.warning("nft setup failed: %s (%s)", c, e)
+            raise SystemExit(f"could not install the inspection queue, so nothing would be inspected: {c} ({e})")
 
 
 def _parse(ip) -> "object | None":
     """scapy IP packet -> dataplane.Packet (TCP/UDP only)."""
     from scapy.layers.inet import IP, TCP, UDP
+    from scapy.layers.inet6 import IPv6
 
     from .flowtracker import Packet
-    if IP not in ip:
+    if IP in ip:
+        i = ip[IP]
+    elif IPv6 in ip:
+        i = ip[IPv6]
+    else:
         return None
-    i = ip[IP]
     if TCP in ip:
         l4, proto = ip[TCP], "tcp"
         fl = int(l4.flags)
         return Packet(time.time(), i.src, i.dst, int(l4.sport), int(l4.dport), proto, int(len(ip)),
                       syn=bool(fl & 0x02), ack=bool(fl & 0x10), rst=bool(fl & 0x04),
-                      fin=bool(fl & 0x01), psh=bool(fl & 0x08))
+                      fin=bool(fl & 0x01), psh=bool(fl & 0x08), window=int(l4.window))
     if UDP in ip:
         l4 = ip[UDP]
         return Packet(time.time(), i.src, i.dst, int(l4.sport), int(l4.dport), "udp", int(len(ip)))
@@ -87,7 +91,9 @@ def _ml_poster(url: str, batch: int = 100):
                 return
             payload, buf[:] = buf[:], []
         try:
-            req = urllib.request.Request(url, json.dumps(payload).encode(), {"Content-Type": "application/json"})
+            req = urllib.request.Request(url, json.dumps(payload).encode(),
+                                         {"Content-Type": "application/json",
+                                          "X-API-Key": os.getenv("NGFW_API_KEY", "")})
             urllib.request.urlopen(req, timeout=5).read()
         except Exception as e:
             log.warning("ML post failed (%d flows): %s", len(payload), e)
@@ -106,30 +112,51 @@ def _ml_poster(url: str, batch: int = 100):
 def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cover - needs root/netfilter
     from netfilterqueue import NetfilterQueue
     from scapy.layers.inet import IP
+    from scapy.layers.inet6 import IPv6
 
     from ..firewall.enforcer import Enforcer
+    from ..soar.safety import Guardrails, SafetyController
+    from ..state.store import RedisStore, SQLiteStore, make_store
     from ..firewall.protections import ProtectionConfig, ProtectionEngine
     from .inline import VERDICT_ACCEPT, InlineEngine
 
     mode = mode or os.getenv("NGFW_FW_MODE", "forward")
-    if mode == "forward":
-        try:
-            import subprocess
-            subprocess.run(["sysctl", "-w", "net.ipv4.ip_forward=1"], check=False, capture_output=True)
-        except Exception:
-            pass
+    if os.getenv("NGFW_EXECUTE") != "1" or not os.getenv("NGFW_MGMT_CIDRS"):
+        raise SystemExit("Refusing to start the inline data plane: set NGFW_EXECUTE=1 to confirm enforcement, "
+                         "and NGFW_MGMT_CIDRS to your management network so you cannot be locked out.")
+    if mode == "forward":       # routing is the operator's decision; never change it from here
+        with open("/proc/sys/net/ipv4/ip_forward") as f:
+            if f.read().strip() != "1":
+                log.warning("IPv4 forwarding is off, so this machine is not routing traffic yet")
 
-    fw = Enforcer(backend="nftables", execute=True, mode=mode)        # creates the -10 chain + applies drops
+    # The same rules, mode and guardrails as the API process, which must share this store.
+    store = make_store()
+    if not isinstance(store, (SQLiteStore, RedisStore)):
+        raise SystemExit("NGFW_STATE must be sqlite or redis so this process and the API share one rule table")
+    safety = SafetyController(os.getenv("NGFW_MODE", "assisted"), Guardrails.from_env(), store)
+
+    def sync_mode() -> None:
+        saved = (store.hget("settings", "safety") or {}).get("mode")
+        if saved in safety.MODES:
+            safety.mode = saved
+
+    sync_mode()
+    fw = Enforcer(backend="nftables", execute=True, mode=mode, store=store)
     _setup_nft(build_queue_rules(mode, queue_num))                    # creates the priority-0 queue chain
     ml_url = os.getenv("NGFW_INLINE_ML_POST")
     on_flow = _ml_poster(ml_url) if ml_url else None
-    engine = InlineEngine(enforcer=fw, protection=ProtectionEngine(ProtectionConfig.from_env()), on_flow=on_flow)
+    engine = InlineEngine(enforcer=fw, protection=ProtectionEngine(ProtectionConfig.from_env()), on_flow=on_flow,
+                          safety=safety)
+
+    lock = threading.Lock()         # packets and housekeeping share the flow table
 
     def _hk() -> None:
         while True:
             time.sleep(2.0)
             try:
-                engine.housekeeping(time.time())
+                sync_mode()
+                with lock:
+                    engine.housekeeping(time.time())
                 if on_flow is not None:
                     on_flow.flush()  # type: ignore[attr-defined]
             except Exception as e:
@@ -139,11 +166,14 @@ def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cove
 
     def cb(pkt) -> None:
         try:
-            m = _parse(IP(pkt.get_payload()))
+            raw = pkt.get_payload()
+            m = _parse(IPv6(raw) if raw[0] >> 4 == 6 else IP(raw))
             if m is None:
                 pkt.accept()
                 return
-            pkt.accept() if engine.on_packet(m) == VERDICT_ACCEPT else pkt.drop()
+            with lock:
+                verdict = engine.on_packet(m)
+            pkt.accept() if verdict == VERDICT_ACCEPT else pkt.drop()
         except Exception as e:  # fail open on parse/logic error — never black-hole the network
             log.warning("packet cb error: %s", e)
             pkt.accept()

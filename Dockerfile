@@ -1,35 +1,44 @@
-# ---- dashboard build ----
-FROM node:20-alpine AS ui
+# syntax=docker/dockerfile:1
+# ---- dashboard ----
+FROM node:22-alpine AS ui
 WORKDIR /ui
-COPY dashboard/package*.json ./
-RUN npm install --no-audit --no-fund
+COPY dashboard/package.json dashboard/package-lock.json ./
+RUN npm ci --no-audit --no-fund
 COPY dashboard/ ./
 RUN npm run build
 
+# ---- Python packages (compilers stay in this stage) ----
+FROM python:3.12-slim AS deps
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential libnetfilter-queue-dev \
+ && rm -rf /var/lib/apt/lists/*
+COPY requirements.lock /tmp/requirements.lock
+# CPU wheels first: the default x86-64 index would add several GB of GPU libraries.
+RUN python -m venv /venv \
+ && /venv/bin/pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -r /tmp/requirements.lock
+
 # ---- runtime ----
-FROM python:3.11-slim
-ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+FROM python:3.12-slim
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PATH=/venv/bin:$PATH \
+    NGFW_AUDIT=/data/audit/audit.jsonl NGFW_STATE=sqlite NGFW_STATE_PATH=/data/state/cognisecure.db
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends nftables && rm -rf /var/lib/apt/lists/*
-COPY requirements.txt .
-# CPU torch: the /whl/cpu index is x86_64-only, so fall back to PyPI's wheel on arm64 (Apple Silicon)
-RUN (pip install torch --index-url https://download.pytorch.org/whl/cpu || pip install torch) \
- && pip install -r requirements.txt
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends nftables iproute2 tcpdump libnetfilter-queue1 tini \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd -u 1000 -m app && install -d -o app -g app -m 0700 /data /data/audit /data/state
+COPY --from=deps /venv /venv
 COPY ngfw/ ngfw/
 COPY scripts/ scripts/
 COPY config/ config/
+COPY artifacts/model/ artifacts/model/
 COPY --from=ui /ui/dist dashboard/dist
-COPY dashboard/attack-demo.html dashboard/attack-demo.html
-COPY dashboard/admin-console.html dashboard/admin-console.html
-# Train + export ONNX at build time if no model is mounted (a few minutes on CPU)
-ARG TRAIN_AT_BUILD=1
-RUN mkdir -p artifacts && if [ "$TRAIN_AT_BUILD" = "1" ]; then \
-      python -m scripts.train --flows 20000 --epochs 8 \
-      && python -m scripts.train_rl --episodes 2000 \
-      && python -m ngfw.serving.onnx_export ; fi
-# Run as non-root (the nftables backend, when enabled, needs NET_ADMIN granted to the container)
-RUN useradd -u 1000 -m app && chown -R app /app
+# Fail the build if the bundled model does not match its manifest.
+RUN python -m ngfw.models.integrity artifacts/model
 USER app
+VOLUME /data
 EXPOSE 8000
-HEALTHCHECK --interval=20s --timeout=3s CMD python -c "import urllib.request;urllib.request.urlopen('http://localhost:8000/healthz')"
-CMD ["uvicorn", "ngfw.api.server:app", "--host", "0.0.0.0", "--port", "8000"]
+STOPSIGNAL SIGTERM
+# Liveness only. Use /readyz to check that detection and enforcement are really working.
+HEALTHCHECK --interval=20s --timeout=5s --start-period=60s \
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
+ENTRYPOINT ["tini", "--"]
+CMD ["uvicorn", "ngfw.api.server:app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header"]

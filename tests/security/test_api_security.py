@@ -2,8 +2,8 @@
 import re
 import time
 
+import jwt
 import pytest
-from jose import jwt
 from starlette.websockets import WebSocketDisconnect
 
 from .conftest import CSRF, PW

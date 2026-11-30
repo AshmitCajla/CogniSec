@@ -15,7 +15,7 @@ import os
 import numpy as np
 import onnxruntime as ort
 
-from ..data.schema import ATTACK_CLASSES, SEQ_CHANNELS, SEQ_LEN
+from ..data.schema import ATTACK_CLASSES, ENCRYPTED_CLASSES, SEQ_CHANNELS, SEQ_LEN
 from ..models.engine import Detection, DetectionEngine
 
 
@@ -35,6 +35,7 @@ class OnnxDetectionEngine:
         self.ae_stats = base.ae_stats
         self.members = base.members
         self.metrics = base.metrics
+        self.manifest = base.manifest
         self.engine_ref = base  # for GNN + anomaly_ratio property + explanations
         prov = providers or ["CPUExecutionProvider"]
         od = os.path.join(model_dir, "onnx")
@@ -69,13 +70,25 @@ class OnnxDetectionEngine:
     def anomaly_ratio(self) -> float:
         return self.engine_ref.anomaly_ratio
 
-    def _features(self, S, X, src, dst):
+    @property
+    def nets(self) -> dict:
+        """Members XAI should attribute separately: only the GNN, and only if it is in use."""
+        return {"gnn": self.engine_ref.nets["gnn"]} if self.use_gnn else {}
+
+    def predict_proba_matrix(self, X, S, src, dst, gnn_override=None):
+        """Probabilities for prepared inputs, so explanations describe *this* model."""
+        Fm, _ = self._features(S.astype(np.float32), X.astype(np.float32), src, dst, gnn_override)
+        return self._meta_proba(Fm)
+
+    def _features(self, S, X, src, dst, gnn_override=None):
         probs = {}
         for name, sess in self.sessions.items():
             probs[name] = _softmax(sess.run(None, {"seq": S, "tab": X})[0])
         if self.use_gnn:
             from ..models.training import gnn_predict
-            probs["gnn"] = gnn_predict(self.engine_ref.nets["gnn"], X, src, dst)
+            probs["gnn"] = (np.broadcast_to(gnn_override, (len(X), gnn_override.shape[-1])).copy()
+                            if gnn_override is not None
+                            else gnn_predict(self.engine_ref.nets["gnn"], X, src, dst))
         parts = [np.log(np.clip(p, 1e-6, 1)) for p in probs.values()]
         if self.ae is not None:
             recon = self.ae.run(None, {"tab": X})[0]
@@ -104,6 +117,12 @@ class OnnxDetectionEngine:
         Fm, member_probs = self._features(S, X, src, dst)
         P = self._meta_proba(Fm)
         ae = member_probs.get("ae", np.zeros(len(df)))
+        enc_p, enc_mask = None, np.zeros(len(df), bool)
+        if self.enc is not None and "is_encrypted" in df:
+            enc_mask = df["is_encrypted"].to_numpy() > 0
+            if enc_mask.any():
+                enc_p = np.zeros((len(df), len(ENCRYPTED_CLASSES)))
+                enc_p[enc_mask] = _softmax(self.enc.run(None, {"seq": S[enc_mask], "tab": X[enc_mask]})[0])
         per_flow_ms = (time.perf_counter() - t0) * 1000 / len(df)
         out = []
         for i in range(len(df)):
@@ -120,4 +139,7 @@ class OnnxDetectionEngine:
                 probs={c: round(float(P[i, j]), 4) for j, c in enumerate(ATTACK_CLASSES)},
                 members={m: ATTACK_CLASSES[int(p[i].argmax())] for m, p in member_probs.items() if m != "ae"},
                 latency_ms=round(per_flow_ms, 3)))
+            if enc_p is not None and enc_mask[i]:
+                j = int(enc_p[i].argmax())
+                out[-1].encrypted_verdict, out[-1].encrypted_confidence = ENCRYPTED_CLASSES[j], float(enc_p[i, j])
         return out

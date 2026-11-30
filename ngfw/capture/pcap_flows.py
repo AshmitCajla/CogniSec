@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import struct
 import urllib.request
 from collections import Counter, defaultdict
@@ -63,14 +64,17 @@ def parse_client_hello(payload: bytes) -> dict | None:
 
 
 def extract(pcap_path: str, idle_timeout_s: float = 120.0) -> list[dict]:
-    from scapy.all import IP, TCP, UDP, PcapReader  # lazy import
+    from scapy.all import IP, TCP, UDP, IPv6, PcapReader  # lazy import
 
     flows: dict = {}
     order: list = []
     for pkt in PcapReader(pcap_path):
-        if IP not in pkt or not (TCP in pkt or UDP in pkt):
+        ip = pkt[IP] if IP in pkt else pkt[IPv6] if IPv6 in pkt else None
+        if ip is None or not (TCP in pkt or UDP in pkt):
             continue
-        ip = pkt[IP]
+        # IP length from the header: training sizes have no link header, and captures may be cut
+        # short by a snap length.
+        size = int(ip.len or len(ip)) if IP in pkt else 40 + int(ip.plen or len(ip) - 40)
         l4 = pkt[TCP] if TCP in pkt else pkt[UDP]
         proto = "tcp" if TCP in pkt else "udp"
         key = (ip.src, ip.dst, l4.sport, l4.dport, proto)
@@ -82,11 +86,11 @@ def extract(pcap_path: str, idle_timeout_s: float = 120.0) -> list[dict]:
             if key not in flows or t - flows[key]["last"] >= idle_timeout_s:
                 flows[key] = {"key": key, "first": t, "last": t, "pkts": [], "flags": Counter(), "tls": None,
                               "win": int(l4.window) if proto == "tcp" else 0}
-                order.append(key)
+                order.append(flows[key])    # the flow itself: its key may be reused later
             f, direction = flows[key], 1
         gap = (t - f["last"]) * 1000 if f["pkts"] else 0.0
         f["last"] = t
-        f["pkts"].append((len(pkt), direction, gap))
+        f["pkts"].append((size, direction, max(0.0, gap)))
         if proto == "tcp":
             fl = int(l4.flags)
             for name, bit in (("syn", 0x02), ("ack", 0x10), ("rst", 0x04), ("fin", 0x01), ("psh", 0x08)):
@@ -96,10 +100,9 @@ def extract(pcap_path: str, idle_timeout_s: float = 120.0) -> list[dict]:
                 f["tls"] = parse_client_hello(bytes(l4.payload))
         elif l4.dport == 443 and f["tls"] is None:
             f["tls"] = {"quic": True}
-    ja3_counts = Counter(f["tls"]["ja3"] for f in flows.values() if f["tls"] and "ja3" in f["tls"])
+    ja3_counts = Counter(f["tls"]["ja3"] for f in order if f["tls"] and "ja3" in f["tls"])
     out = []
-    for key in order:
-        f = flows[key]
+    for f in order:
         src, dst, sport, dport, proto = f["key"]
         sizes = np.array([p[0] for p in f["pkts"]], float)
         dirs = np.array([p[1] for p in f["pkts"]])
@@ -128,7 +131,7 @@ def extract(pcap_path: str, idle_timeout_s: float = 120.0) -> list[dict]:
                          "cipher_suites_cnt": tls.get("cipher_suites_cnt", 0), "extensions_cnt": tls.get("extensions_cnt", 0),
                          "sni_entropy": _entropy(tls.get("sni", "")),
                          "ja3_rarity": 1.0 - ja3_counts.get(tls.get("ja3"), 0) / max(1, sum(ja3_counts.values())),
-                         "beacon_score": float(np.clip(1 - cv, 0, 1)), "cert_validity_days": 365.0})
+                         "beacon_score": float(np.clip(1 - cv, 0, 1))})
         k = min(SEQ_LEN, len(sizes))
         seq = np.zeros((SEQ_LEN, SEQ_CHANNELS))
         seq[:k, 0] = sizes[:k] * dirs[:k] / 1500
@@ -151,7 +154,8 @@ def main() -> None:
         verdicts = defaultdict(int)
         for i in range(0, len(flows), a.batch):
             req = urllib.request.Request(a.post, json.dumps(flows[i:i + a.batch]).encode(),
-                                         {"Content-Type": "application/json"})
+                                         {"Content-Type": "application/json",
+                                          "X-API-Key": os.getenv("NGFW_API_KEY", "")})
             for ev in json.loads(urllib.request.urlopen(req).read()):
                 verdicts[(ev.get("label"), ev.get("action"))] += 1
         for k, v in sorted(verdicts.items(), key=lambda kv: -kv[1]):

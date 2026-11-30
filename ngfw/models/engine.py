@@ -23,6 +23,7 @@ from sklearn.linear_model import LogisticRegression
 
 from ..data.preprocess import Preprocessor, Splits
 from ..data.schema import ATTACK_CLASSES, ENC_MAP, ENCRYPTED_CLASSES, SEQ_CHANNELS, SEQ_LEN, TABULAR_FEATURES
+from .integrity import verify_model, write_manifest
 from .nets import CNNNet, EGraphSAGE, EncryptedNet, FlowAutoencoder, LSTMNet, TransformerNet
 from .training import gnn_predict, predict_proba, set_seed, train_autoencoder, train_classifier, train_gnn
 
@@ -61,6 +62,7 @@ class DetectionEngine:
         self.enc_net: EncryptedNet | None = None
         self.threshold = 0.5
         self.metrics: dict = {}
+        self.manifest: dict = {}
         n = len(TABULAR_FEATURES)
         self.n_tab = n
 
@@ -225,9 +227,11 @@ class DetectionEngine:
                      "members": self.members, "n_tab": self.n_tab}, os.path.join(path, "ensemble.joblib"))
         with open(os.path.join(path, "training_report.json"), "w") as f:
             json.dump(self.metrics, f, indent=2, default=float)
+        self.manifest = write_manifest(path)
 
     @classmethod
     def load(cls, path: str) -> "DetectionEngine":
+        manifest = verify_model(path)       # before any file is unpickled
         d = joblib.load(os.path.join(path, "ensemble.joblib"))
         eng = cls(d["members"])
         eng.pre = Preprocessor.load(os.path.join(path, "preprocessor.joblib"))
@@ -254,5 +258,9 @@ class DetectionEngine:
             eng.enc_net.eval()
         rep = os.path.join(path, "training_report.json")
         if os.path.exists(rep):
-            eng.metrics = json.load(open(rep))
+            with open(rep) as f:
+                eng.metrics = json.load(f)
+        eng.manifest = manifest
+        if eng.pre.features != TABULAR_FEATURES or eng.n_tab != len(TABULAR_FEATURES):
+            raise ValueError("the model's features do not match this version's feature schema")
         return eng
