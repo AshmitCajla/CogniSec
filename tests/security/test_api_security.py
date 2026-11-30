@@ -140,13 +140,13 @@ def test_restart_does_not_reset_a_changed_password(api):
 
 # ---------------------------------------------------------------------- authorisation
 def test_each_role_on_every_route(api):
-    """A change needs analyst or admin. Collectors reach only flow ingest."""
+    """A change needs analyst or admin. Collectors reach only flow ingest and their own reports."""
     api.no_limits()
     own = {"/api/v1/auth/logout", "/api/v1/auth/password"}      # self-service for any signed-in user
     for m, p in endpoints(api.app):
         if p in PUBLIC or p in own:
             continue
-        if p != "/api/v1/flows":
+        if p not in ("/api/v1/flows", "/api/v1/sensor/report"):
             assert call(api, m, p, headers=api.tok["collector"]).status_code == 403, (m, p)
         if m != "GET":
             assert call(api, m, p, headers=api.tok["viewer"]).status_code == 403, (m, p)

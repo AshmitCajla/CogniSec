@@ -128,6 +128,7 @@ class SafetyController:
         # an operator has validated it on this network (NGFW_ML_ENFORCE=1), its verdicts are
         # recommendations in every mode: disruptive steps wait for approval.
         self.ml_trusted = ml_trusted
+        self.trusted = lambda ip: False     # set by the pipeline: devices an administrator trusts
         self.mode = mode if mode in self.MODES else "assisted"
         self.guardrails = guardrails or Guardrails()
         self.store = store
@@ -147,7 +148,9 @@ class SafetyController:
                 return False, "shadow mode: decision recorded, not enforced"
             if ml and not self.ml_trusted:
                 return False, "recommendation only: the AI model has not been validated on this network"
-            ok, why = self.guardrails.check_rule(action, targets)
+            hit = next((ip for ip in targets if action != "MONITOR" and self.trusted(ip)), None)
+            ok, why = ((False, f"{hit} is a trusted device; refusing automated {action}") if hit
+                       else self.guardrails.check_rule(action, targets))
             if not ok:
                 self.blocked_by_guardrail.append({"action": action, "target": ", ".join(targets), "reason": why,
                                                   "ts": time.time()})
@@ -161,7 +164,10 @@ class SafetyController:
             return "skip", None
         target = self._target(action, params, event)
         with self.lock:
-            ok, why = self.guardrails.check(action, target)
+            if target and action not in HARMLESS and self.trusted(target):
+                ok, why = False, f"{target} is a trusted device; refusing automated {action}"
+            else:
+                ok, why = self.guardrails.check(action, target)
         if not ok:
             self.blocked_by_guardrail.append({"action": action, "target": target, "reason": why, "ts": time.time()})
             return "skip", None

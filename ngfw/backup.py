@@ -126,6 +126,8 @@ def restore(path: str, state_path: str, audit_path: str, stamp: str | None = Non
     """Restore state and audit log. **Stop CogniSecure first.**
 
     Everything is checked before anything changes, and current files are renamed, not deleted.
+    Restoring never reduces safety: an emergency stop that is on now (or cannot be read) stays on,
+    and every sign-in, access session and JIT grant ends, so revoked access cannot come back.
     The policy in the archive is for reference and is not applied automatically.
     """
     stamp = stamp or time.strftime("%Y%m%d-%H%M%S", time.gmtime())
@@ -135,6 +137,8 @@ def restore(path: str, state_path: str, audit_path: str, stamp: str | None = Non
     # extract beside the target, so the final renames are atomic on one filesystem
     with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(state_path))) as tmp:
         manifest = _extract(path, tmp)
+        stopped = _emergency_stop_on(state_path)
+        _make_safe(os.path.join(tmp, "state.db"), stopped)
         staged = []
         for name, target in targets.items():
             src = os.path.join(tmp, name)
@@ -153,7 +157,39 @@ def restore(path: str, state_path: str, audit_path: str, stamp: str | None = Non
                 kept.append(f"{old}.before-restore-{stamp}")
         for part, target in staged:
             os.rename(part, target)
-    return {"restored": [t for _, t in staged], "previous_files": kept, "backup": manifest}
+    return {"restored": [t for _, t in staged], "previous_files": kept, "backup": manifest,
+            "emergency_stop": stopped}
+
+
+def _emergency_stop_on(state_path: str) -> bool:
+    """True if the current state has the stop on. A database we cannot read counts as on."""
+    if not os.path.exists(state_path):
+        return False
+    try:        # an ordinary connection, because a read-only one cannot recover a write-ahead log
+        db = sqlite3.connect(state_path, timeout=10)
+        try:
+            row = db.execute("SELECT v FROM kv WHERE ns='settings' AND k='enforcement'").fetchone()
+        finally:
+            db.close()
+        return bool(row and json.loads(row[0]).get("suspended"))
+    except (sqlite3.Error, ValueError, AttributeError):
+        return True
+
+
+def _make_safe(db_path: str, stopped: bool) -> None:
+    """Edit the unpacked copy before it is installed."""
+    db = sqlite3.connect(db_path)
+    try:
+        db.execute("PRAGMA journal_mode=DELETE")    # no side files: only state.db is installed
+        with db:
+            db.execute("DELETE FROM kv WHERE ns IN ('sessions', 'zt_sessions', 'zt_grants')")
+            if stopped:
+                db.execute("INSERT INTO kv VALUES ('settings', 'enforcement', ?, NULL) "
+                           "ON CONFLICT(ns, k) DO UPDATE SET v=excluded.v, exp=NULL", (json.dumps({"suspended": True}),))
+    except sqlite3.Error as e:
+        raise BackupError(f"the backup's database could not be prepared: {e}") from e
+    finally:
+        db.close()
 
 
 def listing(out_dir: str) -> list[dict]:

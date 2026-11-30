@@ -23,12 +23,11 @@ and is unit-tested there; this module is the OS glue.
 from __future__ import annotations
 
 import argparse
-import json
 import logging
 import os
 import threading
 import time
-import urllib.request
+from collections import Counter
 
 log = logging.getLogger("ngfw.dataplane")
 
@@ -56,61 +55,72 @@ def _setup_nft(cmds: list[str]) -> None:
             raise SystemExit(f"could not install the inspection queue, so nothing would be inspected: {c} ({e})")
 
 
-def _parse(ip, ts: float | None = None) -> "object | None":
-    """scapy IP packet -> dataplane.Packet (TCP/UDP only)."""
-    from scapy.layers.inet import IP, TCP, UDP
-    from scapy.layers.inet6 import IPv6
+def dns_name(payload: bytes) -> str | None:
+    """The first name in a DNS query, or None. Strict and bounded: the input is untrusted."""
+    if len(payload) < 17 or payload[2] & 0x80 or int.from_bytes(payload[4:6], "big") != 1:
+        return None
+    labels, i, total = [], 12, 0
+    while i < len(payload):
+        n = payload[i]
+        if n == 0:
+            return ".".join(labels) if labels else None
+        total += n + 1
+        if n > 63 or total > 255 or i + 1 + n > len(payload):       # includes compression pointers
+            return None
+        labels.append("".join(chr(c) if 33 <= c < 127 and c != 46 else "?" for c in payload[i + 1:i + 1 + n]))
+        i += 1 + n
+    return None
+
+
+def classify(ip) -> tuple["object | None", str | None]:
+    """scapy IP packet -> (Packet, None), or (None, why it cannot be inspected)."""
+    from scapy.layers.inet import ICMP, IP, TCP, UDP
+    from scapy.layers.inet6 import IPv6, IPv6ExtHdrFragment
 
     from .flowtracker import Packet
     if IP in ip:
         i = ip[IP]
-        size = int(i.len or len(i))
+        size, v6 = int(i.len or len(i)), False
+        if int(i.frag) > 0:                     # no port numbers after the first fragment
+            return None, "fragment"
     elif IPv6 in ip:
         i = ip[IPv6]
-        size = 40 + int(i.plen or len(i) - 40)
+        size, v6 = 40 + int(i.plen or len(i) - 40), True
+        if IPv6ExtHdrFragment in ip and int(ip[IPv6ExtHdrFragment].offset) > 0:
+            return None, "fragment"
     else:
-        return None
-    ts = time.time() if ts is None else ts
-    # ``size`` comes from the IP header: it has no link-layer header and survives a short capture
-    if TCP in ip:
-        l4, proto = ip[TCP], "tcp"
+        return None, "not_ip"
+    ts = float(getattr(ip, "time", 0) or time.time())
+    # A packet quoted inside an ICMP error is not traffic, so the transport header must be the
+    # outer one. ``size`` comes from the IP header: no link-layer header, and safe with short captures.
+    l4 = i.payload
+    while v6 and type(l4).__name__.startswith("IPv6ExtHdr"):
+        l4 = l4.payload
+    if not v6:
+        header = int(i.ihl or 5) * 4
+    else:                       # len() rebuilds the packet, so only do it when there are extensions
+        header = 40 if l4 is i.payload else len(i) - len(l4)
+    if isinstance(l4, TCP):
         fl = int(l4.flags)
-        return Packet(ts, i.src, i.dst, int(l4.sport), int(l4.dport), proto, size,
+        data = max(0, size - header - int(l4.dataofs or 5) * 4)
+        return Packet(ts, i.src, i.dst, int(l4.sport), int(l4.dport), "tcp", size,
                       syn=bool(fl & 0x02), ack=bool(fl & 0x10), rst=bool(fl & 0x04),
-                      fin=bool(fl & 0x01), psh=bool(fl & 0x08), window=int(l4.window))
-    if UDP in ip:
-        l4 = ip[UDP]
-        return Packet(ts, i.src, i.dst, int(l4.sport), int(l4.dport), "udp", size)
-    return None
+                      fin=bool(fl & 0x01), psh=bool(fl & 0x08), window=int(l4.window), payload=data), None
+    if isinstance(l4, UDP):
+        query = dns_name(bytes(l4.payload)) if l4.dport == 53 else None
+        return Packet(ts, i.src, i.dst, int(l4.sport), int(l4.dport), "udp", size,
+                      payload=max(0, size - header - 8), dns_query=query), None
+    if isinstance(l4, ICMP) or (v6 and int(getattr(i, "nh", 0)) == 58) or type(l4).__name__.startswith("ICMPv6"):
+        return None, "icmp"
+    return None, "other_protocol"
 
 
-def _ml_poster(url: str, batch: int = 100):
-    """Return an on_flow callback that batches completed flows and POSTs them to the API."""
-    buf: list[dict] = []
-    lock = threading.Lock()
-
-    def flush() -> None:
-        with lock:
-            if not buf:
-                return
-            payload, buf[:] = buf[:], []
-        try:
-            req = urllib.request.Request(url, json.dumps(payload).encode(),
-                                         {"Content-Type": "application/json",
-                                          "X-API-Key": os.getenv("NGFW_API_KEY", "")})
-            urllib.request.urlopen(req, timeout=5).read()
-        except Exception as e:
-            log.warning("ML post failed (%d flows): %s", len(payload), e)
-
-    def on_flow(f: dict) -> None:
-        with lock:
-            buf.append(f)
-            n = len(buf)
-        if n >= batch:
-            flush()
-
-    on_flow.flush = flush  # type: ignore[attr-defined]
-    return on_flow
+def _parse(ip, ts: float | None = None) -> "object | None":
+    """scapy IP packet -> dataplane.Packet (TCP/UDP only)."""
+    p = classify(ip)[0]
+    if p is not None:
+        p.ts = time.time() if ts is None else ts
+    return p
 
 
 def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cover - needs root/netfilter
@@ -124,6 +134,8 @@ def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cove
     from ..firewall.protections import ProtectionConfig, ProtectionEngine
     from .flowtracker import FlowTracker
     from .inline import VERDICT_ACCEPT, InlineEngine
+    from .sender import Sender
+    from ..firewall.hosts import HostRegistry
 
     mode = mode or os.getenv("NGFW_FW_MODE", "forward")
     if os.getenv("NGFW_EXECUTE") != "1" or not os.getenv("NGFW_MGMT_CIDRS"):
@@ -150,10 +162,19 @@ def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cove
     fw = Enforcer(backend="nftables", execute=True, mode=mode, store=store, cache_ttl=0.25)
     _setup_nft(build_queue_rules(mode, queue_num))                    # creates the priority-0 queue chain
     ml_url = os.getenv("NGFW_INLINE_ML_POST")
-    on_flow = _ml_poster(ml_url) if ml_url else None
-    engine = InlineEngine(enforcer=fw, protection=ProtectionEngine(ProtectionConfig.from_env()), on_flow=on_flow,
-                          safety=safety,
-                          tracker=FlowTracker(idle_timeout_s=float(os.getenv("NGFW_FLOW_IDLE", "15"))))
+    hosts = HostRegistry(store=store)
+    trusted: set[str] = set(hosts.refresh_trusted())
+    uninspected: Counter = Counter()
+    sender = Sender(ml_url, "inline", stats=lambda: {
+        **{k: engine.stats[k] for k in ("packets", "dropped", "suppressed", "events_skipped")},
+        **{f"uninspected_{k}": v for k, v in uninspected.copy().items()}}) if ml_url else None
+    if sender is None:
+        log.warning("NGFW_INLINE_ML_POST is not set: flows are not scored, and inline decisions are not audited")
+    engine = InlineEngine(enforcer=fw, protection=ProtectionEngine(ProtectionConfig.from_env()), on_flow=sender,
+                          safety=safety, trusted=lambda ip: ip in trusted,
+                          on_event=sender.event if sender else None,
+                          tracker=FlowTracker(idle_timeout_s=float(os.getenv("NGFW_FLOW_IDLE", "15")), signals=True))
+    safety.trusted = lambda ip: ip in trusted
 
     lock = threading.Lock()         # packets and housekeeping share the flow table
 
@@ -162,10 +183,11 @@ def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cove
             time.sleep(2.0)
             try:
                 sync_mode()
+                current = hosts.refresh_trusted()       # the store is read here, never per packet
+                trusted.intersection_update(current)
+                trusted.update(current)
                 with lock:
                     engine.housekeeping(time.time())
-                if on_flow is not None:
-                    on_flow.flush()  # type: ignore[attr-defined]
             except Exception as e:
                 log.warning("housekeeping error: %s", e)
 
@@ -174,15 +196,19 @@ def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cove
     def cb(pkt) -> None:
         try:
             raw = pkt.get_payload()
-            m = _parse(IPv6(raw) if raw[0] >> 4 == 6 else IP(raw))
-            if m is None:
+            m, why = classify(IPv6(raw) if raw[0] >> 4 == 6 else IP(raw))
+            if m is None:           # not inspected: address rules still apply in the kernel
+                uninspected[why] += 1
                 pkt.accept()
                 return
+            m.ts = time.time()
             with lock:
                 verdict = engine.on_packet(m)
             pkt.accept() if verdict == VERDICT_ACCEPT else pkt.drop()
         except Exception as e:  # fail open on parse/logic error — never black-hole the network
-            log.warning("packet cb error: %s", e)
+            uninspected["error"] += 1
+            if uninspected["error"] <= 5 or uninspected["error"] % 1000 == 0:
+                log.warning("packet could not be inspected (%d so far): %s", uninspected["error"], e)
             pkt.accept()
 
     def stop(*_):
@@ -199,6 +225,8 @@ def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cove
         pass
     finally:
         nfq.unbind()
+        if sender is not None:
+            sender.close()
 
 
 def main() -> None:

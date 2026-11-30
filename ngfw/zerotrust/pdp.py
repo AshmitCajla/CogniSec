@@ -15,6 +15,7 @@ revoked and the Policy Enforcement Point (the firewall) is told to cut it.
 from __future__ import annotations
 
 import ipaddress
+import os
 import threading
 import time
 import uuid
@@ -64,6 +65,7 @@ class JITGrant:
     expires_at: float
     status: str  # APPROVED | PENDING | REVOKED | EXPIRED
     approver: str | None = None
+    requested_by: str | None = None
 
     def active(self, now: float | None = None) -> bool:
         return self.status == "APPROVED" and (now or time.time()) < self.expires_at
@@ -78,7 +80,11 @@ class PolicyDecisionPoint:
 
     * a subject's role comes from the identity directory, not from the request;
     * subjects that are unknown or disabled are denied;
-    * a device with no posture record counts as non-compliant.
+    * a device with no posture record, or one older than ``NGFW_POSTURE_MAX_AGE`` seconds (24
+      hours by default), counts as non-compliant. This is also checked during sessions.
+
+    ``mfa_passed`` is the calling integration's statement, and is trusted as much as that
+    integration's credential. CogniSecure cannot check MFA itself without an identity provider.
 
     Grants, sessions, identities and posture live in ``store`` when one is given, so they survive
     restarts and every worker sees the same state.
@@ -87,6 +93,9 @@ class PolicyDecisionPoint:
     def __init__(self, policy_path: str, ueba: UEBA | None = None, store=None, strict: bool = False):
         self.store = store
         self.strict = strict
+        self.posture_max_age = float(os.getenv("NGFW_POSTURE_MAX_AGE", "86400"))
+        if not 60 <= self.posture_max_age <= 366 * 86400:
+            raise PolicyError("NGFW_POSTURE_MAX_AGE must be from 60 seconds to 366 days")
         self.identities: dict[str, dict] = {}
         self.lock = threading.RLock()
         with open(policy_path) as f:
@@ -163,6 +172,16 @@ class PolicyDecisionPoint:
                 self.end_session(sid)
             return ended
 
+    def _posture(self, device: str) -> dict:
+        rec = self.ueba.device_posture.get(device)
+        if not self.strict:
+            return rec or {"compliant": True}
+        if rec is None:
+            return {"compliant": False, "issue": "no posture record"}
+        if rec.get("compliant") and time.time() - rec.get("ts", 0) > self.posture_max_age:
+            return {"compliant": False, "issue": "posture record is out of date"}
+        return rec
+
     def _role(self, user: str, claimed: str) -> str | None:
         if not self.strict:
             return claimed
@@ -195,7 +214,7 @@ class PolicyDecisionPoint:
 
     # ------------------------------------------------------------- JIT / JEA
     def request_jit(self, user: str, role: str, resource: str, actions: list[str], justification: str,
-                    minutes: int | None = None) -> JITGrant:
+                    minutes: int | None = None, requested_by: str | None = None) -> JITGrant:
         self.load()
         cfg = self.policy["jit"]
         res = self.policy["resources"].get(resource)
@@ -210,7 +229,7 @@ class PolicyDecisionPoint:
         status = "APPROVED" if eligible and risk <= cfg["auto_approve_max_risk"] else ("PENDING" if eligible else "REVOKED")
         g = JITGrant(grant_id=f"jit-{uuid.uuid4().hex[:8]}", user=user, resource=resource, actions=actions,
                      justification=justification, expires_at=time.time() + minutes * 60, status=status,
-                     approver="auto (low risk)" if status == "APPROVED" else None)
+                     approver="auto (low risk)" if status == "APPROVED" else None, requested_by=requested_by)
         self._save_grant(g)
         return g
 
@@ -222,7 +241,7 @@ class PolicyDecisionPoint:
                 raise PolicyError("no such grant")
             if g.status != "PENDING" or time.time() >= g.expires_at:
                 raise PolicyError("this grant is no longer pending")
-            if approver == g.user:
+            if approver in (g.user, g.requested_by):
                 raise PolicyError("you cannot approve your own request")
             g.status, g.approver = "APPROVED", approver
             self._save_grant(g)
@@ -298,8 +317,7 @@ class PolicyDecisionPoint:
             reasons.append(f"role clearance {role_cfg['max_sensitivity']} < resource sensitivity {sens}")
             return done("DENY")
         # 4. device posture
-        posture = self.ueba.device_posture.get(req.device) or (
-            {"compliant": False, "issue": "no posture record"} if self.strict else {"compliant": True})
+        posture = self._posture(req.device)
         if not posture.get("compliant", True):
             reasons.append(f"device {req.device} non-compliant ({posture.get('issue', 'posture check failed')})")
             if SENS_ORDER.index(sens) >= 2:
@@ -343,6 +361,8 @@ class PolicyDecisionPoint:
                 reason = "session expired"
             elif risk >= th["deny"]:
                 reason = f"risk rose to {risk:.0f}"
+            elif SENS_ORDER.index(s["sensitivity"]) >= 2 and not self._posture(s["device"]).get("compliant", True):
+                reason = f"device is no longer compliant ({self._posture(s['device']).get('issue') or 'failed'})"
             if reason:
                 revoked.append({"session_id": sid, **s, "reason": reason})
                 self.end_session(sid)

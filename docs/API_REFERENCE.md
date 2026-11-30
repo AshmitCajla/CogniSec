@@ -87,6 +87,8 @@ Live events: WebSocket `/ws/events` (viewer role, same origin).
 | `POST /api/v1/flows` | collector, analyst or admin | Score flows (e.g. from a Zeek/CICFlowMeter exporter or the pcap extractor). |
 | `GET /api/v1/model` | viewer | Model info |
 | `GET /api/v1/model/status` | viewer | Model status |
+| `POST /api/v1/sensor/report` | collector, analyst or admin | Sensor health and in-path decisions. Sensors describe what they did; this changes nothing. |
+| `GET /api/v1/sensors` | viewer | Sensors |
 
 ### Firewall
 

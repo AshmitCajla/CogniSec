@@ -91,6 +91,10 @@ CIC_LABELS = {
 }
 
 
+class UnknownLabel(ValueError):
+    """A dataset label has no mapping. Guessing would train attacks as normal traffic."""
+
+
 def _canon(col: str) -> str:
     c = col.strip().lower()
     for ch in (" ", "_", "/", ".", "-"):
@@ -108,7 +112,7 @@ def _norm_label(v) -> str:
         return CIC_LABELS[s]
     if s.startswith("web attack"):
         return "WEB_ATTACK"
-    return "BENIGN"
+    raise UnknownLabel(f"unrecognised label {str(v)[:80]!r}: add it to CIC_LABELS; it is never assumed benign")
 
 
 def load_cicids(path: str, limit: int | None = None, seed: int = 0, per_class_cap: int | None = None
@@ -162,6 +166,12 @@ UNSW_LABELS = {
 }
 
 
+def _unsw_label(v: str) -> str:
+    if v not in UNSW_LABELS:
+        raise UnknownLabel(f"unrecognised UNSW attack_cat {v[:80]!r}; it is never assumed benign")
+    return UNSW_LABELS[v]
+
+
 def load_unsw(path: str, limit: int | None = None, seed: int = 0) -> tuple[pd.DataFrame, np.ndarray]:
     raw = pd.read_csv(path, low_memory=False)
     raw.columns = [c.strip().lstrip("﻿") for c in raw.columns]
@@ -185,7 +195,13 @@ def load_unsw(path: str, limit: int | None = None, seed: int = 0) -> tuple[pd.Da
     out["is_encrypted"] = svc.isin(["ssl", "https"]).astype(float)
     out["dst_port_wellknown"] = 0.0
     out["dst_port_norm"] = 0.0
-    out["label"] = raw["attack_cat"].fillna("Normal").astype(str).str.strip().str.lower().map(UNSW_LABELS).fillna("BENIGN")
+    cat = raw["attack_cat"].fillna("").astype(str).str.strip().str.lower().replace("", "normal")
+    flag = raw.get("label", raw.get("Label"))
+    if flag is None:
+        raise UnknownLabel("the UNSW file has no label column, so its attack categories cannot be checked")
+    if ((pd.to_numeric(flag, errors="raise") != 0) != (cat != "normal")).any():
+        raise UnknownLabel("the UNSW label and attack_cat columns disagree; refusing to guess")
+    out["label"] = cat.map(_unsw_label)
     out["src_ip"], out["dst_ip"], out["user"], out["device"], out["ts"], out["dst_port"] = "-", "-", "-", "-", 0.0, 0
     out = out.replace([np.inf, -np.inf], 0).fillna(0.0)
     if limit and len(out) > limit:

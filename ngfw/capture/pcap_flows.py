@@ -63,82 +63,60 @@ def parse_client_hello(payload: bytes) -> dict | None:
         return None
 
 
-def extract(pcap_path: str, idle_timeout_s: float = 120.0) -> list[dict]:
-    from scapy.all import IP, TCP, UDP, IPv6, PcapReader  # lazy import
+def packets(pcap_path: str, skipped: Counter | None = None):
+    """Yield (scapy packet, dataplane Packet) for every packet that can be inspected."""
+    import scapy.layers.inet6  # noqa: F401  (registers the link types)
+    import scapy.layers.l2  # noqa: F401
+    from scapy.utils import PcapReader
 
-    flows: dict = {}
-    order: list = []
-    for pkt in PcapReader(pcap_path):
-        ip = pkt[IP] if IP in pkt else pkt[IPv6] if IPv6 in pkt else None
-        if ip is None or not (TCP in pkt or UDP in pkt):
-            continue
-        # IP length from the header: training sizes have no link header, and captures may be cut
-        # short by a snap length.
-        size = int(ip.len or len(ip)) if IP in pkt else 40 + int(ip.plen or len(ip) - 40)
-        l4 = pkt[TCP] if TCP in pkt else pkt[UDP]
-        proto = "tcp" if TCP in pkt else "udp"
-        key = (ip.src, ip.dst, l4.sport, l4.dport, proto)
-        rkey = (ip.dst, ip.src, l4.dport, l4.sport, proto)
-        t = float(pkt.time)
-        if rkey in flows and t - flows[rkey]["last"] < idle_timeout_s:
-            f, direction = flows[rkey], -1
-        else:
-            if key not in flows or t - flows[key]["last"] >= idle_timeout_s:
-                flows[key] = {"key": key, "first": t, "last": t, "pkts": [], "flags": Counter(), "tls": None,
-                              "win": int(l4.window) if proto == "tcp" else 0}
-                order.append(flows[key])    # the flow itself: its key may be reused later
-            f, direction = flows[key], 1
-        gap = (t - f["last"]) * 1000 if f["pkts"] else 0.0
-        f["last"] = t
-        f["pkts"].append((size, direction, max(0.0, gap)))
-        if proto == "tcp":
-            fl = int(l4.flags)
-            for name, bit in (("syn", 0x02), ("ack", 0x10), ("rst", 0x04), ("fin", 0x01), ("psh", 0x08)):
-                if fl & bit:
-                    f["flags"][name] += 1
-            if f["tls"] is None and direction == 1 and bytes(l4.payload)[:1] == b"\x16":
-                f["tls"] = parse_client_hello(bytes(l4.payload))
-        elif l4.dport == 443 and f["tls"] is None:
-            f["tls"] = {"quic": True}
-    ja3_counts = Counter(f["tls"]["ja3"] for f in order if f["tls"] and "ja3" in f["tls"])
-    out = []
-    for f in order:
-        src, dst, sport, dport, proto = f["key"]
-        sizes = np.array([p[0] for p in f["pkts"]], float)
-        dirs = np.array([p[1] for p in f["pkts"]])
-        iats = np.array([p[2] for p in f["pkts"]], float)
-        fwd = dirs > 0
-        dur = max((f["last"] - f["first"]) * 1000, 0.1)
-        ia = iats[1:] if len(iats) > 1 else np.array([0.0])
-        cv = ia.std() / (ia.mean() + 1e-6) if len(ia) > 2 else 1.0
-        feat = {
-            "duration_ms": dur, "fwd_pkts": int(fwd.sum()), "bwd_pkts": int((~fwd).sum()),
-            "fwd_bytes": float(sizes[fwd].sum()), "bwd_bytes": float(sizes[~fwd].sum()),
-            "pkt_len_mean": float(sizes.mean()), "pkt_len_std": float(sizes.std()), "pkt_len_max": float(sizes.max()),
-            "pkt_len_min": float(sizes.min()), "iat_mean_ms": float(ia.mean()), "iat_std_ms": float(ia.std()),
-            "iat_max_ms": float(ia.max()), "iat_min_ms": float(ia.min()),
-            "bytes_per_s": float(sizes.sum() / (dur / 1000)), "pkts_per_s": float(len(sizes) / (dur / 1000)),
-            "syn_cnt": f["flags"]["syn"], "ack_cnt": f["flags"]["ack"], "rst_cnt": f["flags"]["rst"],
-            "fin_cnt": f["flags"]["fin"], "psh_cnt": f["flags"]["psh"],
-            "down_up_ratio": float(sizes[~fwd].sum() / (sizes[fwd].sum() + 1)), "init_win_fwd": f["win"],
-            "dst_port_wellknown": float(dport < 1024), "dst_port_norm": dport / 65535, "proto_tcp": float(proto == "tcp"),
-            "proto_udp": float(proto == "udp"),
-        }
-        tls = f["tls"]
-        if tls:
-            feat.update({"is_encrypted": 1.0, "quic": float(bool(tls.get("quic"))),
-                         "tls13": float(bool(tls.get("tls13") or tls.get("quic"))),
-                         "cipher_suites_cnt": tls.get("cipher_suites_cnt", 0), "extensions_cnt": tls.get("extensions_cnt", 0),
-                         "sni_entropy": _entropy(tls.get("sni", "")),
-                         "ja3_rarity": 1.0 - ja3_counts.get(tls.get("ja3"), 0) / max(1, sum(ja3_counts.values())),
-                         "beacon_score": float(np.clip(1 - cv, 0, 1))})
-        k = min(SEQ_LEN, len(sizes))
-        seq = np.zeros((SEQ_LEN, SEQ_CHANNELS))
-        seq[:k, 0] = sizes[:k] * dirs[:k] / 1500
-        seq[:k, 1] = np.log1p(iats[:k]) / 10
-        out.append({"flow_id": f"pcap-{len(out)}", "src_ip": src, "dst_ip": dst, "dst_port": int(dport),
-                    "ts": f["first"], "features": feat, "packet_sizes": (sizes[:k] * dirs[:k]).tolist(),
-                    "packet_iats_ms": iats[:k].tolist()})
+    from ..dataplane.nfqueue import classify
+    with PcapReader(pcap_path) as reader:
+        for raw in reader:
+            try:
+                p, why = classify(raw)
+            except Exception:       # one malformed packet must not end the import
+                p, why = None, "error"
+            if p is None:
+                if skipped is not None:
+                    skipped[why] += 1
+                continue
+            p.ts = float(raw.time)
+            yield raw, p
+
+
+def extract(pcap_path: str, idle_timeout_s: float = 120.0, skipped: Counter | None = None) -> list[dict]:
+    """Turn a capture into flows with the same tracker and settings as live monitoring.
+
+    TLS handshake details are attached as ``tls`` for investigation. They are not model features,
+    because live capture does not provide them.
+    """
+    from ..dataplane.flowtracker import FlowTracker
+    tracker = FlowTracker(idle_timeout_s=idle_timeout_s)
+    out: list[dict] = []
+    hello: dict[tuple, dict] = {}
+    last_prune = None
+    for raw, p in packets(pcap_path, skipped):
+        if last_prune is None or p.ts - last_prune >= 2:        # live monitoring prunes every 2 s
+            out.extend(tracker.prune_idle(p.ts))
+            last_prune = p.ts
+        if p.proto == "tcp" and p.data and len(hello) < 50_000:
+            body = bytes(raw["TCP"].payload)
+            if body[:1] == b"\x16" and (info := parse_client_hello(body)):
+                hello[(p.src, p.dst, p.dport, round(p.ts, 1))] = info
+        done = tracker.observe(p)[1]
+        if done:
+            out.append(done)
+    out.extend(tracker.prune_idle(float("inf")))
+    out.sort(key=lambda f: f["ts"])
+    for n, f in enumerate(out):
+        f["flow_id"] = f"pcap-{n}"
+    by_pair: dict[tuple, dict] = {}
+    for (src, dst, port, _), info in hello.items():
+        by_pair[(src, dst, port)] = info
+    for f in out:
+        info = by_pair.get((f["src_ip"], f["dst_ip"], f["dst_port"]))
+        if info:
+            f["tls"] = info
     return out
 
 

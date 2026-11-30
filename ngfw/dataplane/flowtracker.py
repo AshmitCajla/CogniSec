@@ -2,9 +2,18 @@
 
 The batch path (``ngfw.capture.pcap_flows``) reads a finished pcap file. The inline path sees
 one packet at a time and must decide *now*, so this tracker accumulates per-5-tuple state
-incrementally: it tells the caller when a packet starts a new flow (the moment to run the
-deterministic protection check) and emits a flow's aggregated features when the flow closes
-(FIN/RST) or goes idle (for optional ML scoring).
+incrementally. It is the only flow extractor: live capture, inline inspection, PCAP import and
+model training all use it, so a feature always means the same thing.
+
+It emits a flow's features when the flow closes (FIN/RST) or goes idle, with how the connection
+turned out:
+
+* TCP ``established`` (data was exchanged), ``empty`` (connected, but sent no data), ``refused``,
+  ``half_open`` (the client never finished the handshake) or ``unanswered``
+* UDP ``answered`` or ``one_way``
+
+With ``signals=True`` it also reports handshakes as they start and finish. A single SYN says
+nothing about intent, so callers must judge a source by outcomes, never by first packets.
 
 Pure Python, no OS dependencies — unit-tested by feeding it :class:`Packet` events.
 """
@@ -18,6 +27,8 @@ from ..data.schema import SEQ_LEN
 
 LATE_PACKET_S = 60.0
 MAX_PACKETS = 10_000      # a longer flow is scored in segments
+HANDSHAKE_S = 3.0         # longer than the usual 1 s SYN retry, and than satellite delays
+MAX_HANDSHAKES = 100_000
 
 
 @dataclass
@@ -35,6 +46,12 @@ class Packet:
     fin: bool = False
     psh: bool = False
     window: int = 0      # TCP receive window
+    payload: int | None = None   # bytes after the TCP/UDP header; estimated from length if unknown
+    dns_query: str | None = None
+
+    @property
+    def data(self) -> int:
+        return self.payload if self.payload is not None else max(0, self.length - 60)
 
 
 @dataclass
@@ -51,14 +68,62 @@ class _Flow:
     flags: Counter = field(default_factory=Counter)
     fins: int = 0
     known: bool = True      # False if we cannot tell which side started the connection
+    opened: bool = False    # we saw the client's SYN (or the reply to it)
+    synack: bool = False
+    established: bool = False
+    refused: bool = False
+    data: list = field(default_factory=lambda: [0, 0])      # payload bytes [client, server]
+    dns_query: str | None = None
 
 
 class FlowTracker:
-    def __init__(self, idle_timeout_s: float = 120.0, max_flows: int = 200_000):
+    def __init__(self, idle_timeout_s: float = 120.0, max_flows: int = 200_000, signals: bool = False):
+        self.signals: list[tuple] | None = [] if signals else None    # (kind, key, ts); key[:2] is src, dst
+        self._handshakes: "OrderedDict[tuple, float]" = OrderedDict()
         self.idle_timeout_s = idle_timeout_s
         self.max_flows = max_flows
         self._flows: "OrderedDict[tuple, _Flow]" = OrderedDict()
         self._closed: "OrderedDict[tuple, float]" = OrderedDict()   # recently finished, by 5-tuple
+
+    def _signal(self, kind: str, key: tuple, ts: float) -> None:
+        """``attempt`` opens a handshake; every other kind finishes it, exactly once."""
+        if self.signals is None:
+            return
+        if kind == "attempt":
+            if len(self._handshakes) >= MAX_HANDSHAKES:     # forget the oldest, without blaming anyone
+                old, _ = self._handshakes.popitem(last=False)
+                self.signals.append(("forgotten", old, ts))
+            self._handshakes[key] = ts
+        elif self._handshakes.pop(key, None) is None:
+            return
+        self.signals.append((kind, key, ts))
+
+    def check_handshakes(self, now: float) -> None:
+        """Report handshakes that have taken too long. Cheap: the oldest is always first."""
+        while self._handshakes:
+            key, started = next(iter(self._handshakes.items()))
+            if now - started < HANDSHAKE_S:
+                return
+            f = self._flows.get(key)
+            self._signal("half_open" if f is not None and f.synack else "unanswered", key, now)
+
+    def _handshake(self, f: _Flow, key: tuple, p: Packet, direction: int) -> None:
+        if direction > 0:
+            f.data[0] += p.data
+            # Data or an ACK of the SYN-ACK means the handshake finished. Data alone is enough, so
+            # a sensor that sees only one direction does not mistake normal use for a scan.
+            if not f.established and p.ack and not p.syn and not p.rst and (f.synack or p.data > 0):
+                f.established = True
+                self._signal("established", key, p.ts)
+            elif p.rst and f.synack and not f.established:
+                self._signal("half_open", key, p.ts)
+        else:
+            f.data[1] += p.data
+            if p.syn and p.ack:
+                f.synack = True
+            elif p.rst and not f.synack and not f.established:
+                f.refused = True
+                self._signal("refused", key, p.ts)
 
     def _close(self, key: tuple, f: _Flow) -> dict | None:
         del self._flows[key]
@@ -92,7 +157,7 @@ class FlowTracker:
                 if p.proto == "tcp" and p.syn and p.ack:
                     # A SYN-ACK is a server's reply: we missed the client's SYN. Recording the
                     # server as the source could get the victim blocked instead of the attacker.
-                    f = _Flow(p.dst, p.src, p.sport, p.proto, p.ts, p.ts)
+                    f = _Flow(p.dst, p.src, p.sport, p.proto, p.ts, p.ts, opened=True)
                     self._flows[rkey] = f
                     key, direction = rkey, -1
                 else:
@@ -103,6 +168,9 @@ class FlowTracker:
                     # With no SYN we joined partway through. Only a packet towards a well-known
                     # port clearly comes from the client. Guessing wrong would blame the server.
                     f.known = p.proto != "tcp" or p.syn or (p.dport < 1024 <= p.sport)
+                    f.opened = p.proto == "tcp" and p.syn
+                    if f.opened:
+                        self._signal("attempt", key, p.ts)
                 is_new = direction == 1 and f.known     # only a client's packet is an attempt
             else:
                 self._flows.move_to_end(key)
@@ -113,7 +181,12 @@ class FlowTracker:
         f.last = p.ts
         f.sizes.append(p.length * direction)
         f.gaps.append(gap)
+        if p.dns_query and direction > 0 and f.dns_query is None:
+            f.dns_query = p.dns_query
+        if p.proto == "udp":
+            f.data[0 if direction > 0 else 1] += p.data
         if p.proto == "tcp":
+            self._handshake(f, active_key, p, direction)
             for name, on in (("syn", p.syn), ("ack", p.ack), ("rst", p.rst), ("fin", p.fin), ("psh", p.psh)):
                 if on:
                     f.flags[name] += 1
@@ -147,6 +220,19 @@ class FlowTracker:
         return len(self._flows)
 
     @staticmethod
+    def outcome(f: _Flow) -> str:
+        replied = any(s < 0 for s in f.sizes)
+        if f.proto == "udp":
+            return "answered" if replied else "one_way"
+        if f.established or not f.opened:       # joined partway through: it was already open
+            return "established" if sum(f.data) > 0 or not f.opened else "empty"
+        if f.refused:
+            return "refused"
+        if f.synack:
+            return "half_open"
+        return "established" if replied and sum(f.data) > 0 else "unanswered"
+
+    @staticmethod
     def _features(f: _Flow) -> dict:
         """Aggregate a flow into the CogniSecure feature schema (header/behaviour only)."""
         import numpy as np
@@ -171,7 +257,9 @@ class FlowTracker:
             "down_up_ratio": float(sizes[~fwd].sum() / (sizes[fwd].sum() + 1)), "init_win_fwd": f.win,
             "dst_port_wellknown": float(f.dport < 1024), "dst_port_norm": f.dport / 65535,
             "proto_tcp": float(f.proto == "tcp"), "proto_udp": float(f.proto == "udp"),
+            "fwd_data_bytes": float(f.data[0]), "bwd_data_bytes": float(f.data[1]),
         }
         return {"src_ip": f.src, "dst_ip": f.dst, "dst_port": int(f.dport), "ts": f.first, "features": feat,
+                "outcome": FlowTracker.outcome(f), "dns_query": f.dns_query,
                 "packet_sizes": [float(s) for s in f.sizes[:SEQ_LEN]],
                 "packet_iats_ms": [max(0.0, float(g)) for g in f.gaps[:SEQ_LEN]]}

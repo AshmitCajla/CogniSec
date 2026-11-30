@@ -14,7 +14,7 @@ from .auth import ROLE_RANK, authenticate, is_prod
 # Everything under PROTECTED needs credentials unless it is listed in PUBLIC.
 PROTECTED = ("/api", "/ws", "/metrics", "/docs", "/redoc", "/openapi.json")
 PUBLIC = {"/api/v1/auth/token"}
-COLLECTOR_PATHS = {"/api/v1/flows"}
+COLLECTOR_PATHS = {"/api/v1/flows", "/api/v1/sensor/report"}
 MAX_BODY = int(os.getenv("NGFW_MAX_BODY", str(8 * 1024 * 1024)))
 
 HEADERS = [

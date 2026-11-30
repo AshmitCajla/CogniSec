@@ -19,6 +19,7 @@ import time
 import numpy as np
 import pandas as pd
 from contextlib import asynccontextmanager
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
@@ -204,6 +205,8 @@ class FlowIn(BaseModel):
     packet_sizes: list[float] | None = Field(None, max_length=MAX_SEQ_LEN,
                                              description="signed sizes of first packets (+client, -server)")
     packet_iats_ms: list[float] | None = Field(None, max_length=MAX_SEQ_LEN)
+    outcome: Literal["established", "empty", "refused", "unanswered", "half_open", "answered", "one_way"] | None = None
+    dns_query: str | None = Field(None, max_length=255)
 
     @field_validator("src_ip", "dst_ip")
     @classmethod
@@ -287,7 +290,7 @@ def ingest(flows: list[FlowIn], principal=Depends(require_ingest)) -> list[dict]
         known = {k: v for k, v in f.features.items() if k in TABULAR_FEATURES}
         rows.append({**known, "flow_id": f.flow_id or f"api-{int(time.time() * 1e6)}-{i}", "src_ip": f.src_ip,
                      "dst_ip": f.dst_ip, "dst_port": f.dst_port, "user": f.user, "device": f.device or f.src_ip,
-                     "ts": f.ts or time.time()})
+                     "ts": f.ts or time.time(), "outcome": f.outcome, "dns_query": f.dns_query})
         if f.packet_sizes:
             k = min(SEQ_LEN, len(f.packet_sizes))
             seqs[i, :k, 0] = np.array(f.packet_sizes[:k]) / 1500.0
@@ -295,6 +298,45 @@ def ingest(flows: list[FlowIn], principal=Depends(require_ingest)) -> list[dict]
                 m = min(k, len(f.packet_iats_ms))
                 seqs[i, :m, 1] = np.log1p(np.array(f.packet_iats_ms[:m])) / 10.0
     return ngfw().process(pd.DataFrame(rows), seqs)
+
+
+class InlineDecision(BaseModel):
+    ts: float = Field(ge=0)
+    src_ip: str = Field(max_length=64)
+    action: Literal["BLOCK", "RATE_LIMIT", "ISOLATE", "MONITOR"]
+    label: Literal["PORTSCAN", "DDOS", "DOS", "BRUTEFORCE", "DNS_TUNNEL"]
+    detector: str = Field(pattern=r"^[a-z_]{1,32}$")
+    reason: str = Field(max_length=500)
+    enforcement: Literal["enforced", "simulated", "failed", "suppressed", "alert_only"]
+    rule_id: str | None = Field(None, pattern=r"^r-[0-9a-f]{8,32}$")
+    detail: str | None = Field(None, max_length=300)
+
+    _ip = field_validator("src_ip")(FlowIn._ip.__func__)
+    _ts = field_validator("ts")(FlowIn._recent.__func__)
+
+
+class SensorReport(BaseModel):
+    sensor: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+    kind: Literal["inline", "capture"]
+    stats: dict[Annotated[str, Field(pattern=r"^[a-z_]{1,40}$")], Annotated[int, Field(ge=0, le=2**62)]] = Field(
+        default_factory=dict, max_length=40)
+    events: list[InlineDecision] = Field(default_factory=list, max_length=500)
+
+
+@app.post("/api/v1/sensor/report", tags=["detection"])
+def sensor_report(r: SensorReport, principal=Depends(require_ingest)) -> dict:
+    """Sensor health and in-path decisions. Sensors describe what they did; this changes nothing."""
+    if principal.kind != "service":
+        raise HTTPException(403, "only a sensor's API key can send sensor reports")
+    if r.kind != "inline" and r.events:
+        raise HTTPException(422, "only an inline sensor can report decisions")
+    ngfw().record_sensor(principal.subject, r.sensor, r.kind, r.stats, [e.model_dump() for e in r.events])
+    return {"accepted": len(r.events)}
+
+
+@app.get("/api/v1/sensors", tags=["detection"])
+def sensors() -> list[dict]:
+    return ngfw().sensor_status()
 
 
 @app.get("/api/v1/summary", tags=["dashboard"])
@@ -456,7 +498,8 @@ def access(req: AccessIn, principal=Depends(require("analyst"))) -> dict:
 @app.post("/api/v1/access/jit", tags=["zero-trust"])
 def jit(req: JITIn, principal=Depends(require("analyst"))) -> dict:
     n = ngfw()
-    g = vars(n.pdp.request_jit(req.user, req.role, req.resource, req.actions, req.justification, req.minutes))
+    g = vars(n.pdp.request_jit(req.user, req.role, req.resource, req.actions, req.justification, req.minutes,
+                               requested_by=principal.subject))
     n.record_admin(principal.subject, "JIT_REQUEST",
                    f"{principal.subject} requested {req.resource} for {req.user}: {g['status']}",
                    grant_id=g["grant_id"])

@@ -51,7 +51,8 @@ def scan(gap_s, ports=200):
                if p not in ProtectionConfig().auth_ports)
 
 
-def test_known_limit_slow_scans_evade_the_rate_based_rules():
-    """Documents a real limitation: these rules are NOT immune to evasion."""
-    assert scan(0.1)            # fast scan: caught
-    assert not scan(1.0)        # one port a second: about 11 in each 10-second window, below 15
+def test_fast_and_slow_scans_are_both_detected():
+    """v1.2.0 recorded the one-port-a-second scan as a known limit. It must now be caught."""
+    assert scan(0.1)
+    assert scan(1.0)
+    assert scan(300.0)

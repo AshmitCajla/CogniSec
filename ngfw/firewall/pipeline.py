@@ -56,6 +56,9 @@ class NGFW:
         # Host inventory + admin allowlist (the "connected PCs" view). Trusted hosts bypass all
         # blocking; blocking a host is a persistent Enforcer rule (see block_host / trust_host).
         self.hosts = HostRegistry(store=store)
+        self.sensors: dict[str, dict] = {}
+        if safety is not None:
+            safety.trusted = self.hosts.is_trusted
         self.siem = SiemForwarder()
         self.safety = safety
         self.soar = SOAREngine(self.fw, self.pdp, self.siem, safety=safety)
@@ -168,6 +171,8 @@ class NGFW:
             self.stats["suppressed"] += 1
             return {"enforcement": "suppressed", "enforcement_detail": str(e)}
         state = self.fw.enforcement(rule.rule_id)
+        if rule.action == "MONITOR":
+            return {"enforcement": state, "rule_id": rule.rule_id}
         out = {"enforcement": state, "rule_id": rule.rule_id}
         if state == "failed":
             self.stats["enforcement_failures"] += 1
@@ -203,7 +208,8 @@ class NGFW:
         for i in live:
             row = df.iloc[i]
             v = self.protect.check(str(row["src_ip"]), str(row["dst_ip"]), int(row["dst_port"]),
-                                   row, ts=float(row.get("ts", time.time())))
+                                   row, ts=float(row.get("ts", time.time())), outcome=row.get("outcome"),
+                                   dns_query=row.get("dns_query"))
             if v is not None:
                 prot[i] = v
         live = [i for i in live if i not in prot]
@@ -255,8 +261,9 @@ class NGFW:
             # 1b) deterministic protection trip: enforce by source and skip the AI engine
             if i in prot:
                 v = prot[i]
-                outcome = self._auto_rule(action=v.action, src_ip=src, reason=v.reason, source="protection",
-                                          ttl_seconds=v.ttl_seconds)
+                outcome = ({"enforcement": "alert_only"} if v.action == "MONITOR" else
+                           self._auto_rule(action=v.action, src_ip=src, reason=v.reason, source="protection",
+                                           ttl_seconds=v.ttl_seconds))
                 self.stats["threats"] += 1
                 if outcome["enforcement"] in ("enforced", "simulated"):
                     self.stats["protection_blocks"] += 1
@@ -295,7 +302,8 @@ class NGFW:
             device = str(row.get("device", src))
             if user and user != "-":
                 self.ueba.observe_flow(user, ts=ts, bytes_out=float(row.get("fwd_bytes", 0)), dst=dst, device=device,
-                                       threat_score=det.threat_score if det.label != "BENIGN" else 0.0)
+                                       threat_score=det.threat_score if det.label != "BENIGN" else 0.0,
+                                       trusted_score=self.safety is None or self.safety.ml_trusted)
             ent_risk = self.ueba.risk(user) if user and user != "-" else 0.0
             if det.threat_score >= self.engine.threshold:
                 self.src_alerts[src] += 1
@@ -411,6 +419,60 @@ class NGFW:
             self._audit_seen = {k: m for k, m in self._audit_seen.items() if m == minute}
         self._audit_seen[key] = minute
         self.audit.append({**ev, "repeats_summarised_per_minute": True})
+
+    def record_sensor(self, by: str, sensor: str, kind: str, stats: dict, decisions: list[dict]) -> None:
+        """Store a sensor's health, and audit what it decided in the packet path."""
+        now = time.time()
+        with self.process_lock:
+            old = self.sensors.get(sensor, {})
+            rec = {"sensor": sensor, "kind": kind, "reported_by": by, "last_report": now, "stats": stats}
+            self.sensors[sensor] = rec
+            if len(self.sensors) > 200:
+                del self.sensors[min(self.sensors, key=lambda k: self.sensors[k]["last_report"])]
+
+            def grew(prefix: str) -> dict:
+                before = old.get("stats", {})
+                out = {}
+                for k, v in stats.items():
+                    was = before.get(k, 0)
+                    if k.startswith(prefix) and v > (was if v >= was else 0):   # lower means it restarted
+                        out[k] = v - was if v >= was else v
+                return out
+
+            missed = grew("uninspected_")
+            if missed:
+                detail = ", ".join(f"{n} {k[12:].replace('_', ' ')}" for k, n in sorted(missed.items()))
+                ev = {"type": "sensor", "label": "UNINSPECTED", "action": "ALLOW", "severity": "low", "ts": now,
+                      "sensor": sensor, "enforcement": "not_inspected", "rationale":
+                      f"{sensor} let through or could not analyse: {detail} packet(s). Address rules still apply."}
+                self._audit_minutely(("sensor-uninspected", sensor), ev)
+                self._event(ev)
+            lost = {**grew("flows_lost"), **grew("flows_refused"), **grew("events_lost")}
+            if lost:
+                self.record_admin("system", "SENSOR_DATA_LOST", f"{sensor} lost data: {lost}", "high", sensor=sensor)
+            for d in decisions:
+                ev = {"type": "flow", "flow_id": f"inline-{time.time_ns():x}", "severity": "high", "confidence": 1.0,
+                      "threat_score": 1.0, "dst_ip": None, "dst_port": 0, "user": "-", "bytes": 0.0, "sensor": sensor,
+                      "src_segment": self.pdp.segment_of(d["src_ip"]), "dst_segment": "?", **d,
+                      "rationale": f"inline protection — {d['reason']}" +
+                                   (f" ({d['detail']})" if d.get("detail") else "")}
+                self.stats["threats"] += 1
+                if d["enforcement"] == "enforced":
+                    self.stats["protection_blocks"] += 1
+                    self.stats["rate_limited" if d["action"] == "RATE_LIMIT" else "blocked"] += 1
+                elif d["enforcement"] == "failed":
+                    self.stats["enforcement_failures"] += 1
+                elif d["enforcement"] == "suppressed":
+                    self.stats["suppressed"] += 1
+                self.class_counts[d["label"]] += 1
+                self.audit.append(ev)
+                self.siem.send(ev)
+                self._event(ev)
+
+    def sensor_status(self) -> list[dict]:
+        now = time.time()
+        return [{**s, "age_s": round(now - s["last_report"], 1), "stale": now - s["last_report"] > 30}
+                for s in sorted(list(self.sensors.values()), key=lambda s: s["sensor"])]
 
     def record_admin(self, by: str, action: str, detail: str, severity: str = "info", **fields) -> dict:
         """Audit and publish one administrative action."""
@@ -628,6 +690,7 @@ class NGFW:
                            "tracked_sources": self.protect.tracked_sources},
             "model_errors": s["model_errors"], "suppressed": s["suppressed"],
             "enforcement_failures": s["enforcement_failures"], "enforcement": self.fw.status(),
+            "sensors": self.sensor_status(),
         }
 
     def timeline_series(self, minutes: int = 30) -> list[dict]:

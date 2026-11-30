@@ -82,7 +82,9 @@ class UEBA:
         p.last_update = now
 
     def observe_flow(self, entity: str, *, ts: float, bytes_out: float, dst: str, device: str,
-                     threat_score: float = 0.0, now: float | None = None) -> Profile:
+                     threat_score: float = 0.0, now: float | None = None, trusted_score: bool = True) -> Profile:
+        """``trusted_score=False`` means the AI is not validated here. Its score then cannot raise
+        risk, which could end a session, but the flow still isn't learned as normal behaviour."""
         now = now or time.time()
         p = self.profile(entity)
         self._decay(p, now)
@@ -96,7 +98,7 @@ class UEBA:
             f["volume"] = min(1.0, max(0.0, (z - 2.0) / 3.0))
             f["new_destination"] = 0.0 if dst in p.destinations else 0.5
             f["new_device"] = 0.0 if device in p.devices else 1.0
-        if threat_score > 0.5:
+        if threat_score > 0.5 and trusted_score:
             p.threat = max(p.threat, threat_score)
         f["threat_detection"] = p.threat
         f["failed_auth"] = min(1.0, p.failed_auth / 5.0)

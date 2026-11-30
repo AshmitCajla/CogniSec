@@ -22,7 +22,7 @@ def test_every_setting_in_the_code_is_documented():
                                text(os.path.relpath(p, ROOT))))
     from ngfw.firewall.protections import ProtectionConfig
     used |= {f"NGFW_PROT_{n.upper()}" for n in ProtectionConfig.__dataclass_fields__
-             if n.endswith(("_count", "_ports", "_hosts")) and n != "auth_ports"}
+             if isinstance(getattr(ProtectionConfig(), n), (int, float)) and n != "enabled"}
     used |= {"NGFW_ALLOWLIST_IPS", "NGFW_PROTECTED_CIDRS", "FORWARDED_ALLOW_IPS"}
     documented = set(re.findall(r"^\| `([A-Z0-9_]+)`", text("docs", "CONFIGURATION.md"), re.M))
     assert len(used) > 60 and used - documented == set()

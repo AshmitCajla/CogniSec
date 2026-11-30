@@ -79,7 +79,8 @@ def test_benign_traffic_never_trips():
 
 
 def test_window_expiry_resets_scan():
-    e = ProtectionEngine(ProtectionConfig(scan_distinct_ports=15, window_s=10))
+    # this covers the 10-second window alone; the slow-scan detector has its own tests
+    e = ProtectionEngine(ProtectionConfig(scan_distinct_ports=15, window_s=10, slow_scan_failures=0))
     # probes spread far enough apart that the window never holds 15 at once
     for p in range(1, 30):
         v = e.check("10.0.0.30", "10.0.0.1", p, _probe(p), ts=8000.0 + p * 5.0)

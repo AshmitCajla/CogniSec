@@ -15,9 +15,11 @@ import signal
 import subprocess
 import threading
 import time
+from collections import Counter
 
 from ..dataplane.flowtracker import FlowTracker
-from ..dataplane.nfqueue import _ml_poster, _parse
+from ..dataplane.nfqueue import classify
+from ..dataplane.sender import Sender
 
 log = logging.getLogger("ngfw.capture")
 
@@ -36,7 +38,8 @@ def run() -> int:
     import scapy.layers.l2  # noqa: F401
     from scapy.utils import PcapReader
     url = os.environ["NGFW_INLINE_ML_POST"]
-    post = _ml_poster(url)
+    seen: Counter = Counter()
+    post = Sender(url, "capture", stats=lambda: seen.copy())
     tracker = FlowTracker(idle_timeout_s=float(os.getenv("NGFW_FLOW_IDLE", "15")))
     lock = threading.Lock()
     proc = subprocess.Popen(command(os.environ["CAP_IFACE"], os.getenv("CAP_FILTER", "")), stdout=subprocess.PIPE)
@@ -55,16 +58,17 @@ def run() -> int:
                 done = tracker.prune_idle(time.time())
             for f in done:
                 post(f)
-            post.flush()
 
     threading.Thread(target=flush, daemon=True).start()
     packets = parsed = errors = 0
     try:
         for raw in PcapReader(proc.stdout):
             try:
-                p = _parse(raw, float(raw.time))
+                p, why = classify(raw)
                 packets += 1
+                seen["packets"] += 1
                 if p is None:
+                    seen[f"uninspected_{why}"] += 1
                     if packets >= 1000 and parsed == 0:     # never sit blind while looking healthy
                         log.critical("none of %d packets could be read; stopping", packets)
                         break
@@ -76,6 +80,7 @@ def run() -> int:
                     post(done)
             except Exception as e:      # one bad packet must not stop monitoring
                 errors += 1
+                seen["uninspected_error"] += 1
                 if errors <= 5 or errors % 1000 == 0:
                     log.warning("packet skipped (%d so far): %s", errors, e)
     except EOFError:
@@ -84,7 +89,7 @@ def run() -> int:
         if proc.poll() is None:
             proc.terminate()
         code = proc.wait(timeout=10)
-        post.flush()
+        post.close()
     log.info("capture ended: %d packets, %d skipped", packets, errors)
     if stopping.is_set():
         return 0

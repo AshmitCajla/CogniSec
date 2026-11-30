@@ -55,12 +55,28 @@ after editing it.
 | `NGFW_MODE` | assisted (setup: shadow) | Automation level at first start. The console's choice is saved and wins after that |
 | `NGFW_ML_ENFORCE` | 0 | `1` lets AI verdicts act without approval. **Only after measuring false positives on your own traffic** |
 | `NGFW_PROTECTIONS` | 1 | `0` turns off scan, flood and brute-force rules |
-| `NGFW_PROT_SCAN_DISTINCT_PORTS` | 15 | Ports in 10 seconds that count as a scan |
-| `NGFW_PROT_SCAN_DISTINCT_HOSTS` | 15 | Hosts in 10 seconds that count as a scan |
-| `NGFW_PROT_SYN_FLOOD_COUNT` | 100 | Half-open connections in 10 seconds |
-| `NGFW_PROT_CONN_FLOOD_COUNT` | 150 | Connections in 10 seconds. **A busy proxy can exceed this, so raise it or trust the proxy** |
-| `NGFW_PROT_UDP_FLOOD_COUNT` | 200 | UDP flows in 10 seconds |
-| `NGFW_PROT_BRUTE_FORCE_COUNT` | 12 | Connections to sign-in ports in 30 seconds |
+| `NGFW_PROT_SCAN_DISTINCT_PORTS` | 15 | Ports that failed or got no data, in one window, that count as a scan |
+| `NGFW_PROT_SCAN_DISTINCT_HOSTS` | 15 | The same, for hosts |
+| `NGFW_PROT_SCAN_PROBE_MAX_PKTS` | 4 | Packets in a probe. Only used for collectors that do not report outcomes |
+| `NGFW_PROT_SCAN_PROBE_MAX_BYTES` | 600 | Bytes in a probe. Used in the same way |
+| `NGFW_PROT_WINDOW_S` | 10 | The window for scan and flood rules, in seconds |
+| `NGFW_PROT_SLOW_SCAN_FAILURES` | 12 | How many more new targets must fail than succeed to count as a slow scan. `0` turns it off |
+| `NGFW_PROT_SLOW_SCAN_MEMORY_S` | 86400 | Seconds without a new target before a source's slow-scan score is forgotten |
+| `NGFW_PROT_SLOW_SCAN_ACTION` | MONITOR | `MONITOR` alerts. `BLOCK` also blocks, which can affect faulty devices and peer-to-peer apps |
+| `NGFW_PROT_SYN_FLOOD_COUNT` | 100 | Uncompleted handshakes in one window |
+| `NGFW_PROT_CONN_FLOOD_COUNT` | 400 | New TCP connections in one window. **A busy proxy or NAT can exceed this, so raise it or trust the device** |
+| `NGFW_PROT_UDP_FLOOD_COUNT` | 200 | Unanswered UDP flows in one window |
+| `NGFW_PROT_BRUTE_FORCE_COUNT` | 12 | Short sessions to SSH, RDP, FTP, Telnet or VNC. **Frequent automated SSH jobs can exceed this, so trust that device** |
+| `NGFW_PROT_BRUTE_FORCE_WINDOW_S` | 30 | The window for sign-in rules, in seconds |
+| `NGFW_PROT_BRUTE_FORCE_MAX_BYTES` | 8000 | The most bytes a session can have and still count as a failed sign-in |
+| `NGFW_PROT_SERVICE_AUTH_COUNT` | 120 | Short sessions to mail, directory, file or database services. Alerts only |
+| `NGFW_PROT_DNS_UNIQUE_NAMES` | 50 | Long random-looking names under one domain, in one window. Alerts only |
+| `NGFW_PROT_DNS_WINDOW_S` | 60 | The window for the DNS rule, in seconds |
+| `NGFW_PROT_BLOCK_TTL_S` | 1800 | How long an automatic block lasts, in seconds |
+| `NGFW_PROT_RATE_LIMIT_TTL_S` | 600 | How long an automatic rate limit lasts, in seconds |
+| `NGFW_PROT_MAX_SOURCES` | 50000 | Sources remembered by each rule engine. This limits memory use |
+| `NGFW_PROT_MAX_WINDOW` | 5000 | Events remembered for each source and rule |
+| `NGFW_PROT_MAX_TARGETS` | 1024 | Slow-scan targets remembered for each source |
 | `NGFW_MODEL_DIR` | artifacts/model | Model folder |
 | `NGFW_MODEL_DIGEST` | none | Expected manifest digest. Detects a replaced model. Show it with `python -m ngfw.models.integrity` |
 | `NGFW_ANOMALY_RATIO` | from the model | Lower values flag more unusual traffic, with more false positives |
@@ -74,6 +90,7 @@ after editing it.
 | `CAP_IFACE` | none | Interface for `capture` |
 | `CAP_FILTER` | none | tcpdump filter, for example `not port 8000` |
 | `NGFW_FLOW_IDLE` | 15 | Seconds before an unfinished flow is analysed |
+| `NGFW_POSTURE_MAX_AGE` | 86400 | Seconds before a device's posture check expires. An expired pass counts as non-compliant |
 | `NGFW_NFQUEUE` | 0 | NFQUEUE number |
 | `NGFW_API_KEY` | created for the built-in sensor | Key for separate sensors and tools |
 | `NGFW_INLINE_ML_POST` | set automatically | Where a sensor sends flows |
