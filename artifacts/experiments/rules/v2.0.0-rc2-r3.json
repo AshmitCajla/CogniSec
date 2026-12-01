@@ -1,0 +1,126 @@
+{
+ "code_version": "2.0.0-rc2",
+ "note": "simulated; nothing was blocked",
+ "captures": {},
+ "lab": {
+  "sessions": 10,
+  "attack_runs_caught": {
+   "ab_http_flood": {
+    "caught": 3,
+    "runs": 3,
+    "rules": {
+     "conn_flood:RATE_LIMIT": 3
+    }
+   },
+   "curl_http_flood": {
+    "caught": 3,
+    "runs": 5,
+    "rules": {
+     "conn_flood:RATE_LIMIT": 3
+    }
+   },
+   "dns_tunnel_b32": {
+    "caught": 1,
+    "runs": 3,
+    "rules": {
+     "dns_tunnel:MONITOR": 1
+    }
+   },
+   "dns_tunnel_b64": {
+    "caught": 6,
+    "runs": 6,
+    "rules": {
+     "dns_tunnel:MONITOR": 6
+    }
+   },
+   "hping_syn_flood": {
+    "caught": 3,
+    "runs": 3,
+    "rules": {
+     "syn_flood:BLOCK": 3,
+     "conn_flood:RATE_LIMIT": 3
+    }
+   },
+   "hping_udp_flood": {
+    "caught": 3,
+    "runs": 3,
+    "rules": {
+     "udp_flood:RATE_LIMIT": 3
+    }
+   },
+   "hydra_ssh": {
+    "caught": 1,
+    "runs": 3,
+    "rules": {
+     "bruteforce:BLOCK": 1
+    }
+   },
+   "nc_scan": {
+    "caught": 6,
+    "runs": 6,
+    "rules": {
+     "slow_scan:MONITOR": 6,
+     "portscan:BLOCK": 6
+    }
+   },
+   "nmap_connect": {
+    "caught": 4,
+    "runs": 4,
+    "rules": {
+     "slow_scan:MONITOR": 4,
+     "portscan:BLOCK": 4
+    }
+   },
+   "nmap_fin": {
+    "caught": 5,
+    "runs": 5,
+    "rules": {
+     "stealth_scan:MONITOR": 5
+    }
+   },
+   "nmap_slow": {
+    "caught": 3,
+    "runs": 3,
+    "rules": {
+     "slow_scan:MONITOR": 3,
+     "portscan:BLOCK": 1
+    }
+   },
+   "nmap_syn": {
+    "caught": 4,
+    "runs": 4,
+    "rules": {
+     "slow_scan:MONITOR": 4,
+     "portscan:BLOCK": 4
+    }
+   },
+   "nmap_udp": {
+    "caught": 4,
+    "runs": 4,
+    "rules": {
+     "slow_scan:MONITOR": 4
+    }
+   },
+   "nping_udp_flood": {
+    "caught": 0,
+    "runs": 6,
+    "rules": {}
+   },
+   "paramiko_bruteforce": {
+    "caught": 6,
+    "runs": 6,
+    "rules": {
+     "bruteforce:BLOCK": 6
+    }
+   },
+   "py_slow_post": {
+    "caught": 0,
+    "runs": 6,
+    "rules": {}
+   }
+  },
+  "normal_source_slots": 400,
+  "normal_sources_blocked_or_limited": [],
+  "normal_sources_alerted_only": []
+ }
+}

@@ -98,13 +98,14 @@ def main() -> None:
         out["captures"][os.path.basename(path)] = {"packets": r["packets"], "decisions": rows(r["hits"]),
                                                    "seconds": round(time.time() - t, 1)}
     if a.lab:
-        caught, total, benign_blocked, benign_alerted, benign_sources = defaultdict(int), defaultdict(int), [], [], 0
+        caught, total, benign_blocked, benign_alerted, benign_sources, sessions = defaultdict(int), defaultdict(int), [], [], 0, 0
         by_rule: dict = defaultdict(Counter)
         for mpath in sorted(glob.glob(os.path.join(a.lab, "*.json"))):
             if not os.path.basename(mpath).startswith(tuple(a.only.split(","))):
                 continue
             with open(mpath) as f:
                 m = json.load(f)
+            sessions += 1
             hits = replay(mpath[:-5] + ".pcap")["hits"]
             benign = set(m["benign_sources"])
             benign_sources += len(benign)
@@ -122,7 +123,7 @@ def main() -> None:
                 total[tool] += 1
                 caught[tool] += bool(got)
                 by_rule[tool].update(f"{d}:{act}" for d, act in got)
-        out["lab"] = {"sessions": len(glob.glob(os.path.join(a.lab, "*.json"))),
+        out["lab"] = {"sessions": sessions,
                       "attack_runs_caught": {t: {"caught": caught[t], "runs": total[t], "rules": dict(by_rule[t])}
                                              for t in sorted(total)},
                       "normal_source_slots": benign_sources, "normal_sources_blocked_or_limited": benign_blocked,

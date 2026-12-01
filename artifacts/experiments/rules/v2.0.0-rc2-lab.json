@@ -1,0 +1,125 @@
+{
+ "code_version": "2.0.0-rc2",
+ "note": "simulated; nothing was blocked",
+ "captures": {},
+ "lab": {
+  "sessions": 36,
+  "attack_runs_caught": {
+   "ab_http_flood": {
+    "caught": 15,
+    "runs": 15,
+    "rules": {
+     "conn_flood:RATE_LIMIT": 15
+    }
+   },
+   "dns_tunnel_b32": {
+    "caught": 10,
+    "runs": 15,
+    "rules": {
+     "dns_tunnel:MONITOR": 10
+    }
+   },
+   "dns_tunnel_hex": {
+    "caught": 3,
+    "runs": 8,
+    "rules": {
+     "dns_tunnel:MONITOR": 3
+    }
+   },
+   "hping_syn_flood": {
+    "caught": 16,
+    "runs": 16,
+    "rules": {
+     "syn_flood:BLOCK": 16,
+     "conn_flood:RATE_LIMIT": 16
+    }
+   },
+   "hping_udp_flood": {
+    "caught": 16,
+    "runs": 16,
+    "rules": {
+     "udp_flood:RATE_LIMIT": 16
+    }
+   },
+   "hydra_ssh": {
+    "caught": 6,
+    "runs": 12,
+    "rules": {
+     "bruteforce:BLOCK": 6
+    }
+   },
+   "nmap_connect": {
+    "caught": 16,
+    "runs": 16,
+    "rules": {
+     "portscan:BLOCK": 16,
+     "slow_scan:MONITOR": 15
+    }
+   },
+   "nmap_slow": {
+    "caught": 17,
+    "runs": 17,
+    "rules": {
+     "portscan:BLOCK": 9,
+     "slow_scan:MONITOR": 17
+    }
+   },
+   "nmap_syn": {
+    "caught": 18,
+    "runs": 18,
+    "rules": {
+     "portscan:BLOCK": 18,
+     "slow_scan:MONITOR": 18
+    }
+   },
+   "nmap_udp": {
+    "caught": 17,
+    "runs": 17,
+    "rules": {
+     "slow_scan:MONITOR": 17,
+     "udp_flood:RATE_LIMIT": 2
+    }
+   },
+   "nping_syn_flood": {
+    "caught": 8,
+    "runs": 8,
+    "rules": {
+     "syn_flood:BLOCK": 8,
+     "conn_flood:RATE_LIMIT": 5
+    }
+   },
+   "py_conn_flood": {
+    "caught": 8,
+    "runs": 8,
+    "rules": {
+     "conn_flood:RATE_LIMIT": 8
+    }
+   },
+   "py_random_scan": {
+    "caught": 8,
+    "runs": 8,
+    "rules": {
+     "portscan:BLOCK": 8,
+     "slow_scan:MONITOR": 8
+    }
+   },
+   "slowloris": {
+    "caught": 5,
+    "runs": 8,
+    "rules": {
+     "slowloris:MONITOR": 5
+    }
+   },
+   "ssh_client_bruteforce": {
+    "caught": 7,
+    "runs": 8,
+    "rules": {
+     "bruteforce:BLOCK": 7
+    }
+   }
+  },
+  "normal_source_slots": 1440,
+  "normal_sources_blocked_or_limited": [],
+  "normal_sources_alerted_only": []
+ }
+}
