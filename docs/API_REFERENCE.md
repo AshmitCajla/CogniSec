@@ -63,6 +63,11 @@ Live events: WebSocket `/ws/events` (viewer role, same origin).
 | `DELETE /api/v1/auth/apikeys/{key_id}` | admin | Delete key |
 | `POST /api/v1/auth/logout` | viewer | Logout |
 | `GET /api/v1/auth/me` | viewer | Me |
+| `GET /api/v1/auth/mfa` | viewer | Mfa status |
+| `POST /api/v1/auth/mfa/disable` | viewer | Mfa disable |
+| `POST /api/v1/auth/mfa/enable` | viewer | Mfa enable |
+| `POST /api/v1/auth/mfa/recovery-codes` | viewer | Mfa recovery |
+| `POST /api/v1/auth/mfa/setup` | viewer | Start setting it up. The password is needed, so a stolen session cannot add its own app. |
 | `POST /api/v1/auth/password` | viewer | Change password |
 | `POST /api/v1/auth/token` | none | Token |
 | `GET /api/v1/auth/users` | admin | List users |
@@ -87,7 +92,7 @@ Live events: WebSocket `/ws/events` (viewer role, same origin).
 | `POST /api/v1/flows` | collector, analyst or admin | Score flows (e.g. from a Zeek/CICFlowMeter exporter or the pcap extractor). |
 | `GET /api/v1/model` | viewer | Model info |
 | `GET /api/v1/model/status` | viewer | Model status |
-| `POST /api/v1/sensor/report` | collector, analyst or admin | Sensor health and in-path decisions. Sensors describe what they did; this changes nothing. |
+| `POST /api/v1/sensor/report` | collector, analyst or admin | Sensor health, in-path decisions, and what the sensor saw on open connections. Reported decisions change nothing. Observations go through the same rules and guardrails as flows. |
 | `GET /api/v1/sensors` | viewer | Sensors |
 
 ### Firewall

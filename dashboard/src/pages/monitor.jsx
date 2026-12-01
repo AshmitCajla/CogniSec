@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, bytes, num, pct, useApi, when, words } from '../api'
 import { Bars, Heatmap, ThreatTimeline, Topology } from '../charts'
-import { Badge, Card, Field, Form, KeyValues, Load, Modal, Status, Table, Tile, useCan, useUi } from '../ui'
+import { Badge, Card, Field, Form, KeyValues, Load, Modal, STAGES, Stage, Status, Table, Tile, alertStage, useCan, useUi } from '../ui'
 
 /* ------------------------------------------------------------------------------ overview */
 export function enforcementState(fw) {
@@ -128,7 +128,7 @@ export function Threats() {
           ['Destination', (a) => (a.dst_ip ? <code>{a.dst_ip}:{a.dst_port}</code> : '—'), (a) => a.dst_ip],
           ['Confidence', (a) => pct(a.confidence, 0), (a) => a.confidence],
           ['Decision', (a) => <Status value={a.action} />, (a) => a.action],
-          ['Result', (a) => <Status value={a.enforcement} />, (a) => a.enforcement],
+          ['Stage when detected', (a) => <Stage value={alertStage(a.enforcement)} />, (a) => alertStage(a.enforcement)],
           ['Status', (a) => <Status value={a.status} />, (a) => a.status],
           ['Time', (a) => when(a.ts), (a) => a.ts],
         ]} />)}</Load>
@@ -190,7 +190,7 @@ function AlertDetail({ a, onClose, reload }) {
       <KeyValues items={[
         ['Time', when(a.ts)], ['Severity', <Status value={a.severity} />], ['Destination', a.dst_ip ? `${a.dst_ip}:${a.dst_port}` : 'Several, or not recorded'],
         ['User', a.user], ['Confidence', pct(a.confidence)], ['Detected by', a.detector ? `${words(a.detector)} rule` : 'AI model'],
-        ['Decision', <Status value={a.action} />], ['What happened', <>{<Status value={a.enforcement} />} {a.enforcement_detail}</>],
+        ['Decision', <Status value={a.action} />], ['Stage when detected', <><Stage value={alertStage(a.enforcement)} /> {STAGES[alertStage(a.enforcement)][1]}</>], ['What happened', <>{<Status value={a.enforcement} />} {a.enforcement_detail}</>],
         ['Encrypted traffic', a.encrypted ? `${a.encrypted_verdict || 'Yes'} (from metadata; nothing is decrypted)` : 'No'],
         ['Alert ID', <code>{a.flow_id}</code>],
       ]} />
@@ -199,7 +199,7 @@ function AlertDetail({ a, onClose, reload }) {
         <Bars items={x.factors.map((f) => ({ key: words(f.description), value: f.contribution }))} format={(v) => num(v, 2)} />
         <p className="muted">Blue supports the decision; red counts against it. Longer bars had more effect on this model's score. They do not prove the cause.</p></>}
       <p><a href={`#/investigation?ip=${encodeURIComponent(a.src_ip)}`} onClick={onClose}>Show everything recorded about {a.src_ip}</a></p>
-      {a.playbook && <><h3>{a.playbook.name}</h3><Table caption="Playbook steps" rows={a.playbook.steps} rowKey={(s) => s.action} columns={[
+      {a.playbook && <><h3>{a.playbook.name}</h3>{a.playbook.status && <p>When detected: <Status value={a.playbook.status} /> The Response page shows its result now.</p>}<Table caption="Playbook steps" rows={a.playbook.steps} rowKey={(s) => s.action} columns={[
         ['Step', (s) => words(s.action)], ['Result', (s) => <Status value={s.status} />], ['Details', (s) => s.detail]]} /></>}
       <h3>Investigation history</h3>
       <Table caption="Investigation history" rows={a.history} rowKey={(h) => h.ts} empty="Nobody has investigated this alert yet." columns={[

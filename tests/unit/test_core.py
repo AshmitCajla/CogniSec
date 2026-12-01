@@ -112,7 +112,11 @@ def test_soar_compromised_host_playbook():
     ev = {"flow_id": "f1", "label": "BOTNET_C2", "confidence": 0.97, "src_ip": "10.10.1.15", "dst_ip": "45.1.2.3",
           "user": "aarav.00"}
     run = soar.run(PLAYBOOK_BY_LABEL["BOTNET_C2"], ev)
-    assert all(s["status"] == "ok" for s in run.steps)
+    # the firewall is simulated here and no notifier is set up, so neither step may say "ok"
+    assert {s["action"]: s["status"] for s in run.steps} == {
+        "capture_forensics": "ok", "isolate_internal_host": "simulated", "block_external_peer": "simulated",
+        "revoke_user_sessions": "ok", "open_ticket": "ok", "notify": "not_applicable"}
+    assert run.status == "simulated"
     assert fw.check("10.10.1.15", "10.20.0.10", 443).action == "ISOLATE"
     assert fw.check("10.20.0.10", "45.1.2.3", 443).action == "BLOCK"
     assert soar.tickets[0]["priority"] == "P1"

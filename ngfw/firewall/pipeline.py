@@ -65,7 +65,7 @@ class NGFW:
             safety.trusted = self.hosts.is_trusted
         self.siem = SiemForwarder()
         self.safety = safety
-        self.soar = SOAREngine(self.fw, self.pdp, self.siem, safety=safety)
+        self.soar = SOAREngine(self.fw, self.pdp, self.siem, safety=safety, store=store)
         self.audit = AuditLog(audit_path)
         # The flow model computes its own context. The RL policy was trained only on the older
         # ensemble's simulated outputs, so it must not act on this model's scores.
@@ -394,15 +394,15 @@ class NGFW:
                 if pb:
                     run = self.soar.run(pb, ev)
                     ev["playbook"] = {"id": pb.pb_id, "name": pb.name, "run_id": run.run_id,
-                                      "duration_ms": run.duration_ms, "steps": run.steps}
+                                      "duration_ms": run.duration_ms, "status": run.status, "steps": [dict(s) for s in run.steps]}
                     self.stats["playbooks_run"] += 1
                     states = [s["status"] for s in run.steps if s["action"].startswith(("block_", "isolate_"))]
                     if "error" in states:
                         self.stats["enforcement_failures"] += 1
                         ev["enforcement"] = "failed"
-                    elif "ok" in states:
+                    elif "ok" in states or "simulated" in states:
                         self.stats["blocked"] += 1
-                        ev["enforcement"] = "enforced" if self.fw.live else "simulated"
+                        ev["enforcement"] = "enforced" if "ok" in states else "simulated"
                     else:
                         ev["enforcement"] = ("awaiting_approval" if "awaiting_approval" in states else "suppressed")
                 else:

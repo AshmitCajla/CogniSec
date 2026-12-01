@@ -33,6 +33,7 @@ after editing it.
 | `NGFW_STATE_PATH` | artifacts/state/cognisecure.db | SQLite file |
 | `REDIS_URL` | redis://localhost:6379/0 | Use a password and TLS (`rediss://`). Turn off key eviction, which could delete rules |
 | `NGFW_AUDIT` | artifacts/audit.jsonl | Audit log |
+| `NGFW_AUDIT_MAX_MB` | 100 | Starts a new audit file at this size. `0` turns this off. Old files are never deleted |
 | `NGFW_BACKUP_DIR` | `backups`, beside the audit log | Backup folder |
 
 ## Firewall
@@ -46,6 +47,8 @@ after editing it.
 | `NGFW_PROTECTED_CIDRS` | 10.30.0.0/24 | Networks that automation must never block. **Set this to your own** |
 | `NGFW_ALLOWLIST_IPS` | none | Addresses that automation must never block. Administrators still can |
 | `NGFW_LOCK_FILE` | none | Lets processes on one machine update rules safely. Setup adds it |
+| `NGFW_ANTISPOOF` | off | `monitor` counts packets whose source has no route back through the interface they came from. `drop` also drops them. **Use `monitor` first: networks where traffic leaves and returns by different routes look the same as spoofing** |
+| `NGFW_INLINE_MAX_PPS` | 8000 | Inline only: how many packets a second are inspected (100 to 1000000). **The rest pass without inspection**, but are counted, and blocks still apply to them. Set it from tests on your own hardware |
 | `NGFW_SEGMENTATION` | monitor | `enforce` blocks traffic that the segment policy does not allow. **Match the policy to your network first** |
 
 ## Detection and response
@@ -66,6 +69,9 @@ after editing it.
 | `NGFW_PROT_SYN_FLOOD_COUNT` | 100 | Uncompleted handshakes in one window |
 | `NGFW_PROT_CONN_FLOOD_COUNT` | 400 | New TCP connections in one window. **A busy proxy or NAT can exceed this, so raise it or trust the device** |
 | `NGFW_PROT_UDP_FLOOD_COUNT` | 200 | Unanswered UDP flows in one window |
+| `NGFW_PROT_ICMP_FLOOD_PPS` | 200 | ICMP requests a second from one source, averaged over about 5 seconds, that get it rate-limited. Floods of replies or errors do not count, because their victims send those too |
+| `NGFW_PROT_SLOWLORIS_COUNT` | 40 | Idle open connections from one source to one port, with no reply for 10 seconds |
+| `NGFW_PROT_SLOWLORIS_ACTION` | MONITOR | `MONITOR` alerts. `BLOCK` also blocks, which can affect services that wait for the client, such as some push services |
 | `NGFW_PROT_BRUTE_FORCE_COUNT` | 12 | Short sessions to SSH, RDP, FTP, Telnet or VNC. **Frequent automated SSH jobs can exceed this, so trust that device** |
 | `NGFW_PROT_BRUTE_FORCE_WINDOW_S` | 30 | The window for sign-in rules, in seconds |
 | `NGFW_PROT_BRUTE_FORCE_MAX_BYTES` | 8000 | The most bytes a session can have and still count as a failed sign-in |
@@ -110,6 +116,9 @@ after editing it.
 | `BOOTSTRAP_ADMIN` | none | `user:password`, used only if that user does not exist. Prefer `create-user`, which keeps passwords out of the environment |
 | `NGFW_SESSION_TTL` | 28800 | Longest session, in seconds |
 | `NGFW_SESSION_IDLE` | 1800 | Sign out after this many idle seconds |
+| `NGFW_MAX_SESSIONS` | 10 | Sessions for each user. Signing in again ends the oldest |
+| `NGFW_REQUIRE_MFA` | off (setup: `admin`, except for the demo) | Who must use two-step sign-in: `off`, `admin` or `all`. Until they set it up, they can do nothing else. Any other value is refused at startup. API keys and OIDC do not use it |
+| `NGFW_MFA_KEY` | none | Encrypts two-step secrets (32+ characters, different from the other secrets). Setup creates it. **Back it up separately.** If it is lost or changed, app codes stop working, but recovery codes and `reset-mfa` still work |
 | `NGFW_COOKIE_SECURE` | 1 in `prod` | `1` sends the cookie only over HTTPS |
 | `AUTH_DISABLED` | 0 | Turns sign-in **off**. Refused in `prod` and when enforcing |
 | `CORS_ORIGINS` | none | Other websites allowed to call the API. `*` is ignored |

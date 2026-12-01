@@ -123,3 +123,7 @@ dialog::backdrop { background: #0009; }
   aside { display: none; height: auto; position: static; border-right: 0; border-bottom: 1px solid var(--line); } aside.open { display: flex; }
 }
 @media (prefers-reduced-motion: no-preference) { .fill { transition: width .3s; } }
+
+/* two-step sign-in */
+.codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .4rem; padding: 0; list-style: none; }
+.secret { overflow-wrap: anywhere; user-select: all; }

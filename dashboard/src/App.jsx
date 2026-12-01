@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, setSignedOutHandler, useApi, useEvents } from './api'
-import { Audit, Backups, Configuration, Health, Users } from './pages/admin'
+import { Audit, Backups, Configuration, Health, MfaSetup, Users } from './pages/admin'
 import { Firewall, Model, Response, ZeroTrust } from './pages/control'
 import { Devices, enforcementState, Investigation, Network, Overview, Threats } from './pages/monitor'
 import { Badge, Field, Icon, Session, UiProvider } from './ui'
@@ -42,18 +42,22 @@ function useTheme() {
 function Login({ onDone }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [needsCode, setNeedsCode] = useState(false)
   return (
     <main className="login">
       <form className="card form" onSubmit={async (e) => {
         e.preventDefault()
         const body = Object.fromEntries(new FormData(e.currentTarget))
         setBusy(true); setError('')
-        try { await api('/auth/token', { method: 'POST', body }); onDone() } catch (err) { setError(err.message) } finally { setBusy(false) }
+        try { await api('/auth/token', { method: 'POST', body }); onDone() } catch (err) {
+          if (err.needsCode) setNeedsCode(true); else setError(err.message)
+        } finally { setBusy(false) }
       }}>
         <div className="brand"><Logo /><h1>CogniSecure</h1></div>
         {error && <p className="notice critical" role="alert"><Icon kind="critical" /> {error}</p>}
         <Field label="Username"><input name="username" autoComplete="username" required autoFocus maxLength={64} /></Field>
         <Field label="Password"><input name="password" type="password" autoComplete="current-password" required maxLength={256} /></Field>
+        {needsCode && <Field label="Code" hint="From your authenticator app, or a recovery code"><input name="code" autoComplete="one-time-code" required autoFocus maxLength={32} /></Field>}
         <button disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
     </main>
@@ -106,10 +110,23 @@ export default function App() {
   if (error && !me) return <main className="login"><div className="card"><p className="notice critical" role="alert">{error}</p><button onClick={check}>Try again</button></div></main>
   if (me === undefined) return <main className="login" aria-busy="true"><p className="muted">Loading…</p></main>
   if (me === null) return <Login onDone={check} />
+  const signOut = () => api('/auth/logout', { method: 'POST' }).then(() => setMe(null)).catch((e) => setError(e.message))
+  if (me.must_set_up_mfa) {
+    return (
+      <Session.Provider value={me}><UiProvider>
+        <main className="login"><div className="card">
+          <h1>Set up two-step sign-in</h1>
+          <p className="muted">Your role needs it. You cannot use anything else until it is on.</p>
+          <MfaSetup onDone={check} />
+          <button className="link" onClick={signOut}>Sign out</button>
+        </div></main>
+      </UiProvider></Session.Provider>
+    )
+  }
   return (
     <Session.Provider value={me}><UiProvider>
       <Shell me={me} theme={theme} toggleTheme={toggleTheme}
-        onSignOut={() => api('/auth/logout', { method: 'POST' }).then(() => setMe(null)).catch((e) => setError(e.message))} />
+        onSignOut={signOut} />
     </UiProvider></Session.Provider>
   )
 }

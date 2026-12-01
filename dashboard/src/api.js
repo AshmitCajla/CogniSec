@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 export class ApiError extends Error {
-  constructor(status, message) { super(message); this.status = status }
+  constructor(status, message, needsCode = false) { super(message); this.status = status; this.needsCode = needsCode }
 }
 
 let onSignedOut = () => {}
@@ -29,7 +29,7 @@ export async function api(path, { method = 'GET', body } = {}) {
   const data = await res.json().catch(() => null)
   if (!res.ok) {
     if (res.status === 401 && path !== '/auth/token' && path !== '/auth/me') onSignedOut()
-    throw new ApiError(res.status, detailText(data?.detail) || `Request failed (${res.status})`)
+    throw new ApiError(res.status, detailText(data?.detail) || `Request failed (${res.status})`, res.headers.has('X-MFA-Required'))
   }
   return data
 }

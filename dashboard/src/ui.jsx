@@ -104,10 +104,33 @@ const KIND = {
   ok: 'good', skipped: 'neutral', error: 'critical',
   emergency_stop: 'critical', alert_only: 'warning', not_inspected: 'warning',
   ENFORCED: 'good', SIMULATED: 'neutral', ENFORCEMENT_FAILED: 'critical', EMERGENCY_STOP: 'critical',
+  not_applicable: 'neutral', held: 'warning', timed_out: 'critical', rejected: 'neutral', interrupted: 'critical',
+  completed: 'good', partial: 'critical', running: 'warning', nothing_to_do: 'neutral',
   PENDING_APPROVAL: 'warning', REMOVED: 'neutral', REJECTED: 'neutral', EXECUTED: 'good', UNINSPECTED: 'warning',
 }
 export const kindOf = (v) => KIND[v] || 'neutral'
 export const Status = ({ value }) => (value ? <Badge kind={kindOf(value)}>{value.replace(/_/g, ' ').toLowerCase()}</Badge> : '—')
+
+/** The seven stages of a response, plus the states in which nothing was enforced. */
+export const STAGES = {
+  Detected: ['warning', 'Something suspicious was seen. Nothing was changed.'],
+  Recommended: ['warning', 'A response was suggested. It waits for a person.'],
+  Approved: ['neutral', 'A person approved it. This does not mean that it is in the firewall.'],
+  Enforced: ['good', 'A readback confirmed that the rule is in the kernel.'],
+  Failed: ['critical', 'It was requested but not confirmed. Treat the traffic as not blocked.'],
+  Expired: ['neutral', 'Its time ran out, so it no longer applies.'],
+  Recovered: ['good', 'It had failed or been stopped, and is now confirmed in the kernel.'],
+  Simulated: ['neutral', 'Recorded only. Real traffic is not affected.'],
+  Stopped: ['critical', 'The emergency stop is on, so it is not applied.'],
+  Removed: ['neutral', 'A person, or an undo, removed it.'],
+  Rejected: ['neutral', 'A person refused it.'],
+}
+const ALERT_STAGE = { enforced: 'Enforced', simulated: 'Simulated', failed: 'Failed', awaiting_approval: 'Recommended', emergency_stop: 'Stopped' }
+const RULE_STAGE = { PENDING_APPROVAL: 'Recommended', EXECUTED: 'Approved', ENFORCED: 'Enforced', ENFORCEMENT_FAILED: 'Failed', EXPIRED: 'Expired',
+  SIMULATED: 'Simulated', EMERGENCY_STOP: 'Stopped', REMOVED: 'Removed', REJECTED: 'Rejected' }
+export const alertStage = (enforcement) => ALERT_STAGE[enforcement] || 'Detected'
+export const changeStage = (c) => (c.to === 'ENFORCED' && ['ENFORCEMENT_FAILED', 'EMERGENCY_STOP'].includes(c.from) ? 'Recovered' : RULE_STAGE[c.to])
+export const Stage = ({ value }) => <span title={STAGES[value][1]}><Badge kind={STAGES[value][0]}>{value}</Badge></span>
 
 export function Card({ title, sub, actions, className = '', children }) {
   return (

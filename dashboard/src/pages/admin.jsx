@@ -84,25 +84,106 @@ export function Configuration() {
 
 /* ------------------------------------------------------------------------- users and roles */
 export function Users() {
-  return <div className="grid"><Password />{useCan()('admin') ? <><Keys /><UserList /></>
+  return <div className="grid"><Password /><TwoStep />{useCan()('admin') ? <><Keys /><UserList /></>
     : <Card className="span-6"><p className="muted pad">Only administrators can manage users and API keys.</p></Card>}</div>
 }
 
 function Password() {
   const ui = useUi()
   const me = useContext(Session)
+  const mfa = useApi(me.kind === 'user' && me.auth_enabled ? '/auth/mfa' : null, 15000)
   if (me.kind !== 'user' || !me.auth_enabled) return null
   return (
     <Card className="span-6" title="Change your password" sub="You will be signed out everywhere.">
       <Form submit="Change password" onSubmit={async (d) => {
         if (d.next !== d.again) { ui.notify('The new passwords do not match.', 'critical'); return undefined }
-        const ok = await ui.run(() => api('/auth/password', { method: 'POST', body: { current: d.current, new: d.next } }))
+        const ok = await ui.run(() => api('/auth/password', { method: 'POST', body: { current: d.current, new: d.next, code: d.code || null } }))
         if (ok) location.reload()
         return ok
       }}>
         <Field label="Current password"><input name="current" type="password" autoComplete="current-password" required /></Field>
         <Field label="New password" hint="At least 12 characters"><input name="next" type="password" autoComplete="new-password" minLength={12} required /></Field>
-        <Field label="New password again"><input name="again" type="password" autoComplete="new-password" minLength={12} required /></Field></Form>
+        <Field label="New password again"><input name="again" type="password" autoComplete="new-password" minLength={12} required /></Field>
+        {mfa.data?.enabled && <CodeField />}</Form>
+    </Card>
+  )
+}
+
+const CodeField = () => <Field label="Code" hint="From your authenticator app, or a recovery code"><input name="code" autoComplete="one-time-code" required maxLength={32} /></Field>
+const PasswordField = () => <Field label="Your password"><input name="password" type="password" autoComplete="current-password" required maxLength={256} /></Field>
+
+function RecoveryCodes({ codes, onDone }) {
+  return (
+    <div>
+      <p className="notice warning"><Icon kind="warning" /> Save these recovery codes now. They are shown only once. Each one works once, if you lose your phone.</p>
+      <ul className="codes" aria-label="Recovery codes">{codes.map((c) => <li key={c}><code>{c}</code></li>)}</ul>
+      <div className="actions"><button onClick={onDone}>I have saved them</button></div>
+    </div>
+  )
+}
+
+/** Set up an authenticator app: password, then secret, then a code, then recovery codes. */
+export function MfaSetup({ onDone }) {
+  const ui = useUi()
+  const [setup, setSetup] = useState(null)
+  const [codes, setCodes] = useState(null)
+  if (codes) return <RecoveryCodes codes={codes} onDone={onDone} />
+  if (!setup) {
+    return <Form submit="Continue" onSubmit={async (d) => {
+      const out = await ui.run(() => api('/auth/mfa/setup', { method: 'POST', body: d }))
+      if (out) setSetup(out)
+      return out
+    }}><PasswordField /></Form>
+  }
+  return (
+    <>
+      <ol>
+        <li>In your authenticator app, add an account by entering this key: <code className="secret">{setup.secret.match(/.{1,4}/g).join(' ')}</code> (time-based, 6 digits). On your phone, you can <a href={setup.uri}>open the app instead</a>.</li>
+        <li>Enter the code that the app shows, within 10 minutes.</li>
+      </ol>
+      <Form submit="Turn on two-step sign-in" onSubmit={async (d) => {
+        const out = await ui.run(() => api('/auth/mfa/enable', { method: 'POST', body: d }))
+        if (out) setCodes(out.recovery_codes)
+        return out
+      }}><Field label="Code from the app"><input name="code" inputMode="numeric" autoComplete="one-time-code" required maxLength={8} /></Field></Form>
+    </>
+  )
+}
+
+function TwoStep() {
+  const ui = useUi()
+  const me = useContext(Session)
+  const local = me.kind === 'user' && me.auth_enabled
+  const mfa = useApi(local ? '/auth/mfa' : null, 0)
+  const [open, setOpen] = useState(null)      // 'setup', 'codes' or 'off'
+  const [codes, setCodes] = useState(null)
+  if (!local) return null
+  const close = () => { setOpen(null); setCodes(null); mfa.reload() }
+  return (
+    <Card className="span-6" title="Two-step sign-in" sub="Also asks for a code from an authenticator app. API keys do not use it.">
+      <Load of={mfa}>{(m) => (
+        <>
+          <p><Badge kind={m.enabled ? 'good' : 'warning'}>{m.enabled ? 'on' : 'off'}</Badge> {m.enabled ? `${m.recovery_codes_left} recovery codes left.` : !m.available ? 'This server has no NGFW_MFA_KEY, so it cannot be turned on.' : ''}
+            {m.required && ' Your role must use it.'}</p>
+          <div className="actions">
+            {!m.enabled && m.available && <button onClick={() => setOpen('setup')}>Set up</button>}
+            {m.enabled && <button className="ghost" onClick={() => setOpen('codes')}>New recovery codes</button>}
+            {m.enabled && !m.required && <button className="ghost" onClick={() => setOpen('off')}>Turn off</button>}
+          </div>
+        </>)}</Load>
+      {open === 'setup' && <Modal title="Set up two-step sign-in" onClose={close}><MfaSetup onDone={close} /></Modal>}
+      {open === 'codes' && <Modal title="New recovery codes" onClose={close}>{codes ? <RecoveryCodes codes={codes} onDone={close} />
+        : <Form submit="Replace my codes" onSubmit={async (d) => {
+          const out = await ui.run(() => api('/auth/mfa/recovery-codes', { method: 'POST', body: d }))
+          if (out) setCodes(out.recovery_codes)
+          return out
+        }}><p>Your old recovery codes will stop working.</p><PasswordField /><CodeField /></Form>}</Modal>}
+      {open === 'off' && <Modal title="Turn off two-step sign-in" onClose={close}>
+        <Form submit="Turn off" onSubmit={async (d) => {
+          const out = await ui.run(() => api('/auth/mfa/disable', { method: 'POST', body: d }), { done: 'Two-step sign-in is off.' })
+          if (out) close()
+          return out
+        }}><PasswordField /><CodeField /></Form></Modal>}
     </Card>
   )
 }
@@ -127,7 +208,10 @@ function UserList() {
         ['Role', (u) => <RoleSelect aria-label={`Role of ${u.username}`} value={u.role} disabled={u.username === me.username} onChange={(e) => save(u.username, { role: e.target.value }, 'Role changed.', {
           title: `Make ${u.username} ${e.target.value}?`, action: 'Change role', body: `This role ${ROLES[e.target.value]}.` })} />],
         ['Status', (u) => <Badge kind={u.disabled ? 'neutral' : u.locked ? 'warning' : 'good'}>{u.disabled ? 'disabled' : u.locked ? 'locked' : 'active'}</Badge>],
+        ['Two-step sign-in', (u) => <Badge kind={u.mfa ? 'good' : 'neutral'}>{u.mfa ? 'on' : 'off'}</Badge>],
         ['', (u) => u.username !== me.username && <div className="actions">
+          {u.mfa && <button className="ghost" onClick={() => save(u.username, { reset_mfa: true }, 'Two-step sign-in was reset.', {
+            title: `Reset two-step sign-in for ${u.username}?`, action: 'Reset', body: 'First confirm who is asking, for example in person. Until they set it up again, only a password protects this account.' })}>Reset two-step</button>}
           {u.locked && <button className="ghost" onClick={() => save(u.username, { unlock: true }, 'Account unlocked.')}>Unlock</button>}
           <button className="ghost" onClick={() => setReset(u.username)}>Reset password</button>
           <button className="ghost" onClick={() => save(u.username, { disabled: !u.disabled }, 'User updated.')}>{u.disabled ? 'Enable' : 'Disable'}</button>

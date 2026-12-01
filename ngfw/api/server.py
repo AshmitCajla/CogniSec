@@ -658,6 +658,7 @@ def playbooks() -> list[dict]:
 
 @app.get("/api/v1/soar/runs", tags=["soar"])
 def runs(limit: int = Query(50, ge=1, le=500)) -> list[dict]:
+    ngfw().soar.close_expired()
     return [r.to_dict() for r in list(ngfw().soar.runs)[:limit]]
 
 
@@ -1016,6 +1017,7 @@ def reject(action_id: str, principal=Depends(require("analyst"))) -> dict:
     pa = ngfw().safety.reject(action_id, principal.subject)
     if not pa:
         raise HTTPException(409, "not pending: it does not exist or has already been decided")
+    ngfw().soar.resolve(pa.id, "rejected", f"refused by {pa.approver}")
     ngfw().record_admin(principal.subject, "APPROVAL_REJECT", f"{principal.subject} rejected {pa.action}",
                         "medium", approval_id=pa.id)
     return pa.to_dict()
@@ -1038,7 +1040,9 @@ def rollback(incident: str, principal=Depends(require("analyst"))) -> dict:
     n = ngfw()
     out = n.safety.rollback(incident, n.fw)
     n.record_admin(principal.subject, "SOAR_ROLLBACK",
-                   f"{principal.subject} rolled back {incident}: {out['rules_removed']} rule(s) removed", "medium")
+                   f"{principal.subject} rolled back {incident}: {out['status'].replace('_', ' ')}, "
+                   f"{out['rules_removed']} rule(s) removed, {len(out['failed'])} failed",
+                   "high" if out["failed"] else "medium", failed=out["failed"], not_undone=out["not_undone"])
     return out
 
 

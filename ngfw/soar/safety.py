@@ -114,6 +114,7 @@ class PendingAction:
     status: str = "pending"  # pending | approved | rejected | executed
     approver: str | None = None
     result: str | None = None
+    outcome: str | None = None      # what the step really did (see playbooks.py)
 
     def to_dict(self):
         return asdict(self)
@@ -207,6 +208,11 @@ class SafetyController:
             return PendingAction(**rec) if rec else None
         return self.pending.get(action_id)
 
+    def lookup(self, action_id: str) -> PendingAction | None:
+        """None if it does not exist or nobody answered before it expired."""
+        pa = self._get(action_id)
+        return None if pa is None or (pa.status == "pending" and time.time() - pa.proposed_at > 86400) else pa
+
     def save(self, pa: PendingAction) -> None:
         self.pending[pa.id] = pa
         if self.store:
@@ -238,13 +244,29 @@ class SafetyController:
         return [p for p in self.all_approvals() if p.get("status") == "pending"]
 
     def record_rollback(self, incident: str, rule_ids: list[str], revoked_user: str | None) -> None:
-        self.rollback_log.append({"incident": incident, "rule_ids": rule_ids, "user": revoked_user, "ts": time.time()})
+        rec = {"id": uuid.uuid4().hex, "incident": incident, "rule_ids": list(rule_ids), "user": revoked_user,
+               "ts": time.time()}
+        self.rollback_log.append(rec)
+        if self.store:          # so a response can still be undone after a restart
+            self.store.hset("soar_undo", rec["id"], rec, ttl=30 * 86400)
 
     def rollback(self, incident: str, enforcer) -> dict:
-        undone = 0
-        for entry in list(self.rollback_log):
-            if entry["incident"] == incident:
-                for rid in entry["rule_ids"]:
-                    if enforcer.remove(rid):
+        """Remove the rules that a response made. Says what could not be undone, or never can be."""
+        undone, gone, failed, users = 0, 0, {}, set()
+        entries = [e for e in (self.store.hvals("soar_undo") if self.store else list(self.rollback_log))
+                   if e["incident"] == incident]
+        for entry in entries:
+            if entry["user"]:
+                users.add(entry["user"])
+            for rid in entry["rule_ids"]:
+                try:
+                    if enforcer.remove(rid, strict=True):       # only counts once the kernel confirms it
                         undone += 1
-        return {"incident": incident, "rules_removed": undone}
+                    else:
+                        gone += 1
+                except Exception as e:
+                    failed[rid] = str(e)
+        status = ("not_found" if not entries else "failed" if failed and not undone else "partial" if failed
+                  else "undone" if undone else "nothing_active")
+        return {"incident": incident, "status": status, "rules_removed": undone, "already_gone": gone, "failed": failed,
+                "not_undone": [f"ended sessions and grants of {u} (they must sign in or ask again)" for u in sorted(users)]}

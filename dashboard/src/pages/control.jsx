@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api, num, pct, useApi, when, words } from '../api'
 import { Bars } from '../charts'
-import { Badge, Card, Field, Form, KeyValues, Load, Modal, Status, Table, Tile, useCan, useUi } from '../ui'
+import { Badge, Card, changeStage, Field, Form, KeyValues, Load, Modal, Stage, STAGES, Status, Table, Tile, useCan, useUi } from '../ui'
 import { enforcementState } from './monitor'
 
 const EXPIRY = [['300', '5 minutes'], ['3600', '1 hour'], ['86400', '1 day'], ['604800', '1 week'], ['', 'Never']]
@@ -48,9 +48,12 @@ function States() {
         <h3>Traffic decisions</h3>
         <Table caption="Traffic decisions" rows={Object.entries(d.decisions)} rowKey={(r) => r[0]} columns={[
           ['Decision', (r) => <Status value={r[0]} />], ['Meaning', (r) => r[1]]]} />
+        <h3>Response stages</h3>
+        <Table caption="Response stages" rows={Object.entries(STAGES)} rowKey={(r) => r[0]} columns={[
+          ['Stage', (r) => <Stage value={r[0]} />], ['Meaning', (r) => r[1][1]]]} />
         <h3>Recent state changes</h3>
         <Table caption="Recent state changes" rows={d.history} rowKey={(c) => `${c.ts}${c.id}${c.to}`} pageSize={10} empty="No state changes in the last 7 days." columns={[
-          ['Time', (c) => when(c.ts), (c) => c.ts], ['Rule or approval', (c) => <code>{c.id}</code>], ['Action', (c) => words(c.action)],
+          ['Time', (c) => when(c.ts), (c) => c.ts], ['Stage', (c) => <Stage value={changeStage(c)} />], ['Rule or approval', (c) => <code>{c.id}</code>], ['Action', (c) => words(c.action)],
           ['Address', (c) => <code>{c.src_ip || c.dst_ip || 'any'}</code>], ['From', (c) => (c.from ? <Status value={c.from} /> : 'New')], ['To', (c) => <Status value={c.to} />],
           ['Check', (c) => (c.valid ? <Badge kind="good">valid</Badge> : <Badge kind="critical">not valid</Badge>)]]} />
       </>)}</Load>
@@ -88,6 +91,7 @@ export function Firewall() {
               <Tile label="Rules in the kernel" value={`${num(s.rules_enforced)} of ${num(s.rules_desired)}`} sub={s.last_sync ? `Last updated ${when(s.last_sync)}` : 'Never updated'} />
               <Tile label="Outside changes repaired" value={num(s.drift_repairs)} sub="Since the service started" />
               <Tile label="Protected management networks" value={num(s.management_networks.length)} sub={s.management_networks.join(', ') || 'None set'} />
+              <Tile label="Anti-spoofing" value={words(s.antispoof)} sub={s.antispoof === 'off' ? 'Set NGFW_ANTISPOOF to turn it on' : s.antispoof === 'monitor' ? 'Counts packets with no route back; drops nothing' : 'Drops packets with no route back'} />
             </div>
             {status.data.kernel_packets_error && <p className="notice critical">{status.data.kernel_packets_error}</p>}
           </Card>)
@@ -315,23 +319,26 @@ export function Response() {
           ['Confidence', (p) => pct(p.event.confidence, 0)], ['Requested', (p) => when(p.proposed_at)],
           ['', (p) => <div className="actions">
             <button onClick={async () => { await ui.run(() => api(`/approvals/${p.id}/approve`, { method: 'POST' }), {
-              done: (r) => (r.status === 'executed' ? `Done: ${r.result}` : [`Failed: ${r.result}`, 'critical']),
+              done: (r) => (r.outcome === 'ok' ? `Done: ${r.result}` : r.status === 'executed' ? [`${words(r.outcome)}: ${r.result}`, 'warning'] : [`Failed: ${r.result}`, 'critical']),
               confirm: { title: `${words(p.action)}?`, action: 'Approve', body: `Responds to ${words(p.event.label).toLowerCase()} between ${p.event.src_ip} and ${p.event.dst_ip}. This may interrupt legitimate traffic.` } }); approvals.reload() }}>Approve</button>
             <button className="ghost" onClick={async () => { await ui.run(() => api(`/approvals/${p.id}/reject`, { method: 'POST' }), { done: 'Rejected. Nothing was changed.' }); approvals.reload() }}>Reject</button></div>]]} />}</Load>
       </Card>}
-      <Card className="span-12" title="Response history" sub="This server, since it started. Failed firewall rules are retried automatically.">
+      <Card className="span-12" title="Response history" sub="Responses that change something are kept for 30 days; suggestions, until a restart. Failed firewall rules are retried automatically.">
         <Load of={runs}>{(rows) => <Table caption="Playbook runs" rows={rows} rowKey={(r) => r.run_id} onRow={setOpen} empty="No playbooks have run." columns={[
           ['Playbook', (r) => r.name], ['Trigger', (r) => words(r.trigger.label)], ['Source', (r) => <code>{r.trigger.src_ip}</code>],
-          ['Result', (r) => { const n = (s) => r.steps.filter((x) => x.status === s).length
-            return n('error') ? <Badge kind="critical">{n('error')} failed</Badge> : n('awaiting_approval') ? <Badge kind="warning">needed approval</Badge>
-              : n('ok') ? <Badge kind="good">completed</Badge> : <Badge>not executed</Badge> }],
+          ['Result', (r) => <Status value={r.status} />, (r) => r.status],
           ['Time', (r) => when(r.started), (r) => r.started],
           ['', (r) => can('analyst') && <button className="ghost" onClick={() => ui.run(() => api(`/soar/rollback/${encodeURIComponent(r.trigger.flow_id)}`, { method: 'POST' }), {
-            done: (x) => (x.rules_removed ? `${x.rules_removed} rules removed.` : ['No active rules remain from this response.', 'warning']),
+            done: (x) => {
+              const failed = Object.keys(x.failed)
+              const rest = x.not_undone.length ? ` Not undone: ${x.not_undone.join('; ')}.` : ''
+              if (failed.length) return [`${x.rules_removed} rules removed, but ${failed.length} could NOT be removed and may still apply: ${failed.join(', ')}.${rest}`, 'critical']
+              return x.rules_removed ? [`${x.rules_removed} rules removed.${rest}`, rest ? 'warning' : 'good'] : [`No active rules remain from this response.${rest}`, 'warning']
+            },
             confirm: { title: 'Undo this response?', action: 'Undo', body: 'Removes the firewall rules it created. Ended sessions are not restored.' } })}>Undo rules</button>]]} />}</Load>
       </Card>
-      <Card className="span-6" title="Incident tickets" sub="Kept in memory on this server. Track progress using the alert's status."><Load of={tickets}>{(rows) => <Table caption="Tickets" rows={rows} rowKey={(t) => `${t.ticket}${t.ts}`} empty="No tickets." columns={[
-        ['Ticket', (t) => t.ticket], ['Priority', (t) => t.priority, (t) => t.priority], ['Title', (t) => t.title], ['Opened', (t) => when(t.ts)]]} />}</Load></Card>
+      <Card className="span-6" title="Incident tickets" sub="Kept for 30 days in CogniSecure only. Track progress using the alert's status."><Load of={tickets}>{(rows) => <Table caption="Tickets" rows={rows} rowKey={(t) => `${t.ticket}${t.ts}`} empty="No tickets." columns={[
+        ['Ticket', (t) => t.ticket], ['Priority', (t) => t.priority, (t) => t.priority], ['Title', (t) => t.title], ['Events', (t) => num(t.events || 1)], ['Opened', (t) => when(t.ts)]]} />}</Load></Card>
       <Card className="span-6" title="Playbooks"><Load of={books}>{(rows) => <Table caption="Playbooks" rows={rows} rowKey={(p) => p.id} columns={[
         ['Playbook', (p) => p.name], ['Runs for', (p) => p.triggers.map(words).join(', ')], ['Steps', (p) => p.steps.map(words).join(', ')]]} />}</Load></Card>
       {open && <Modal wide title={open.name} onClose={() => setOpen(null)}><Table caption="Steps" rows={open.steps} rowKey={(s) => s.action} columns={[

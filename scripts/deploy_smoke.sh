@@ -58,6 +58,13 @@ is "sign-in works" "$(c -D "$T/headers" -c "$T/jar" -o /dev/null -w '%{http_code
 yes "the session cookie is Secure, HttpOnly and SameSite=Strict" sh -c \
   "grep -i '^set-cookie' '$T/headers' | grep -i secure | grep -i httponly | grep -qi 'samesite=strict'"
 yes "HSTS is sent" grep -qi '^strict-transport-security' "$T/headers"
+is "an administrator without two-step sign-in can do nothing else" "$(c -b "$T/jar" -o /dev/null -w '%{http_code}' $B/api/v1/rules)" 403
+J() { c -b "$T/jar" -H 'X-CogniSecure: 1' -H 'Content-Type: application/json' "$@"; }
+J -d "{\"password\":\"$PW\"}" $B/api/v1/auth/mfa/setup >"$T/mfa.json"
+otp() { docker run --rm -i --network none "$IMAGE" python -c "import sys,json,base64,time; from ngfw.security.mfa import totp; print(totp(base64.b32decode(json.load(sys.stdin)['secret']), int(time.time()//30)))" <"$T/mfa.json"; }
+is "turn on two-step sign-in" "$(J -o "$T/recovery.json" -w '%{http_code}' -d "{\"code\":\"$(otp)\"}" $B/api/v1/auth/mfa/enable)" 200
+is "the password alone is now refused" "$(c -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d @"$T/login.json" $B/api/v1/auth/token)" 401
+is "the administrator can now use the API" "$(J -o /dev/null -w '%{http_code}' $B/api/v1/rules)" 200
 P() { c -b "$T/jar" -H 'X-CogniSecure: 1' -H 'Content-Type: application/json' "$@"; }
 is "the console loads" "$(code $B/)" 200
 is "add a rule" "$(P -o /dev/null -w '%{http_code}' -d '{"action":"BLOCK","src_ip":"198.51.100.9","ttl_seconds":null}' $B/api/v1/rules)" 200
@@ -69,7 +76,7 @@ yes "the metrics token works" metrics
 is "runs as a non-root user" "$(dc exec -T api id -u)" 1000
 no "the application files are read-only" dc exec -T api sh -c 'echo x > /app/x'
 yes "readiness report" dc exec -T api python -m ngfw.cli doctor
-secrets_absent() { ! dc logs api 2>&1 | grep -qF -e "$PW" -e "$(grep ^JWT_SECRET= "$T/.env" | cut -d= -f2)" -e "$(grep ^NGFW_AUDIT_KEY= "$T/.env" | cut -d= -f2)"; }
+secrets_absent() { ! dc logs api 2>&1 | grep -qF -e "$PW" -e "$(sed 's/.*"secret":"\([A-Z2-7]*\)".*/\1/' "$T/mfa.json")" -e "$(grep ^NGFW_MFA_KEY= "$T/.env" | cut -d= -f2)" -e "$(grep ^JWT_SECRET= "$T/.env" | cut -d= -f2)" -e "$(grep ^NGFW_AUDIT_KEY= "$T/.env" | cut -d= -f2)"; }
 yes "no secrets in the service log" secrets_absent
 started=$(date +%s); dc stop api >/dev/null 2>&1
 is "stops cleanly (exit code)" "$(docker inspect -f '{{.State.ExitCode}}' cstest-prod-api-1)" 0

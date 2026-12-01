@@ -1,5 +1,6 @@
 """The real console in a real browser, against the real API. No responses are faked, except to
 cause outages and delays. Enforcement is simulated here; tests/enforcement covers the kernel."""
+import base64
 import json
 import os
 import re
@@ -9,6 +10,8 @@ import time
 import urllib.request
 
 import pytest
+
+from ngfw.security.mfa import totp
 
 pytestmark = pytest.mark.skipif(os.getenv("CS_FRONTEND_LAB") != "1",
                                 reason="BLOCKED BY ENVIRONMENT: run scripts/frontend_lab.sh")
@@ -39,7 +42,7 @@ def call(path, body=None, key=None, token=None, method=None):
 def product(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("product")
     env = {**os.environ, "NGFW_STATE": "sqlite", "NGFW_STATE_PATH": str(tmp / "s.db"), "NGFW_AUDIT": str(tmp / "a.jsonl"),
-           "NGFW_AUDIT_KEY": SECRET, "JWT_SECRET": SECRET[::-1] + "x", "NGFW_BACKUP_DIR": str(tmp / "b"),
+           "NGFW_AUDIT_KEY": SECRET, "NGFW_MFA_KEY": "m" * 48, "JWT_SECRET": SECRET[::-1] + "x", "NGFW_BACKUP_DIR": str(tmp / "b"),
            "NGFW_MIN_FREE_MB": "0", "NGFW_DETECTOR": "flow", "NGFW_MODE": "assisted"}
     for k in ("AUTH_DISABLED", "SIM_AUTOSTART"):
         env.pop(k, None)
@@ -47,7 +50,7 @@ def product(tmp_path_factory):
 from ngfw.security.auth import Identity
 from ngfw.state.store import SQLiteStore
 st = SQLiteStore({str(tmp / 's.db')!r}); i = Identity(st)
-for u, r in (('boss', 'admin'), ('ann', 'analyst'), ('vic', 'viewer')): i.create_user(u, {PW!r}, r)
+for u, r in (('boss', 'admin'), ('ann', 'analyst'), ('vic', 'viewer'), ('moe', 'analyst')): i.create_user(u, {PW!r}, r)
 print(i.issue_api_key('sensor', 'collector'))"""
     key = subprocess.run([sys.executable, "-c", seed], env=env, capture_output=True, text=True, check=True).stdout.split()[-1]
     log = open(tmp / "server.log", "w+")
@@ -616,3 +619,109 @@ def test_theme_choice_is_remembered_and_keyboard_works(open_as):
     expect(pg.get_by_role("link", name="Skip to content")).to_be_focused()
     pg.keyboard.press("Enter")
     expect(pg.locator("#main")).to_be_focused()
+
+
+# --------------------------------------------------------------------- two-step sign-in
+def app_code(pg):
+    """What an authenticator app would show for the key on the page."""
+    secret = base64.b32decode(pg.locator("code.secret").inner_text().replace(" ", ""))
+    return totp(secret, int(time.time() // 30))
+
+
+def set_up(pg, password=PW):
+    pg.get_by_label("Your password").fill(password)
+    pg.get_by_role("button", name="Continue").click()
+    pg.get_by_label("Code from the app").fill(app_code(pg))
+    pg.get_by_role("button", name="Turn on two-step sign-in").click()
+    codes = pg.get_by_role("list", name="Recovery codes").locator("code")
+    expect(codes).to_have_count(10)
+    texts = codes.all_inner_texts()
+    pg.get_by_role("button", name="I have saved them").click()
+    return texts
+
+
+def test_two_step_sign_in_from_setup_to_admin_reset(open_as, product):
+    pg = open_as("moe", "users")
+    pg.get_by_role("button", name="Set up", exact=True).click()
+    codes = set_up(dialog(pg))
+    expect(pg.get_by_text("10 recovery codes left.")).to_be_visible()
+    stored = pg.evaluate("JSON.stringify([{...localStorage}, {...sessionStorage}])")
+    assert not any(c in stored for c in codes)
+    pg.get_by_role("button", name="Sign out").click()
+
+    sign_in(pg, "moe", "Wrong-Password-000")        # a wrong password must not reveal that a code is needed
+    expect(pg.get_by_role("alert")).to_contain_text("invalid credentials")
+    expect(pg.get_by_label("Code")).to_have_count(0)
+    sign_in(pg, "moe")
+    pg.get_by_label("Code").fill("000000")
+    pg.get_by_role("button", name="Sign in").click()
+    expect(pg.get_by_role("alert")).to_contain_text("invalid credentials")
+    pg.get_by_label("Code").fill(codes[0])
+    pg.get_by_role("button", name="Sign in").click()
+    expect(pg.locator("header.topbar h1")).to_have_text("Users and roles")
+    expect(pg.get_by_text("9 recovery codes left.")).to_be_visible()
+
+    admin = open_as("boss", "users")
+    expect(row(admin, "Users", "moe")).to_contain_text("on")
+    row(admin, "Users", "moe").get_by_role("button", name="Reset two-step").click()
+    dialog(admin).get_by_role("button", name="Reset").click()
+    toast(admin, "Two-step sign-in was reset.")
+    pg.reload()                                     # the reset ended this session
+    expect(pg.get_by_role("button", name="Sign in")).to_be_visible()
+    sign_in(pg, "moe")
+    expect(pg.get_by_text("Two-step sign-in", exact=True).first).to_be_visible()
+
+
+def test_an_administrator_who_must_use_it_can_do_nothing_else_first(open_as, product, tmp_path):
+    env = {**product["env"], "NGFW_REQUIRE_MFA": "admin", "NGFW_STATE_PATH": str(tmp_path / "s.db"),
+           "NGFW_AUDIT": str(tmp_path / "a.jsonl"), "NGFW_BACKUP_DIR": str(tmp_path / "b")}
+    seed = ("import os\nfrom ngfw.security.auth import Identity\nfrom ngfw.state.store import SQLiteStore\n"
+            f"Identity(SQLiteStore(os.environ['NGFW_STATE_PATH'])).create_user('chief', {PW!r}, 'admin')")
+    subprocess.run([sys.executable, "-c", seed], env=env, check=True)
+    base = "http://127.0.0.1:8078"
+    with open(tmp_path / "server.log", "w") as log:
+        proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "ngfw.api.server:app", "--port", "8078",
+                                 "--log-level", "warning", "--timeout-graceful-shutdown", "15"],
+                                env=env, stdout=log, stderr=subprocess.STDOUT)
+    try:
+        for _ in range(240):
+            try:
+                with urllib.request.urlopen(base + "/readyz", timeout=2):
+                    break
+            except OSError:
+                assert proc.poll() is None
+                time.sleep(0.5)
+        pg = open_as(None)
+        pg.goto(base + "/#/firewall")
+        sign_in(pg, "chief")
+        expect(pg.get_by_role("heading", name="Set up two-step sign-in")).to_be_visible()
+        expect(pg.locator("nav")).to_have_count(0)
+        status = "fetch('/api/v1/rules', {headers: {'X-CogniSecure': '1'}}).then((r) => r.status)"
+        assert pg.evaluate(status) == 403           # the server refuses, not only the page
+        pg.reload()
+        expect(pg.get_by_role("heading", name="Set up two-step sign-in")).to_be_visible()
+        set_up(pg)
+        expect(pg.locator("header.topbar h1")).to_have_text("Firewall")
+        assert pg.evaluate(status) == 200
+        visit_users = f"{base}/#/users"
+        pg.goto(visit_users)
+        expect(pg.get_by_text("Your role must use it.")).to_be_visible()
+        expect(pg.get_by_role("button", name="Turn off")).to_have_count(0)
+    finally:
+        proc.terminate()
+        proc.wait(45)
+
+
+# --------------------------------------------------------------------- response stages
+def test_every_response_stage_is_explained_and_matches_the_api(open_as, product):
+    pg = open_as("boss", "firewall")
+    stages = table(pg, "Response stages")
+    for name in ("Detected", "Recommended", "Approved", "Enforced", "Failed", "Expired", "Recovered"):
+        expect(stages.locator(".badge").filter(has_text=re.compile(rf"{name}$"))).to_be_visible()
+    visit(pg, "threats")
+    expect(table(pg, "Alerts").locator("thead")).to_contain_text("Stage when detected")
+    alert = next(a for a in call("/alerts?limit=200", token=admin_token()) if a["src_ip"] == SCANNER)
+    want = {"simulated": "Simulated", "enforced": "Enforced", "failed": "Failed",
+            "awaiting_approval": "Recommended"}.get(alert.get("enforcement"), "Detected")
+    expect(row(pg, "Alerts", SCANNER).first).to_contain_text(want)
+    assert want != "Enforced"           # this server only simulates
