@@ -1,8 +1,8 @@
 # Test reports
 
-Version 2.0.0-rc1. **Where results are kept:** the exact results for the released commit are in
+Version 2.0.0-rc2. **Where results are kept:** the exact results for the released commit are in
 `RELEASE_MANIFEST.json` in the ZIP, and in the manifest saved beside it. The release tool refuses to
-build unless all 16 suites passed on that commit. **This page lists what each suite covers, and at least
+build unless all 18 suites passed on that commit. **This page lists what each suite covers, and at least
 how many tests or checks must pass.** To run them all, use `make image && make release-check`.
 
 **Test computer:** Apple M2 Mac, Docker Desktop, Linux 6.12.76 (arm64), Python 3.12.16. Everything except
@@ -12,15 +12,17 @@ have no network. Scanner results can change as new vulnerabilities are published
 | Suite | Must pass at least | Covers |
 |---|---|---|
 | Source | 6 checks | The right repository, everything committed, no hidden source files, no unwanted files or personal paths, and every module importing from a fresh clone |
-| Product | 430 | Units, API, sign-in, roles, AI, security, evasion, state changes, recovery, deployment settings and documentation |
-| Firewall | 49 | A real kernel and real packets |
-| Gateway | 12 | Six scenarios on a live gateway, each with passive and inline monitoring |
+| Product | 600 | Units, API, sign-in, roles, AI, security, evasion, state changes, recovery, deployment settings and documentation |
+| Firewall | 53 | A real kernel and real packets |
+| Gateway | 26 | A full gateway with two-step sign-in, passive and inline: normal and busy traffic, scans, floods, Slowloris, overload (inline), a sensor crash, and a restore into separate folders |
 | Failures | 30 | A real full disk and real Redis outage, locked and damaged databases, a stuck or broken model, backups and certificates |
 | Resources | 11 checks | Too little memory, 30% of one CPU, a sudden kill, and a restart |
-| Browser | 29 | The real console, API and database in Chromium |
+| Browser | 32 | The real console, API and database in Chromium |
 | Performance | 6 | Limits that catch serious slowdowns |
-| Deployment files | 13 checks | Docker Compose, Helm and Kubernetes formats, Caddy, Prometheus and Envoy |
-| Running deployment | 41 checks | The production stack with TLS, and the gateway's privileges |
+| Deployment files | 15 checks | Docker Compose, Helm and Kubernetes formats, Caddy, Prometheus, Alertmanager and Envoy. Each alert is tested both when it should fire and when it should not |
+| Running deployment | 45 checks | The production stack with TLS and two-step sign-in, and the gateway's privileges |
+| Live monitoring | 18 checks | Prometheus, Alertmanager and Grafana run with the shipped files. Alerts and their recovery reach a local webhook |
+| Type checks | A clean result | Security, storage, firewall, packet and response code |
 | Six scanners | A clean result | ruff, Bandit (high severity), pip-audit, npm audit, Gitleaks (files and history) and Trivy (fixable high and critical) |
 
 **How results are judged.** A suite fails if no result was recorded, too few tests passed, a test was skipped
@@ -64,6 +66,11 @@ host mode, and two processes sharing rules. **Unknown traffic** passes unless a 
 | A trusted device scans 100 ports | Never blocked | Never blocked |
 | An IPv6 scan | Blocked, with IPv4 still working | Same |
 | Light normal traffic | Never blocked | Never blocked |
+| Slowloris, on IPv4 and IPv6 | Alert, while the connections are still open | Same |
+| An ICMP flood, on IPv4 and IPv6 | Attacker limited. **The victim and ordinary pings are not** | Same. **Both modes failed this test at first, which found two bugs** |
+| FIN, NULL and Xmas scans (IPv4) | Alert, never blocked | Same |
+| Overload | Not used | Traffic passes, normal users are not blamed, and an alert is raised |
+| Restore into a separate installation (same container) | Users, two-step sign-in, the audit log and real blocking all work | Not tested |
 | The sensor is killed | The service stops, and existing blocks stay | Same |
 
 ## 2. Rules and AI
@@ -94,7 +101,12 @@ See [AI_EXPERIMENTS](AI_EXPERIMENTS.md) and [AI_MODEL_VALIDATION](AI_MODEL_VALID
 | Service or container restart | Real | Blocks stay during a service restart. A container restart takes under 30 s to stop, and then it becomes ready again | A real reboot |
 | Invalid settings | Real | It will not start, and names the setting | — |
 | Damaged or malicious backup | Real files | Refused, and nothing changes | — |
-| Restore failure | Not tested after files start being replaced | Checks run before anything is replaced | An interrupted restore |
+| **Restore killed at every file step** | Real kills | Either complete, or CogniSecure refuses to start until it is run again. The emergency stop stays on | A real power failure |
+| **Database upgrade killed** | Real kill | The database is unchanged, and the upgrade works next time | — |
+| **Audit rotation killed** | Real kills at three points | No records are lost, and the chain is valid | — |
+| **Playbook killed partway** | Real kill | Shown as *interrupted*, and its rule is still there | — |
+| **Expired API key, and expired or old two-step codes** | Changed time or saved date | Refused | — |
+| **Inline overload** | Real packets and a low limit | Extra packets pass and are counted. Blocks still apply | Real hardware |
 | TLS certificate expired | Real certificates | Warnings start 21 days before, then readiness fails. Expired certificates from servers we connect to are refused | Automatic renewal |
 
 [What happens in each mode](NETWORK_DEPLOYMENT.md#what-happens-when-something-fails) lists the effects and how
@@ -126,7 +138,7 @@ roughly 155 Mbit/s at best, and small packets carry far less. When NFQUEUE is fu
 
 ## 5. Console
 
-29 tests in Chromium use the real API. They cover every page in all three roles; signing in and out;
+32 tests in Chromium use the real API. They cover every page in all three roles; signing in and out; two-step sign-in, from setup to reset, including when it is required; response stages;
 ended sessions; firewall rules (including cancelled, invalid and undone changes); typed confirmation of an
 emergency stop; devices; alerts and timelines; Zero Trust; automation; approvals; audit and backup
 downloads; users and keys; hidden secrets; loading, outages, old data and recovery; failed changes; harmful

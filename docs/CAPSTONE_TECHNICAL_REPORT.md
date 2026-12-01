@@ -3,7 +3,7 @@
 **An AI-assisted next-generation firewall whose claims come from experiments**
 
 Capstone project CPG 188, Thapar Institute of Engineering & Technology. Team: Ashmit Cajla, Aakash
-Chandra, Aastha Garg, Ananya and Ragini. Mentor: Dr. Sachin Kansal. Version 2.0.0-rc1, December 2026.
+Chandra, Aastha Garg, Ananya and Ragini. Mentor: Dr. Sachin Kansal. Version 2.0.0-rc2, December 2026.
 
 > This describes the product as it is. Older academic documents, in [research/](research/), are historical.
 > **The team should check this report, the references and the university's rules, including its rules on AI
@@ -129,10 +129,13 @@ were added before any session of the final recording had finished. See
 | Deep ensemble or logistic regression? | Round 1, new tools: 98.5% and **99.9%**. Lab false alarms: 1.08% and **0.60%**. **The shortcut affects these scores** |
 | Round 1 recall with shared addresses | From 100% to **0%** for two attacks |
 | Round 2, shared addresses | Known tools 98.7%, **new tools 62.6%**, Slowloris and OpenSSH client **0%** |
+| **Round 3, shared addresses, seven completely new tools** | Shipped model **49.1%**, new candidate **52.0%**. The candidate did not meet the rule set in advance, so it was not used |
 | Shipped model on CTU-Normal-27 | 3 of 38,303 flows (0.008%) |
 | Round 1 models trained without CTU data, on the same capture | **58–76%** false alarms for complex models, and 0.9% for logistic regression |
-| Precision at 1 attack in 1,000 flows | 35.9–44.7% |
-| Rules, on 36 lab sessions | Normal users wrongly affected: 300 → **0**. Attack runs caught: 139 → **165** of 190 |
+| Precision at 1 attack in 1,000 flows | Round 2: 35.9–44.7%. Round 3: 7.5–55.1% |
+| Rules, on 36 lab sessions | Normal users wrongly affected: 300 → **0**. Attack runs caught: 139 (1.2.0) → 165 (rc1) → **170** (rc2) of 190 |
+| rc2 rules, on 10 new sessions | **52 of 70** attack runs caught. No normal users affected |
+| New packet parser against the old one | **0** differences in 8.7 million packets |
 
 ![Round 1 shortcut](research/figures/3-round-1-shortcut.svg)
 
@@ -153,6 +156,12 @@ results, including the ablation studies, are in [AI_EXPERIMENTS](AI_EXPERIMENTS.
 5. **Cause real failures.** A simulated full disk passed, but a real one found a bug that wrote the same record
    more than once.
 
+6. **An average can hide failure.** Round 2's 62.6% for new tools fell to 49.1% with seven different tools, and
+   three were missed completely.
+7. **Run the whole system.** A live ping flood showed that a victim could be rate-limited, and that 1,000
+   pings could stop the passive sensor. Unit tests had passed. An empty Grafana file also passed every
+   file check, until Grafana was run.
+
 See [RESULTS_AND_DISCUSSION](RESULTS_AND_DISCUSSION.md), including the threats to validity.
 
 ## 10. Security evaluation
@@ -165,9 +174,10 @@ been done.** See [V2_SECURITY_ASSESSMENT](V2_SECURITY_ASSESSMENT.md).
 
 - No physical network hardware, production traffic, long-term use or independent repeat of the work.
 - One lab, plus real normal traffic from two computers in 2017. No real attacks.
-- Four kinds of attack. New kinds can be missed completely, and Slowloris is.
+- Four kinds of attack. New kinds can be missed completely. The AI detected about half of the new tools' flows, on average.
 - TLS and QUIC handshakes and encrypted DNS are not analysed.
-- It runs on one server, without failover. Local accounts have no MFA.
+- It runs on one server, without failover. Two-step sign-in codes can be phished.
+- The project has no licence, so it cannot be distributed.
 - Forged addresses can get others blocked.
 - It has no licence yet, so it should not be shared.
 

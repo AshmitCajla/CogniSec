@@ -92,7 +92,29 @@ not switch after seeing this,** because that would turn the test data into train
 Round 1 and round 2 use different test sessions, so compare them cautiously. Their false-alarm limits also
 differ: overall in round 1, and in each view in round 2.
 
+## Round 3: choosing with tools outside training
+
+The plan was committed (`c508d6c`) before ten new sessions were recorded (dataset `e6555a99213b`).
+Earlier test sessions became development data, and four tools were used only for choosing the model. On `select`:
+
+| Model (seed 0) | Tools in training | Tools not in training | Score |
+|---|---|---|---|
+| Logistic regression | 92.3% | **71.2%** | 0.818 |
+| **Gradient boosting (chosen)** | 99.9% | 66.0% | **0.830** |
+| Random forest | 99.9% | 65.9% | 0.829 |
+
+The other seeds gave 0.830 for both. The chosen model was then compared with the shipped one on seven tools that had
+never been used. With a shared address, it detected **52.0% against 49.1%**, which did not meet
+the replacement rule. **The shipped model stays.** [AI_MODEL_VALIDATION](AI_MODEL_VALIDATION.md) has
+every result. The experiment ran once, in 360 seconds, on the test computer.
+
+**What this showed:** choosing with unseen tools is fairer, but those four tools did not represent the seven
+new ones. Each new kind of attack is different. A few more lab tools did not fix this, so we would need
+much more varied data.
+
 ## Rules on the same traffic
+
+**The next three tables compare v1.2.0 with 2.0.0-rc1.** The rc2 results are after them.
 
 The fixed rules were replayed on all 36 lab sessions and both CTU captures. Nothing was blocked during
 the replay, and a run counts if any rule blocked, limited or alerted.
@@ -112,6 +134,35 @@ the replay, and a run counts if any rule blocked, limited or alerted.
 | OpenSSH-client brute force | 8 of 8 | **7 of 8 (worse)** |
 | Slowloris | 4 of 8 | **0 of 8 (worse)** |
 | Every other tool | All | All |
+
+### rc2 rules
+
+rc2 adds rules for Slowloris, ICMP floods, and FIN, NULL and Xmas scans. They were replayed in the same way.
+**The first 36 sessions were studied before these rules were written, so the first row is a regression check.** The FIN-scan rule was added
+after a trial run of nmap's FIN scan, so that result is a regression check too. The other results on the ten new sessions use
+the rules and limits that were committed before those sessions were recorded.
+
+| Traffic | Attack runs that triggered a rule | Normal users blocked or limited | Normal users alerted |
+|---|---|---|---|
+| 36 earlier sessions | **170 of 190** (rc1: 165 of 190) | **0** | 0 |
+| 10 new sessions, including look-alike normal activity | **52 of 70** | **0** | 0 |
+| 1,156,659 real packets (CTU-Normal-20 and 27) | None present | **0** decisions | 0 |
+
+On the 36 sessions, 5 of 8 Slowloris runs now raise an alert (rc1: 0). On the new sessions:
+
+| Caught every time | Sometimes | **Never** |
+|---|---|---|
+| netcat scan 6 of 6; nmap FIN 5 of 5; Paramiko 6 of 6; base64 DNS tunnel 6 of 6 (alert); most known floods and scans | curl HTTP flood 3 of 5; hydra 1 of 3; base32 DNS tunnel 1 of 3 (alert) | **Slow POST 0 of 6; nping UDP flood 0 of 6** |
+
+Slow POST evades the Slowloris rule because the server replies early. The nping flood stays in one flow,
+which the UDP rule does not count. **Replays are not live tests.** Live gateway tests cover Slowloris, ICMP
+floods, and FIN, NULL and Xmas scans, both inline and passively.
+
+### Packet parser
+
+Before rc2, the product used Scapy to read packets. Our own parser was compared with the old code on
+**8,749,592 recorded packets** (1,156,817 real, 7,592,775 from 36 lab sessions), with **0 differences**.
+Files are in `artifacts/experiments/parser`. The timings there cover parsing only. **They do not measure gateway speed.**
 
 ![Normal users blocked](research/figures/5-rules-wrongly-blocked.svg)
 

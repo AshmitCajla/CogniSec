@@ -9,8 +9,13 @@ permissions on every request. Interactive documentation is at `/docs` once you a
 token as `Authorization: Bearer <token>`. Browsers use a cookie instead, and must add an
 `X-CogniSecure: 1` header to requests that change anything.
 
+If two-step sign-in is on and the password is right, the answer is 401 with an `X-MFA-Required: 1` header.
+Send the request again with `"code"` (an authenticator or recovery code). Users who must set it up get 403 from
+everything except `/auth/me`, `/auth/logout` and the `/auth/mfa` routes for checking its status and setting it up.
+
 **Machines:** create an API key in the console (System > API keys) and send it as `X-API-Key`. Give
-sensors the `collector` role, which can only submit flows.
+sensors the `collector` role, which can only send flows and sensor reports. Set `expires_days` so that a forgotten
+key stops working.
 
 ```bash
 curl https://ngfw.example.com/api/v1/flows -H "X-API-Key: $KEY" -H "Content-Type: application/json" \

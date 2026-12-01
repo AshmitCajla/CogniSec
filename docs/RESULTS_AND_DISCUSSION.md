@@ -44,12 +44,17 @@ than how complex the model is.
   of CTU-Normal-27. The 0.008% result shows that *similar* traffic in training can help. It does
   **not** show what will happen on a new network.
 - Choosing the model on `select` gave the best result on known tools, but logistic regression did better on
-  new ones. Future selection data should include tools that are not in training.
+  new ones. So round 3's selection data included four tools that were not in training.
+- **That did not fix it.** On seven completely new tools (shared address), the shipped model detected
+  **49.1%** and the new one **52.0%**. Both detected none of the base64 DNS tunnel or the nping UDP flood. The
+  new model did not meet a rule that was set in advance, so the shipped model stays. **An average of 62.6% in
+  round 2 had made the model look better on new attacks than it was.**
 
 ## 4. Can the AI block by itself?
 
 **No.** It meets one of five requirements, and only on one capture. At one attack in 1,000 flows, only 36–45%
-of its alerts would be real attacks, even with false-alarm rates of 0.12–0.17%. Because most traffic is
+of its alerts would be real attacks in round 2, even with false-alarm rates of 0.12–0.17%. In round 3, it was
+7.5–55.1%. Because most traffic is
 normal, **precision measured in a lab can be very misleading**.
 
 ## 5. Are the rules better?
@@ -58,8 +63,12 @@ Over 36 lab sessions, rules wrongly affected 300 normal users (counted once per 
 **none** in v2. Attack runs that triggered a rule rose from 139 to 165 of 190. On 1.16 million real packets,
 block and limit decisions fell from 6,605 to none. Judging outcomes removed the main cause of false blocks.
 
-There are costs. Attacks that get no answer take a few seconds longer to detect. Slowloris is no longer
-caught, and one OpenSSH-client attack was missed. Slow-scan detection is based on Threshold Random Walk,
+Those are the rc1 results. With rc2's new rules, 170 of 190 runs triggered a rule, still with no normal
+users affected. On ten new sessions, which include normal activity that looks like attacks, it was **52 of 70**, and no
+normal users were blocked, limited or alerted. Slow POST and the nping UDP flood were never caught.
+
+There are costs. Attacks that get no answer take a few seconds longer to detect. rc1 caught no
+Slowloris attacks, and rc2 raises an alert for 5 of 8. One OpenSSH-client attack was missed. Slow-scan detection is based on Threshold Random Walk,
 but our changes mean that **the original paper's error guarantees do not apply**. Sources that succeed
 with as many new targets as they fail can still evade it.
 
@@ -74,8 +83,8 @@ enough to show that there will be no false blocks elsewhere.
 | Internal | Our lab made all attack traffic. Context was mixed in software, not on one real computer. The graph network and v1.2.0 model saw flows in different batches from live use |
 | Construct | Flow-level results give long attacks more weight, so averages over tools are also given. Some tools have few flows (hydra has 26) |
 | External | There is one lab, and real traffic from two computers in 2017. There are no phones, IoT devices, offices or modern web traffic |
-| Statistical | Eight test sessions give rough intervals. There is only one held-out real capture, and no interval covers differences between networks |
-| Reuse | CTU-Normal-27 was scored in both rounds. The slow UDP rule was added after seeing 28 sessions |
+| Statistical | Eight sessions in round 2 and ten in round 3 give rough intervals. Some tools have very few flows, such as nping's UDP flood (6). There is only one held-out real capture, and no interval covers differences between networks |
+| Reuse | CTU-Normal-27 was scored in all three rounds. Round 1 and 2 test sessions became development data in round 3. The rc2 rules were written after studying 36 sessions, and the FIN-scan rule after a trial run of that tool. The slow UDP rule was added after seeing 28 sessions |
 | Researcher | The same team built, attacked and tested the product. No outside group has repeated the work |
 
 ## What the capstone can claim

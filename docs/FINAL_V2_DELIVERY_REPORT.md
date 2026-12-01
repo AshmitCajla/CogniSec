@@ -1,8 +1,8 @@
 # CogniSecure v2 delivery report
 
-**Version 2.0.0-rc1, December 2026**
+**Version 2.0.0-rc2, December 2026**
 
-> ## RESEARCH/DEMO READY — PRODUCTION VALIDATION INCOMPLETE
+> ## ISOLATED-LAB VALIDATED — PRODUCTION VALIDATION INCOMPLETE
 >
 > This is a release candidate. **2.0.0 has not been released,** because the licence decision blocks it and
 > some acceptance requirements are not met.
@@ -13,6 +13,20 @@ The code, data, models, tests, deployment files, settings and documents. How tra
 checked by running code, not only by reading it. The [audit](V2_ENGINEERING_AUDIT.md) has 30 findings,
 and the most serious were reproduced on version 1.2.0 before anything changed. Supporting research code, such
 as federated learning, XDP and Wi-Fi, was not reviewed line by line.
+
+## rc2 in short
+
+Sections 2 to 4 describe the work from version 1.2.0 to rc1. This section covers rc2.
+
+| Area | Result |
+|---|---|
+| **Fixed** | Pings could stop rc1's passive service. Undo could delete other rules. Playbooks could wrongly report success. Redirects could receive tokens. An interrupted restore could leave an empty database |
+| **Added** | Two-step sign-in, our own packet parser instead of Scapy, overload protection, anti-spoofing, new flood and scan rules, database upgrades, audit rotation, API key expiry, live alert tests, response stages and validation tools |
+| **AI** | Seven completely new attack tools: **49.1%** detected on average (shared address), and none from three. A candidate reached 52.0%, but did not meet the rule for replacing the model. **AI blocking stays off** |
+| **Still blocked** | Real hardware and networks, 14 days of use, a penetration test, another machine, an identity provider, production traffic and the licence |
+
+See the [release notes](RELEASE_NOTES.md), [acceptance matrix](ACCEPTANCE_MATRIX.md) and
+[known issues](KNOWN_ISSUES.md).
 
 ## 2. What was fixed
 
@@ -48,14 +62,15 @@ any dataset was built, were deleted.
 ## 5–9. Test results
 
 The exact results are in `RELEASE_MANIFEST.json` inside the ZIP. **The release tool only builds a ZIP if all
-16 suites passed on the same commit.** Details: [TEST_REPORTS](TEST_REPORTS.md).
+18 suites passed on the same commit.** Details: [TEST_REPORTS](TEST_REPORTS.md).
 
 | Area | Result |
 |---|---|
-| **5. Security** | Every HTTP route, all roles, XSS in a real browser, CSRF, injection, tampering, TLS and six scanners. **No penetration test** |
+| **5. Security** | Every HTTP route, all roles, XSS in a real browser, CSRF, two-step sign-in, redirects, injection, tampering, TLS, type checks and six scanners. **No penetration test** |
 | **6. Enforcement** | Real kernel and packets, including fragments, malformed IPv4 packets and open connections. Live gateway tests, passive and inline |
-| **7. AI** | With the attacker on a normal user's address: 98.7% recall for known tools, **62.6% for new ones** (averaged over tools), and **0% for Slowloris and OpenSSH-client brute force**. One real capture: 0.008% false alarms (v1.2.0: 27.2%). **Expect different results on other networks.** The deep ensemble did not beat simple models |
-| Rules | Over 36 lab sessions: normal users wrongly affected 300 → **0** (counted once per session), and attack runs caught 139 → **165** of 190. On 1.16 million real packets, block and limit decisions 6,605 → **0**. **Worse:** Slowloris 4 of 8 → 0, and OpenSSH client 8 of 8 → 7 |
+| **7. AI (round 2)** | With the attacker on a normal user's address: 98.7% recall for known tools, **62.6% for new ones** (averaged over tools), and **0% for Slowloris and OpenSSH-client brute force**. One real capture: 0.008% false alarms (v1.2.0: 27.2%). **Expect different results on other networks.** The deep ensemble did not beat simple models |
+| Rules (rc2) | 36 earlier lab sessions: **170 of 190** attack runs caught (rc1: 165). Ten new sessions: **52 of 70**. No normal users affected in either, and 0 decisions on 1.16 million real packets |
+| Rules (rc1) | Over 36 lab sessions: normal users wrongly affected 300 → **0** (counted once per session), and attack runs caught 139 → **165** of 190. On 1.16 million real packets, block and limit decisions 6,605 → **0**. **Worse:** Slowloris 4 of 8 → 0, and OpenSSH client 8 of 8 → 7 |
 | **8. Failures** | Real full disk, Redis outage, locked database, low memory and CPU, and sudden kill, plus simulated model and nft failures |
 | **9. Performance** | 30 minutes at 197 flows a second without failures. Up to about 3,450 flows a second. About 12,900 packets a second inline with 100 rules, **without the kernel queue** |
 
@@ -63,15 +78,16 @@ The exact results are in `RELEASE_MANIFEST.json` inside the ZIP. **The release t
 
 | Item | Status |
 |---|---|
-| **Licence** | **BLOCKED:** an owner decision. **Blocks 2.0.0** |
+| **Licence** | **BLOCKED:** needs the owner and legal advice. **Blocks distribution and 2.0.0** |
+| Recovery on another machine; alerts to your own tools; signing; a private security contact | **BLOCKED:** need your equipment, accounts or decisions |
 | Real hardware, a real network, real reboots and use over days | **BLOCKED:** needs your equipment and permission |
 | Penetration test; real identity provider | **BLOCKED:** needs outside help and a test account |
 | UNSW-NB15 | **BLOCKED:** you approved it, but the environment's security review refused the automated method. Download it in a browser |
 | CIC-IDS2017 | **BLOCKED:** its form needs your personal details. It was not bypassed |
 | GPU, XDP and Wi-Fi access point | **BLOCKED:** no hardware |
 | Kubernetes cluster, and GitHub workflows | **NOT VERIFIED:** files were checked, but not installed or run |
-| Slowloris detection, TLS and QUIC analysis | **NOT IMPLEMENTED.** Encrypted DNS cannot be read |
-| Scaling, failover, local MFA, self-service password reset, and automatic audit log rotation | **NOT IMPLEMENTED** |
+| Detection of Slow POST and floods inside one flow; TLS and QUIC analysis | **NOT IMPLEMENTED.** Encrypted DNS cannot be read |
+| Scaling, failover, passkeys, console sign-in with OIDC, and self-service password reset | **NOT IMPLEMENTED** |
 
 See the [acceptance report](PRODUCTION_ACCEPTANCE_REPORT.md) for the full list.
 
@@ -107,7 +123,7 @@ make image
 make release-check
 ```
 
-This takes about 30 minutes, plus downloads the first time. It needs Docker and about 15 GB of free disk
+This takes about 45 minutes, plus downloads the first time. It needs Docker and about 15 GB of free disk
 space. Exit code 0 means everything passed, 1 means something failed, and 3 means something was blocked,
 which is not a pass. `make help` lists the smaller test groups. To repeat the AI experiments, see the
 [reproducibility guide](REPRODUCIBILITY_GUIDE.md).
@@ -118,15 +134,20 @@ Everything is in `CogniSecure-backups`, **beside the repository folder**. Each Z
 
 | File | What it is |
 |---|---|
-| `CogniSecure-v2.0.0-rc1.zip` and its manifest | This release candidate. Each file is checked after extraction |
+| `CogniSecure-v2.0.0-rc2.zip`, its manifest and its SBOM | This release candidate. Each file in the ZIP is checked after extraction |
+| `CogniSecure-v2.0.0-rc1.zip` and its manifest | The previous release candidate. **Do not use it for passive monitoring.** See [KNOWN_ISSUES](KNOWN_ISSUES.md) |
+| `CogniSecure-v2.0.0-rc1-history.bundle` | Full Git history up to rc1 (restore tested) |
 | `CogniSecure-v1.2.0.zip` | Previous release. **Do not use its inline enforcement** |
 | `CogniSecure-v1.2.0-history.bundle` | Full Git history before version 2 (restore tested) |
 | `CogniSecure-v1.1.0.zip` | The original, for reference. **Do not use it on a real network** |
 
-The Git tag is `v2.0.0-rc1`, on the branch `overhaul/v2.0.0`. Nothing was pushed, and `master` still points to
-1.2.0. **The `v2.0.0` archive and tag do not exist.**
+This work is on the branch `overhaul/v2.0.0-final`. The `v2.0.0-rc2` tag is only created if the release check
+passes. `master` points to rc1. Nothing was pushed, and there is no remote. **The
+`v2.0.0` archive and tag do not exist.**
 
 ## 15. Are the production requirements met?
+
+*(The counts below are from rc1's 17-item list. For rc2, use the [acceptance matrix](ACCEPTANCE_MATRIX.md).)*
 
 **No.** Of the 17 items in the definition of done, 8 are met (some only in the lab, or only for known
 problems), 2 mostly, 4 partly, 1 is not met (testing the AI on representative data), 1 is checked when
@@ -136,4 +157,4 @@ Release 2.0.0 only after a licence is chosen and the requirements for its intend
 release could need less than a production one, but **neither should be called production-ready until the
 acceptance report supports it.**
 
-> ## RESEARCH/DEMO READY — PRODUCTION VALIDATION INCOMPLETE
+> ## ISOLATED-LAB VALIDATED — PRODUCTION VALIDATION INCOMPLETE

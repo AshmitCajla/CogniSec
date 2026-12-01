@@ -1,7 +1,7 @@
 # Engineering progress
 
-**Status: 2.0.0-rc1 is complete within the limits in the [delivery report](FINAL_V2_DELIVERY_REPORT.md).
-2.0.0 has not been released.** Findings: [V2_ENGINEERING_AUDIT](V2_ENGINEERING_AUDIT.md). Results:
+**Status: 2.0.0-rc2 is complete within the limits in the [delivery report](FINAL_V2_DELIVERY_REPORT.md). It is
+ISOLATED-LAB VALIDATED. 2.0.0 has not been released.** For every requirement, see the [acceptance matrix](ACCEPTANCE_MATRIX.md). Findings: [V2_ENGINEERING_AUDIT](V2_ENGINEERING_AUDIT.md). Results:
 [TEST_REPORTS](TEST_REPORTS.md).
 
 ## Done
@@ -17,6 +17,8 @@
 | Tests and release | Tests sorted by area. One strict runner. Releases need every suite to pass on the same commit |
 | Research | Capstone report, methods, results, charts drawn from saved results, and a guide to repeat them |
 
+| **rc2** | Two-step sign-in, our own packet parser, overload protection, anti-spoofing, new flood and scan rules, true SOAR results, database upgrades, audit rotation, safe restores, live alert tests, a third AI round and validation tools |
+
 ## Mistakes worth remembering
 
 - Passing tests did not mean that the product worked. Version 1.2.0's "normal traffic" test was too light.
@@ -26,11 +28,18 @@
 - A `.gitignore` rule hid two source files. The release check now looks for this.
 - The computer slept during round 1, so its training times are not valid.
 
+- Live tests of a ping flood found two bugs that unit tests had missed: the victim was rate-limited, and the sensor could be stopped.
+- A script emptied the Grafana data source file. It was still valid YAML, and only a live test noticed.
+- A 30-minute load test "succeeded" without measuring anything, because the task's exit code came from a final
+  `echo`. Check the result itself, and return the real exit code.
+- A lab script was edited while it was running, so that run did not count.
+- An average hid failure: 62.6% for new tools became 49.1% with different tools, and three were missed completely.
+
 ## Blocked: needs the owner
 
 | What | Why |
 |---|---|
-| Licence | An owner decision, after legal advice about Scapy's GPL-2.0-only licence. **This blocks the 2.0.0 release** |
+| Licence | An owner decision, after legal advice. Scapy is now used only in tests, but Debian packages and older versions also matter. **This blocks distribution and the 2.0.0 release** |
 | Private contact for reporting security problems | An owner decision |
 | UNSW-NB15 | You approved the download, but the security review refused the automated method. Download the two files in a browser. They could support a **separate** experiment, not a direct test of this model, because their features differ |
 | CIC-IDS2017 | Its form needs your details. Only the PCAP files can fairly test this model |
@@ -41,11 +50,11 @@
 1. Record **labelled normal traffic from at least two more networks**, with permission. This is the most
    important step for the AI.
 2. Run in shadow mode for at least 14 days on the network to be protected.
-3. Add slow attacks and password guessing to training, and put attack tools that are not in `train` into `select`.
-4. Detect Slowloris (many quiet connections from one source to one server), then test for false alarms.
+3. Train on much more varied attacks, from outside this lab. Round 3 showed that a few more lab tools are not enough.
+4. Detect Slow POST and floods inside one flow, then test for false alarms on new recordings.
 5. Test on real gateway hardware: speed, delay, packet loss, reboots, and at least a week of use.
-6. Arrange a penetration test, and add MFA for local accounts.
-7. Rotate the audit log automatically, and install the Helm chart on a test cluster.
+6. Arrange a penetration test, and add phishing-resistant sign-in (passkeys).
+7. Build and test on x86-64, and install the Helm chart on a test cluster.
 8. Design scaling that keeps each source on one worker, or remove the worker code.
 
 To continue: read this file, then run `make image && make release-check`.

@@ -55,6 +55,14 @@ same range for users and attackers, so they cannot give away the label.
 | Attacks in every split | nmap (SYN, connect, UDP and slow scans), hping3 (SYN and UDP floods), ApacheBench (HTTP flood), hydra (SSH), and a base32 DNS tunnel |
 | Attacks **only in `test`** | A random-order connect scan, nping (SYN flood), Slowloris, a connection flood, an OpenSSH client loop (brute force), and a hex DNS tunnel |
 
+**Round 3** added ten sessions (`r3test-*`), with seven attack tools that had never been recorded: netcat and nmap FIN
+scans, an nping UDP flood, a curl HTTP flood, a Slow POST attack, Paramiko SSH guessing and a base64 DNS tunnel. They also
+have idle connections that wait for an answer, and bursts of short SSH commands, as normal traffic. Every tool ran, no
+two attacks from the same address overlapped, and no packets were dropped. The curl flood was stopped by its
+20-second limit in two sessions. In the normal view, the nping UDP flood made only 6 flows. Earlier test sessions became
+development data. The plan is in [EXPERIMENTAL_METHODOLOGY](EXPERIMENTAL_METHODOLOGY.md#round-3-planned-before-any-of-its-test-data-was-recorded).
+The dataset ID is `e6555a99213b`, and its manifest has the hash of every capture.
+
 Not covered: web attacks, malware, command and control, data theft and lateral movement. The model
 cannot detect these, and must not be described as if it can.
 
@@ -63,7 +71,7 @@ cannot detect these, and must not be described as if it can.
 | Dataset | Status | Terms |
 |---|---|---|
 | CTU-Normal-20 (Windows, 282,415,864 bytes, SHA-256 `c78a0072…`) | Used in `train` | Stratosphere Laboratory: no permission needed if cited |
-| CTU-Normal-27 (Kali Linux, 444,866,158 bytes, SHA-256 `41573eaf…`) | Used in `external_test` only | Same |
+| CTU-Normal-27 (Kali Linux, 444,866,158 bytes, SHA-256 `41573eaf…`) | Used in `external_test` only, **in all three rounds, so it is no longer unseen** | Same |
 | UNSW-NB15 | **BLOCKED.** The owner approved the download, but the environment's security review refused the automated method. The owner can download the files in a browser | Free for academic research. Commercial use needs the authors' agreement. (The UNSWorks page says commercial use is prohibited.) |
 | CIC-IDS2017 | **BLOCKED.** Its form asks for personal details that only the owner should provide. It was not bypassed | Public for researchers; citation requested |
 | CSE-CIC-IDS2018 | **NOT VERIFIED.** Its terms and download were not checked | Check them first |

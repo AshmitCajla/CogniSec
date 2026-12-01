@@ -9,7 +9,62 @@ recognise **denial of service, port scans, brute force and DNS tunnels, and noth
 recognise web attacks, malware, command and control, data theft or lateral movement. The method is in
 [EXPERIMENTAL_METHODOLOGY](EXPERIMENTAL_METHODOLOGY.md), and every result is in `artifacts/experiments/`.
 
-## Results: eight new lab sessions
+## Round 3: ten new sessions and seven new attack tools
+
+**The latest and hardest test.** The plan, code and rule for replacing the model were committed (`c508d6c`)
+before any of this test data was recorded. None of the seven tools had been in any earlier data. The sessions also have new normal activity
+that looks like attacks: idle connections waiting for an answer, and bursts of short SSH commands.
+
+| Situation | Model | Average over known tools | Average over new tools | False alarms |
+|---|---|---|---|---|
+| Attacker has its own address | Shipped | 99.4% | **53.8%** | 0.08% |
+| | Candidate | 99.5% | **64.6%** | 0.12% |
+| **Attacker shares an address with a normal user** | **Shipped** | 98.2% | **49.1%** | 0.15% |
+| | Candidate | 98.7% | **52.0%** | 0.16% |
+| Address with no recent activity (a 10% sample of flows) | Shipped | 85.1% | **21.6%** | 0.73% |
+| | Candidate | 85.0% | **14.5%** | 1.39% |
+
+New tools, when the attacker shares an address:
+
+| Tool | Flows | Shipped | Candidate |
+|---|---|---|---|
+| nmap FIN scan | 1,223 | 96.3% | 98.2% |
+| netcat scan | 523 | 94.6% | 84.5% |
+| curl HTTP flood | 3,521 | 90.1% | 92.4% |
+| Paramiko SSH brute force | 156 | 62.8% | 66.7% |
+| **Slow POST** | 806 | **0.0%** | 22.3% |
+| **base64 DNS tunnel** | 595 | **0.0%** | **0.0%** |
+| **nping UDP flood** | 6 | **0.0%** | **0.0%** |
+
+**The shipped model was not replaced.** Two of the four conditions failed. With a shared address, the
+candidate detected 2.9 points more of the new tools, and the rule needed 5. Its false alarms with no
+recent activity were 1.39%, and the limit was 1%. It was better in some ways, but we kept to the rule. The
+candidate (`e810a4309b2e`) is gradient boosting too, and is kept outside the repository.
+
+- **Expect about half of new attacks to be missed, or more.** The average hides big differences between tools.
+- **In the replays, rules caught all 6 runs of the base64 DNS tunnel (alert only) and the Paramiko attack, but none of Slow POST or the nping UDP flood.**
+- nping sent most of its packets in one flow, so there are only 6 flows with a shared address. Its result is very uncertain.
+- With a shared address, DNS tunnels had a recall of 18.5% and brute force 69.0% (right type, all tools together). Precision was above 99%.
+- When 1 flow in 1,000 is an attack, precision was 55.1% (own address), 37.6% (shared) and 7.5% (no recent activity).
+- Expected calibration error was 3.6%, 4.2% and 11.1%.
+- *Select* had four tools that were not in training. All three models scored similarly on it: 0.830 for gradient
+  boosting, 0.829 for random forest and 0.818 for logistic regression. Random forest is not simpler here. Under the plan's rule,
+  logistic regression (0.012 behind) was too far behind, although it detected more of those new tools (71.2%
+  against 66.0%).
+- In five-fold cross-validation on `train`, split by session, one fold had no attacks (it was CTU-Normal-20).
+  The saved results show `NaN` for it. Over the other four, mean recall was 95.7% (logistic
+  regression), 100.0% (gradient boosting) and 99.9% (random forest). **Those folds contain the same tools as
+  training, so they say nothing about new attacks.**
+- Normal traffic differed from the training data. The largest PSI values were 1.6 in the new sessions and 2.6 in
+  CTU-Normal-27, against a usual alarm level of 0.2. Even the lab's own normal traffic had changed.
+- Of the test rows, 1,845 of 76,190 also appeared in training. The results without them are saved. Classes were
+  uneven in training (94,103 denial-of-service flows but only 229 brute force), so each tool was capped at 600 flows
+  per session and view, and classes were weighted.
+
+The six-tool results below are from round 2. **Those sessions have since been studied and used for
+development, so the round 3 results are the better guide to new attacks.**
+
+## Round 2: eight new lab sessions
 
 The model, calibration and threshold were fixed before testing. Six of the 15 attack tools were never
 used for training or tuning.
@@ -35,8 +90,9 @@ Attack flows detected, when the attacker shares an address:
 
 **Why two are missed:** both resemble normal activity. The OpenSSH client tries to sign in once per
 connection, like an ordinary SSH session. Slowloris holds quiet connections open. Nothing like
-Slowloris was in the training data. In the replays, **the brute-force rule caught 7 of 8 OpenSSH-client
-runs, but no rule caught Slowloris.**
+Slowloris was in the training data. In the rc2 replays, **the brute-force rule caught 7 of 8 OpenSSH-client
+runs, and the new Slowloris rule alerted on 5 of 8 Slowloris runs.** That rule was added after these sessions
+had been studied, so this is not a test of unseen attacks.
 
 ## Real normal traffic
 
@@ -54,8 +110,8 @@ runs, but no rule caught Slowloris.**
 - Round 1 models trained **without** CTU data flagged 0.9% (logistic regression), **57.8%** (gradient
   boosting) and **76.0%** (random forest) of CTU-Normal-27. This shows what can happen on a network unlike
   the training data. Round 2 did not repeat this test.
-- It is one computer browsing in 2017. It was also scored once in round 1, although it was not used to
-  choose anything.
+- It is one computer browsing in 2017. **It has been scored in all three rounds, so it is not unseen data.**
+  In round 3, the candidate flagged 18 flows (0.047%) and the shipped model 3 again.
 - The Wilson interval treats flows as independent. They are not, so the real uncertainty is larger.
 
 ![Unfamiliar networks](research/figures/2-network-shift.svg)
@@ -66,8 +122,8 @@ runs, but no rule caught Slowloris.**
 |---|---|---|
 | 1 | At most 0.1% false alarms on every external normal capture | **Met on the one held-out capture** (upper limit 0.023%) |
 | 2 | Three external captures from two networks, including the protected one | **Not met:** one held-out capture |
-| 3 | At least 90% recall for every tool | **Not met:** two tools at 0%, another at 83.7–85.3% |
-| 4 | At least 90% precision when 1 flow in 1,000 is an attack | **Not met:** 35.9% (shared address) to 44.7%. Most alerts would be false |
+| 3 | At least 90% recall for every tool | **Not met:** in round 3, three of the seven new tools were at 0% |
+| 4 | At least 90% precision when 1 flow in 1,000 is an attack | **Not met:** 7.5–55.1% in round 3, depending on the situation |
 | 5 | A 14-day shadow trial on the protected network | **Not met:** not done |
 
 **No.** It meets one of the five requirements, and only on one capture. `NGFW_ML_ENFORCE=0` stays the
@@ -78,8 +134,8 @@ default.
 | Check | Result |
 |---|---|
 | Training and live inputs match | PCAP, live tracking and the API give the same inputs, including with TCP options. **The first version of this test missed a real mismatch** (23 of 165 values), which is now fixed |
-| Calibration | Expected calibration error of 2.2% (own address), 2.5% (shared) and **12.7% (no recent activity)**. Do not read scores as exact probabilities |
-| Types | With a shared address, **only 17% of brute-force flows got the right type**, because the OpenSSH-client attack is missed |
+| Calibration (round 2) | Expected calibration error of 2.2% (own address), 2.5% (shared) and **12.7% (no recent activity)**. Do not read scores as exact probabilities |
+| Types (round 2) | With a shared address, **only 17% of brute-force flows got the right type**, because the OpenSSH-client attack is missed |
 | Speed and memory | See [TEST_REPORTS](TEST_REPORTS.md) |
 | Loading | Changed, missing or added files are refused before loading. So are models for other features |
 | Failure | If the model fails, traffic is marked *uninspected* and the rules keep working. If it gets stuck, rules still expire |
@@ -97,6 +153,7 @@ reach the model, so their record names the rule instead.
 ## What would change the decision
 
 1. Labelled normal traffic from your network, and at least two other networks.
-2. Training data with more kinds of slow attacks and password guessing, then tests with **other** tools.
+2. Training data with more kinds of slow attacks, password guessing and DNS tunnels, then tests with **other** tools.
+   Round 3 tried this only with tools that we already had. It was not enough.
 3. The 14-day shadow trial.
 4. Meeting all five requirements again on new data.

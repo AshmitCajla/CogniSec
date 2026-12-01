@@ -1,5 +1,56 @@
 # Release notes
 
+## 2.0.0-rc2 (2 December 2026)
+
+A release candidate, **validated in an isolated lab only**. It is not for staging or production, and it cannot be
+distributed until the project has a licence. Read [how to upgrade](MAINTENANCE.md#upgrade) and
+[KNOWN_ISSUES](KNOWN_ISSUES.md) first. **The database format is now 2.**
+
+### Security and safety fixes
+
+- **If a passive sensor's first 1,000 packets had no TCP or UDP, the whole service stopped.** Anyone able
+  to send pings to a quiet network could do this. rc1 is affected. Found by a live test.
+- **Undoing a response could delete an administrator's own block**, if the response had renewed it. If an
+  approval and a detection ran together, undo could also affect the wrong incident.
+- **Playbooks could report steps as done when nothing had happened**, such as when nobody was notified, or during
+  an emergency stop. Responses now have nine clear results, and an incomplete one is never *completed*.
+- Outgoing requests followed redirects, so a token could be sent to another server. Redirects are now refused.
+- Opening a newer database could mark it as an older version. Newer databases are now refused.
+- An interrupted restore could start with an empty database. CogniSecure now will not start until the
+  restore is finished, and it remembers an emergency stop pressed in between.
+
+Found and fixed before release: replies from a ping flood's victim could get the *victim* rate-limited; a
+code could be used twice across processes; and an unknown playbook result could be shown as completed.
+
+### New
+
+- **Two-step sign-in** with authenticator and recovery codes. Setup requires it for administrators,
+  except in the demo. API keys can expire, and each user's sessions are limited.
+- **Our own packet parser replaces Scapy (GPL-2.0-only)** in the product and image. It gave the same results as the old code on
+  8.7 million recorded packets. Scapy is still used in tests. **This does not settle the licence question.**
+- **Overload protection:** inline inspection has a limit. Extra packets pass without inspection, and are counted
+  and alerted. Blocks still apply to them.
+- Alerts for possible Slowloris attacks, and for FIN, NULL and Xmas scans. A rate limit for ICMP floods.
+  Optional anti-spoofing.
+- Audit log rotation in one chain, database upgrades, and responses, tickets and undo that survive restarts.
+- Response stages in the console. A working Grafana dashboard, new alerts, and **tests that alerts are
+  really delivered** to a local webhook. Alertmanager is included.
+- Type checks, an inventory of components and licences, and [tools for outside validation](../validation/README.md).
+
+### AI
+
+**The model has not changed.** In a new, pre-planned test with seven attack tools it had never seen, it detected
+**49.1%** of their flows on average (shared address), and none from three of them. A new candidate (52.0%) did not
+meet the rule for replacing it. **AI blocking stays off.** See [AI_MODEL_VALIDATION](AI_MODEL_VALIDATION.md).
+
+### Changes that may affect you
+
+- Sign-in with two steps needs a `code`. Administrators of new real deployments must set it up first. Existing
+  deployments keep it off until you set `NGFW_MFA_KEY` and `NGFW_REQUIRE_MFA`.
+- Services that redirect must be set to their final address.
+- The results of playbook steps and undo have changed in the API. See the new `status` fields.
+- The `metrics` profile now needs `./alert-webhook-url`.
+
 ## 2.0.0-rc1 (1 December 2026)
 
 A release candidate. **If you use inline enforcement in 1.2.0, upgrade, because it could block normal

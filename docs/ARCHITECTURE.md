@@ -15,6 +15,7 @@ collectors and PCAP files ──────────────────
 |---|---|---|
 | Supervisor | `ngfw/dataplane/supervisor.py` | Runs the API and sensor. If one stops, both stop |
 | Sensors | `ngfw/capture/live.py`, `ngfw/dataplane/nfqueue.py` | Passive or inline traffic source |
+| Packet parser | `ngfw/dataplane/packet.py` | Reads packets and capture files. Standard library only. Checks every length |
 | Sender | `ngfw/dataplane/sender.py` | Sends flows and decisions to the API in the background, so packets never wait. Retries, and counts anything it loses |
 | Flow tracker | `ngfw/dataplane/flowtracker.py` | The only flow extractor, used for live traffic, captures and training. Decides which side started each connection and how it ended |
 | Features | `ngfw/data/features.py` | The flow model's inputs, calculated the same way everywhere |
@@ -23,6 +24,9 @@ collectors and PCAP files ──────────────────
 | States | `ngfw/firewall/states.py` | Defines every state and valid change, and records what changed |
 | Maintenance | `ngfw/maintenance.py` | Scheduled backups, and checks of disk space and certificates |
 | Enforcer | `ngfw/firewall/enforcer.py`, `nft.py` | Validates rules and reconciles them with the kernel |
+| Responses | `ngfw/soar/playbooks.py` | Runs playbooks, and records what each step really did and how to undo it |
+| Two-step sign-in | `ngfw/security/mfa.py` | Codes, recovery codes and encrypted secrets |
+| Outgoing requests | `ngfw/outbound.py` | The only way to send credentials to other services. Refuses redirects |
 | Safety controller | `ngfw/soar/safety.py` | Modes, guardrails and approvals for all automation |
 | State | `ngfw/state/store.py` | SQLite, Redis or memory |
 | Audit log | `ngfw/audit.py` | Hash-chained, keyed log |
@@ -82,14 +86,30 @@ blocks stay in the kernel. See [what happens when something fails](NETWORK_DEPLO
 
 **Do not guess who started a connection.** A server's SYN-ACK, late packets after a close, and
 connections joined partway through are never treated as the server starting an attack. The cost is that
-some attacks without a SYN, such as ACK scans of high ports, are not checked. UDP has no equivalent, so
+some attacks without a SYN, such as ACK scans of high ports, are not checked. (FIN, NULL and Xmas scans are.) UDP has no equivalent, so
 the first packet seen is treated as the start.
+
+**Limit inspection, not traffic.** If NFQUEUE fills up, the kernel drops packets, even with `bypass`. So the
+kernel sends only a limited number of packets for inspection. The rest pass, are counted and raise an
+alert. Blocks come first, so they still apply to every packet. While overloaded, missing packets are never
+counted against anyone. Unfinished flows are marked as partial, and the rules and AI do not judge them.
+
+**Sensors also report unfinished activity.** Idle connections (Slowloris), ICMP requests and impossible TCP flags do
+not show up in finished flows. Sensors report them every few seconds, and the API decides what they mean. Replies never
+count, because a victim sends those.
+
+**A response is only as complete as its least complete step.** Each step has a clear result. If a step fails partway, its own new
+rules are undone. Undo never removes rules that already existed, and waits for the kernel to confirm.
 
 ## Data
 
-SQLite format 1 has two tables: `kv` (with namespace and expiry) and `ctr` (counters). Files can be read
-only by their owner. The device inventory, live events, charts, response history and tickets are kept in
-memory and lost on restart.
+SQLite format 2 has two tables: `kv` (with namespace and expiry) and `ctr` (counters). Format 2 adds an index on
+expiry times. Upgrades copy the database first, then run in one transaction. Newer formats are refused. Files can be read
+only by their owner. Responses that change something, tickets and undo information are kept for 30 days. The
+device inventory, live events and charts are kept in memory and lost on restart.
+
+The audit log is one keyed chain across several files. Each new file starts with a chained record that gives its number and
+how many records came before it. The `.head` file holds the last record's hash and the total count.
 
 ## Scaling
 

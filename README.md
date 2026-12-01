@@ -8,13 +8,14 @@ all managed from one web console.
 
 ## Read this first
 
-> **Research and demo release. Not for production.** It is not a certified firewall, has had no
+> **2.0.0-rc2 is validated in an isolated lab only. It is not for staging or production.** It is not a certified firewall, has had no
 > independent penetration test, and has not been tested on physical gateway hardware or production
 > traffic. **If you use inline enforcement in 1.2.0, upgrade, because it could block normal users.**
 >
-> **The AI can miss attacks.** In new lab sessions, with the attacker on a normal user's address, it detected
-> 98.7% of attack flows from known tools and **62.6% from new ones** (averaged over tools), but **none
-> from Slowloris or the OpenSSH-client attack**. It recognises only denial of service, port scans,
+> **The AI can miss attacks.** In the latest lab test, with the attacker on a normal user's address, it detected
+> 98.2% of attack flows from known tools and only **49.1% from seven completely new ones** (averaged over
+> tools; 62.6% for six others in an earlier test). **It missed every flow from three of the seven,** and, in the
+> earlier test, every flow from Slowloris and the OpenSSH-client attack. It recognises only denial of service, port scans,
 > brute force and DNS tunnels.
 >
 > **False alarms may be much higher on other networks.** It flagged 0.008% of flows in one real capture of
@@ -23,8 +24,9 @@ all managed from one web console.
 >
 > So **AI verdicts cannot block anything on their own by default**: a person must approve them. Rules
 > for scans, floods and brute force, threat intelligence, and administrators' rules can act without approval
-> once enforcement is on and shadow mode is off. Slow scans, unusual service logins and DNS tunnels only
-> raise alerts. **The rules do not detect Slowloris, or scans spread over many sources.**
+> once enforcement is on and shadow mode is off. Slow scans, unusual service logins, DNS tunnels, Slowloris,
+> and FIN, NULL and Xmas scans only raise alerts by default. **The rules miss some Slowloris attacks, Slow POST, floods
+> inside one flow, and scans spread over many sources.**
 
 The [delivery report](docs/FINAL_V2_DELIVERY_REPORT.md) explains what was verified. The
 [acceptance report](docs/PRODUCTION_ACCEPTANCE_REPORT.md) lists what is still needed for production.
@@ -73,7 +75,7 @@ A rule is shown as `enforced` only after it has been read back from the kernel. 
 make image            # build first
 make test             # product tests (about 5 minutes)
 make security-test    # also kernel, gateway and failure tests, plus scanners
-make release-check    # everything, including the browser and deployment tests (about 30 minutes)
+make release-check    # everything, including browser, deployment and live alert tests (about 45 minutes)
 make help             # all commands
 ```
 
@@ -86,6 +88,7 @@ config/      Zero Trust policy
 artifacts/   flow_model (real traffic), model (demo only), and experiments (all results)
 deploy/      Caddy, Helm chart, Prometheus and Grafana; experimental/ is not for production
 scripts/     tests, measurements, release tool and research experiments
+validation/  tools and templates for checks that need real time, hardware or people (all BLOCKED)
 tests/       by area, including enforcement/ (real kernel), e2e/ (live gateway) and frontend/ (browser)
 lab/         traffic/ records training traffic safely. The attack lab, Wi-Fi and XDP parts are untested
 docs/        guides, reports and the capstone; research/ has the figures, evidence and older documents

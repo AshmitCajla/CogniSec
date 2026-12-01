@@ -26,17 +26,19 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FORBIDDEN = re.compile(r"(^|/)(\.env(\..*)?|.*\.(pem|key|p12|db|db-wal|db-shm)|audit.*\.jsonl.*|__pycache__|node_modules|\.git)(/|$)")
 ALLOWED = {".env.example"}
 LIMITATIONS = [
-    "The AI does not meet its requirements for blocking by itself, so its verdicts need approval by default. In the "
-    "lab it missed every Slowloris and OpenSSH-client brute-force flow (attack tools it was not trained on).",
+    "The AI does not meet its requirements for blocking by itself, so its verdicts need approval by default. On seven "
+    "attack tools that it had never seen, it detected 49.1% of flows on average (shared address) and none from three.",
     "It recognises only denial of service, port scans, brute force and DNS tunnels. False alarms were measured on "
     "only one real capture, similar to one used in training. Other networks may have many more.",
-    "The rules do not detect Slowloris, scans split over many sources, slow password guessing, or floods inside one "
-    "connection. DNS tunnels were only partly detected, and only raise alerts. Anyone who can forge addresses can "
-    "get others blocked.",
+    "The rules do not detect Slow POST, scans split over many sources, slow password guessing, or floods inside one "
+    "flow. Slowloris and DNS tunnels are only partly detected, and by default only raise alerts. Anyone who can forge "
+    "addresses can get others blocked, unless anti-spoofing (off by default) stops them. When overloaded, the inline "
+    "sensor lets extra packets pass without inspecting them.",
     "Not tested: physical network cards, production traffic, Wi-Fi AP, XDP, GPU, a live Kubernetes cluster, real "
-    "reboots, or operation for days. UNSW-NB15 and CIC-IDS2017 were not used.",
+    "reboots, recovery on another machine, x86-64, or operation for days. UNSW-NB15 and CIC-IDS2017 were not used.",
     "Runs on one node without failover. Scale-out workers do not work.",
-    "No independent penetration test, no certification and no project licence.",
+    "No independent penetration test, no certification, no signature, no private security contact and no project "
+    "licence. Distribution is BLOCKED until the owner chooses a licence, after legal advice.",
     "See docs/PRODUCTION_ACCEPTANCE_REPORT.md for the full list.",
 ]
 
@@ -118,7 +120,7 @@ def main() -> int:
         "git_commit": git("rev-parse", "HEAD"), "git_tag": git("tag", "--points-at", "HEAD") or None,
         "commit_time": git("log", "-1", "--format=%cI"), "files": len(files),
         "includes_synthetic_dataset": any(p.startswith("dataset/") for p in files),
-        "release_class": "RESEARCH/DEMO READY - PRODUCTION VALIDATION INCOMPLETE",
+        "release_class": "ISOLATED-LAB VALIDATED - PRODUCTION VALIDATION INCOMPLETE",
         "test_status": {k: results[k] for k in ("group", "image_id", "commit", "results", "not_run")}, "known_limitations": LIMITATIONS,
         "excluded": "Git history, dependencies, caches, logs, runtime databases, secrets and keys",
     }
