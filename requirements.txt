@@ -27,7 +27,7 @@ prometheus-client>=0.20
 requests>=2.31
 # Optional integrations (import-guarded, safe if absent)
 # taxii2-client>=2.3   # STIX/TAXII threat intel
-scapy>=2.5             # pcap -> flows extractor
-# Dev
+# Dev and tests only. Never in the product image. (scapy is GPL-2.0-only.)
+scapy>=2.5
 pytest>=8.0
 httpx>=0.27

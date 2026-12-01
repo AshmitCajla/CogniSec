@@ -145,17 +145,18 @@ def model_only() -> dict:
 
 
 def packet_path() -> dict:
-    from scapy.layers.inet import IP, TCP
-
     from ngfw.dataplane.flowtracker import FlowTracker, Packet
     from ngfw.dataplane.inline import InlineEngine
-    from ngfw.dataplane.nfqueue import classify
+    from ngfw.dataplane.packet import decode
     from ngfw.firewall.enforcer import Enforcer
-    raw = bytes(IP(src="10.0.0.1", dst="10.0.0.2") / TCP(sport=1234, dport=80, flags="PA") / (b"x" * 400))
-    n = 5000
+    raw = bytes.fromhex("4500" "01c4" "0001" "0000" "4006" "0000" "0a000001" "0a000002"       # IPv4
+                        "04d2" "0050" "00000000" "00000000" "8018" "2000" "0000" "0000"       # TCP
+                        "0101080a0000000100000002") + b"x" * 400                               # options, data
+    assert decode(raw)[0].payload == 400
+    n = 100_000
     t = time.perf_counter()
     for _ in range(n):
-        classify(IP(raw))
+        decode(raw)
     parse = n / (time.perf_counter() - t)
     out = {"parse_packets_per_second": round(parse),
            "note": "one process, without the kernel queue. Each packet is parsed and then decided, so use 'combined'."}

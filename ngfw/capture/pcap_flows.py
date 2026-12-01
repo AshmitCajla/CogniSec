@@ -5,8 +5,6 @@ cleartext TLS ClientHello / Certificate-independent handshake fields are read; e
 payload is never touched.
 
   python -m ngfw.capture.pcap_flows capture.pcap --post http://localhost:8000/api/v1/flows
-
-Requires ``scapy`` (pip install scapy).
 """
 from __future__ import annotations
 
@@ -62,24 +60,15 @@ def parse_client_hello(payload: bytes) -> dict | None:
 
 
 def packets(pcap_path: str, skipped: Counter | None = None):
-    """Yield (scapy packet, dataplane Packet) for every packet that can be inspected."""
-    import scapy.layers.inet6  # noqa: F401  (registers the link types)
-    import scapy.layers.l2  # noqa: F401
-    from scapy.utils import PcapReader
-
-    from ..dataplane.nfqueue import classify
-    with PcapReader(pcap_path) as reader:
-        for raw in reader:
-            try:
-                p, why = classify(raw)
-            except Exception:       # one malformed packet must not end the import
-                p, why = None, "error"
-            if p is None:
-                if skipped is not None:
-                    skipped[why] += 1
-                continue
-            p.ts = float(raw.time)
-            yield raw, p
+    """Yield (captured payload, Packet) for every packet that can be inspected."""
+    from ..dataplane.packet import decode_frame, read_capture
+    with open(pcap_path, "rb") as f:
+        for ts, link, frame in read_capture(f):
+            p, why, payload = decode_frame(frame, link, ts)
+            if p is not None:
+                yield payload, p
+            elif skipped is not None:
+                skipped[why] += 1
 
 
 def extract(pcap_path: str, idle_timeout_s: float = 120.0, skipped: Counter | None = None,
@@ -97,12 +86,11 @@ def extract(pcap_path: str, idle_timeout_s: float = 120.0, skipped: Counter | No
     out: list[dict] = []
     hello: dict[tuple, dict] = {}
     last_prune = None
-    for raw, p in packets(pcap_path, skipped):
+    for body, p in packets(pcap_path, skipped):
         if last_prune is None or p.ts - last_prune >= 2:        # live monitoring prunes every 2 s
             out.extend(tracker.prune_idle(p.ts))
             last_prune = p.ts
         if p.proto == "tcp" and p.data and len(hello) < 50_000:
-            body = bytes(raw["TCP"].payload)
             if body[:1] == b"\x16" and (info := parse_client_hello(body)):
                 hello[(p.src, p.dst, p.dport, round(p.ts, 1))] = info
         done = tracker.observe(p)[1]

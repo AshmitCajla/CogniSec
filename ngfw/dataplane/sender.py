@@ -29,6 +29,7 @@ class Sender:
         self.flows: deque = deque()
         self.events: deque = deque()
         self.counts: Counter = Counter()
+        self.observed: list[dict] = []      # only the latest: an old observation is no longer true
         self.lock = threading.Lock()
         self.wake = threading.Event()
         self.stopping = threading.Event()
@@ -52,6 +53,12 @@ class Sender:
 
     def event(self, ev: dict) -> None:
         self._put(self.events, ev, "events_lost")
+
+    def observe(self, observations: list[dict]) -> None:
+        if observations:
+            with self.lock:
+                self.observed = observations[:200]
+            self.wake.set()
 
     # -- background thread
     def _post(self, url: str, body) -> str:
@@ -103,7 +110,8 @@ class Sender:
     def _report(self) -> bool:
         with self.lock:
             evs = [self.events.popleft() for _ in range(min(500, len(self.events)))]
-            body = {"sensor": self.name, "kind": self.kind, "events": evs,
+            seen, self.observed = self.observed, []
+            body = {"sensor": self.name, "kind": self.kind, "events": evs, "observations": seen,
                     "stats": {**{k: int(v) for k, v in self.stats().items()},
                               **{k: int(self.counts[k]) for k in
                                  ("flows_sent", "flows_lost", "flows_refused", "events_lost")},
@@ -125,7 +133,7 @@ class Sender:
                 break
             try:
                 ok = self._send_flows()
-                if ok and (self.events or time.monotonic() - reported >= self.report_every):
+                if ok and (self.events or self.observed or time.monotonic() - reported >= self.report_every):
                     ok = self._report()
                     reported = time.monotonic()
             except Exception:

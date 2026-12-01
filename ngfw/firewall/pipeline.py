@@ -59,6 +59,7 @@ class NGFW:
         # blocking; blocking a host is a persistent Enforcer rule (see block_host / trust_host).
         self.hosts = HostRegistry(store=store)
         self.sensors: dict[str, dict] = {}
+        self._observed_at: dict[tuple, float] = {}
         self.lifecycle = Lifecycle(store)
         if safety is not None:
             safety.trusted = self.hosts.is_trusted
@@ -211,8 +212,11 @@ class NGFW:
         # 1) fast path: existing firewall rules
         verdict_rule: list[Rule | None] = [self.fw.check(str(r.src_ip), str(r.dst_ip), int(r.dst_port))
                                            for r in df[["src_ip", "dst_ip", "dst_port"]].itertuples()]
+        # An overloaded sensor saw only part of these, so neither the rules nor the model may judge
+        # them, and they must not become context for other flows.
+        partial = {i for i, v in enumerate(df["partial"]) if v is True or v == 1} if "partial" in df else set()
         live = [i for i, r in enumerate(verdict_rule)
-                if i not in trusted_idx and (r is None or r.action not in ("BLOCK", "ISOLATE"))]
+                if i not in trusted_idx and i not in partial and (r is None or r.action not in ("BLOCK", "ISOLATE"))]
         # 1b) deterministic protection fast-path (scans/floods/brute-force) — runs before the AI
         # engine on behaviour alone. A tripped flow is enforced and skips model inference entirely.
         prot: dict[int, object] = {}
@@ -230,7 +234,11 @@ class NGFW:
         X = None
         if self.flow_model:
             try:
-                X = self.engine.observe(raw)    # every flow, because it is context for later ones
+                # every complete flow, because it is context for later ones
+                whole = [i for i in range(len(raw)) if i not in partial]
+                X = np.zeros((len(raw), len(FLOW_FEATURES)), np.float32)
+                if whole:
+                    X[whole] = self.engine.observe(raw.iloc[whole])
             except Exception as e:
                 self._model_failed = True
                 self.stats["model_errors"] += 1
@@ -320,7 +328,9 @@ class NGFW:
                 else:  # fail-safe: model unavailable — surface the flow instead of silently allowing it
                     self.stats["monitored"] += 1
                     ev = {**base, "type": "flow", "label": "UNINSPECTED", "action": "MONITOR", "severity": "medium",
-                          "rationale": "detection engine unavailable — deterministic layer enforced, flow logged"}
+                          "rationale": "the sensor was overloaded and saw only part of this flow, so it was not judged"
+                          if i in partial else
+                          "detection engine unavailable — deterministic layer enforced, flow logged"}
                     self._audit_minutely(("uninspected", src), ev)
                 events.append(self._event(ev))
                 continue
@@ -454,7 +464,34 @@ class NGFW:
         self._audit_seen[key] = minute
         self.audit.append({**ev, "repeats_summarised_per_minute": True})
 
-    def record_sensor(self, by: str, sensor: str, kind: str, stats: dict, decisions: list[dict]) -> None:
+    def _observation(self, sensor: str, o: dict) -> None:
+        """Apply the rules to something a sensor saw while connections were still open."""
+        src, now = o["src_ip"], time.time()
+        if self.hosts.is_trusted(src) or self.fw.is_mgmt(src):
+            return
+        v = self.protect.observed(o["kind"], o["count"], o["seconds"], o.get("dst_ip") or "", o.get("dst_port") or 0)
+        key = (src, v.detector) if v else None
+        if v is None or now - self._observed_at.get(key, 0) < 60:     # sensors repeat this every few seconds
+            return
+        if len(self._observed_at) > 5000:
+            self._observed_at = {k: t for k, t in self._observed_at.items() if now - t < 60}
+        self._observed_at[key] = now
+        outcome = ({"enforcement": "alert_only"} if v.action == "MONITOR" else
+                   self._auto_rule(action=v.action, src_ip=src, reason=v.reason, source="protection",
+                                   ttl_seconds=v.ttl_seconds))
+        ev = {"type": "flow", "flow_id": f"sensor-{time.time_ns():x}", "ts": now, "src_ip": src,
+              "dst_ip": o.get("dst_ip"), "dst_port": o.get("dst_port") or 0, "user": "-", "bytes": 0.0, "sensor": sensor,
+              "src_segment": self.pdp.segment_of(src), "dst_segment": self.pdp.segment_of(o.get("dst_ip") or ""),
+              "label": v.label, "action": v.action, "severity": "high", "detector": v.detector, "confidence": 1.0,
+              "threat_score": 1.0, "rationale": f"deterministic protection — {v.reason}", **outcome}
+        self.stats["threats"] += 1
+        self.class_counts[v.label] += 1
+        self.audit.append(ev)
+        self.siem.send(ev)
+        self._event(ev)
+
+    def record_sensor(self, by: str, sensor: str, kind: str, stats: dict, decisions: list[dict],
+                      observations: list[dict] = ()) -> None:
         """Store a sensor's health, and audit what it decided in the packet path."""
         now = time.time()
         with self.process_lock:
@@ -473,6 +510,15 @@ class NGFW:
                         out[k] = v - was if v >= was else v
                 return out
 
+            for o in observations:
+                self._observation(sensor, o)
+            over = grew("uninspected_overload").get("uninspected_overload")
+            if over:
+                ev = {"type": "admin", "action": "SENSOR_OVERLOADED", "by": "system", "ts": now, "severity": "high",
+                      "sensor": sensor, "rationale": f"{sensor} was overloaded: {over} packet(s) passed without "
+                      "inspection. Existing blocks still applied, but scans and SYN floods may have been missed."}
+                self._audit_minutely(("sensor-overload", sensor), ev)
+                self._event(ev)
             missed = grew("uninspected_")
             if missed:
                 detail = ", ".join(f"{n} {k[12:].replace('_', ' ')}" for k, n in sorted(missed.items()))

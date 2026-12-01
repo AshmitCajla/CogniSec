@@ -100,7 +100,7 @@ def test_pcap_live_and_api_paths_give_identical_features(tmp_path, api, engine):
     scapy = pytest.importorskip("scapy.all")
     from ngfw.capture.pcap_flows import extract
     from ngfw.dataplane.flowtracker import FlowTracker
-    from ngfw.dataplane.nfqueue import classify
+    from ngfw.dataplane.packet import decode_frame
     E, IP, U = (lambda: scapy.Ether(src="02:00:00:00:00:01", dst="02:00:00:00:00:02")), scapy.IP, scapy.UDP
 
     def T(**kw):        # real packets have options, so header sizes cannot be guessed
@@ -129,8 +129,7 @@ def test_pcap_live_and_api_paths_give_identical_features(tmp_path, api, engine):
     from_pcap = extract(path, idle_timeout_s=15, as_reported=True)
     tracker, live = FlowTracker(idle_timeout_s=15), []
     for raw in scapy.rdpcap(path):
-        p = classify(raw)[0]
-        p.ts = float(raw.time)
+        p = decode_frame(bytes(raw), 1, float(raw.time))[0]
         done = tracker.observe(p)[1]
         if done:
             live.append(done)

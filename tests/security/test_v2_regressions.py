@@ -501,7 +501,10 @@ def test_v18_every_uninspected_packet_has_a_reason():
     pytest.importorskip("scapy")
     from scapy.all import ICMP, IP, TCP, UDP, ICMPv6EchoRequest, IPv6, IPv6ExtHdrFragment, Raw
 
-    from ngfw.dataplane.nfqueue import classify
+    from ngfw.dataplane.packet import decode
+
+    def classify(p):
+        return decode(bytes(p))[:2]
     a, b = dict(src="10.0.0.1", dst="10.0.0.2"), dict(src="fd00::1", dst="fd00::2")
     raw = {"icmp": bytes(IP(**a) / ICMP()), "fragment": bytes(IP(**a, frag=10, proto=6) / Raw(b"x" * 40)),
            "other_protocol": bytes(IP(**a, proto=47) / Raw(b"x" * 40))}
@@ -588,12 +591,12 @@ def test_dns_tunnel_alerts_but_normal_dns_does_not():
 @pytest.mark.parametrize("data", [b"", b"\x00" * 11, b"\x00" * 5 + b"\x01" + b"\x00" * 6 + b"\xc0\x0c" * 10,
                                   b"\x00" * 5 + b"\x01" + b"\x00" * 6 + b"\x3fabc", b"\xff" * 300])
 def test_malformed_dns_is_ignored(data):
-    from ngfw.dataplane.nfqueue import dns_name
+    from ngfw.dataplane.packet import dns_name
     assert dns_name(data) is None
 
 
 def test_dns_name_is_parsed_and_made_safe():
-    from ngfw.dataplane.nfqueue import dns_name
+    from ngfw.dataplane.packet import dns_name
     head = b"\x12\x34\x01\x00\x00\x01" + b"\x00" * 6
     assert dns_name(head + b"\x03www\x07example\x03com\x00\x00\x01\x00\x01") == "www.example.com"
     assert dns_name(head + b"\x05a\n<.b\x03com\x00\x00\x01\x00\x01") == "a?<?b.com"

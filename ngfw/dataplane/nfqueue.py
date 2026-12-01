@@ -14,8 +14,8 @@ So a source that is already blocked is dropped at -10 and never reaches userspac
 only unclassified packets are queued here. ``bypass`` fails open if this process dies, so a
 crash degrades to a plain forwarding box rather than a black hole.
 
-Requires Linux, root, ``nftables``, and the ``netfilterqueue`` + ``scapy`` Python packages
-(installed in the container image). The packet-path logic lives in :mod:`ngfw.dataplane.inline`
+Requires Linux, root, ``nftables``, and the ``netfilterqueue`` Python package (installed in the
+container image). The packet-path logic lives in :mod:`ngfw.dataplane.inline`
 and is unit-tested there; this module is the OS glue.
 
   sudo NGFW_FW_MODE=forward python -m ngfw.dataplane.nfqueue --queue 0
@@ -29,21 +29,50 @@ import threading
 import time
 from collections import Counter
 
+from .packet import decode, source
+
 log = logging.getLogger("ngfw.dataplane")
 
 TABLE = "inet cognisecure"
 
 
-def build_queue_rules(mode: str = "forward", queue_num: int = 0) -> list[str]:
-    """nft commands that funnel unclassified packets to the userspace queue. Pure/testable."""
+QUEUE_LENGTH = 8192
+
+
+def build_queue_rules(mode: str = "forward", queue_num: int = 0, max_pps: int = 8000) -> list[str]:
+    """nft commands that funnel unclassified packets to the userspace queue. Pure/testable.
+
+    ``bypass`` covers only a *missing* program. If the program is too slow and the queue fills, the
+    kernel **drops** packets. So at most ``max_pps`` packets a second go to inspection, in bursts
+    smaller than the queue. The rest are counted and pass uninspected. Blocks still apply to all
+    of them, because those are in an earlier chain.
+    """
+    if not 100 <= max_pps <= 1_000_000:
+        raise ValueError("it must be from 100 to 1000000")
+    burst = min(max_pps // 4, QUEUE_LENGTH // 4)
     hook = "input" if mode == "host" else "forward"
     chain = "cs_inspect"
     return [
         f"add table {TABLE}",
         f"add chain {TABLE} {chain} {{ type filter hook {hook} priority 0 ; policy accept ; }}",
         f"flush chain {TABLE} {chain}",
-        f"add rule {TABLE} {chain} queue num {queue_num} bypass",
+        f"add rule {TABLE} {chain} limit rate {max_pps}/second burst {burst} packets queue num {queue_num} bypass",
+        f"add rule {TABLE} {chain} counter comment cs-overload",
     ]
+
+
+def overload_count() -> int:
+    """Packets that skipped inspection because there were too many. 0 if it cannot be read."""
+    import json
+    import subprocess
+    try:
+        out = subprocess.run(["nft", "-j", "list", "chain", *TABLE.split(), "cs_inspect"], capture_output=True,
+                             text=True, timeout=5, check=True).stdout
+        return sum(int(e["counter"]["packets"]) for item in json.loads(out)["nftables"]
+                   if item.get("rule", {}).get("comment") == "cs-overload"
+                   for e in item["rule"]["expr"] if isinstance(e.get("counter"), dict))
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return 0
 
 
 def _setup_nft(cmds: list[str]) -> None:
@@ -55,78 +84,8 @@ def _setup_nft(cmds: list[str]) -> None:
             raise SystemExit(f"could not install the inspection queue, so nothing would be inspected: {c} ({e})")
 
 
-def dns_name(payload: bytes) -> str | None:
-    """The first name in a DNS query, or None. Strict and bounded: the input is untrusted."""
-    if len(payload) < 17 or payload[2] & 0x80 or int.from_bytes(payload[4:6], "big") != 1:
-        return None
-    labels, i, total = [], 12, 0
-    while i < len(payload):
-        n = payload[i]
-        if n == 0:
-            return ".".join(labels) if labels else None
-        total += n + 1
-        if n > 63 or total > 255 or i + 1 + n > len(payload):       # includes compression pointers
-            return None
-        labels.append("".join(chr(c) if 33 <= c < 127 and c != 46 else "?" for c in payload[i + 1:i + 1 + n]))
-        i += 1 + n
-    return None
-
-
-def classify(ip) -> tuple["object | None", str | None]:
-    """scapy IP packet -> (Packet, None), or (None, why it cannot be inspected)."""
-    from scapy.layers.inet import ICMP, IP, TCP, UDP
-    from scapy.layers.inet6 import IPv6, IPv6ExtHdrFragment
-
-    from .flowtracker import Packet
-    if IP in ip:
-        i = ip[IP]
-        size, v6 = int(i.len or len(i)), False
-        if int(i.frag) > 0:                     # no port numbers after the first fragment
-            return None, "fragment"
-    elif IPv6 in ip:
-        i = ip[IPv6]
-        size, v6 = 40 + int(i.plen or len(i) - 40), True
-        if IPv6ExtHdrFragment in ip and int(ip[IPv6ExtHdrFragment].offset) > 0:
-            return None, "fragment"
-    else:
-        return None, "not_ip"
-    ts = float(getattr(ip, "time", 0) or time.time())
-    # A packet quoted inside an ICMP error is not traffic, so the transport header must be the
-    # outer one. ``size`` comes from the IP header: no link-layer header, and safe with short captures.
-    l4 = i.payload
-    while v6 and type(l4).__name__.startswith("IPv6ExtHdr"):
-        l4 = l4.payload
-    if not v6:
-        header = int(i.ihl or 5) * 4
-    else:                       # len() rebuilds the packet, so only do it when there are extensions
-        header = 40 if l4 is i.payload else len(i) - len(l4)
-    if isinstance(l4, TCP):
-        fl = int(l4.flags)
-        data = max(0, size - header - int(l4.dataofs or 5) * 4)
-        return Packet(ts, i.src, i.dst, int(l4.sport), int(l4.dport), "tcp", size,
-                      syn=bool(fl & 0x02), ack=bool(fl & 0x10), rst=bool(fl & 0x04),
-                      fin=bool(fl & 0x01), psh=bool(fl & 0x08), window=int(l4.window), payload=data), None
-    if isinstance(l4, UDP):
-        query = dns_name(bytes(l4.payload)) if l4.dport == 53 else None
-        return Packet(ts, i.src, i.dst, int(l4.sport), int(l4.dport), "udp", size,
-                      payload=max(0, size - header - 8), dns_query=query), None
-    if isinstance(l4, ICMP) or (v6 and int(getattr(i, "nh", 0)) == 58) or type(l4).__name__.startswith("ICMPv6"):
-        return None, "icmp"
-    return None, "other_protocol"
-
-
-def _parse(ip, ts: float | None = None) -> "object | None":
-    """scapy IP packet -> dataplane.Packet (TCP/UDP only)."""
-    p = classify(ip)[0]
-    if p is not None:
-        p.ts = time.time() if ts is None else ts
-    return p
-
-
 def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cover - needs root/netfilter
     from netfilterqueue import NetfilterQueue
-    from scapy.layers.inet import IP
-    from scapy.layers.inet6 import IPv6
 
     from ..firewall.enforcer import Enforcer
     from ..soar.safety import Guardrails, SafetyController
@@ -160,7 +119,11 @@ def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cove
     sync_mode()
     # A short cache, so an unblock made in the API process reaches this one quickly
     fw = Enforcer(backend="nftables", execute=True, mode=mode, store=store, cache_ttl=0.25)
-    _setup_nft(build_queue_rules(mode, queue_num))                    # creates the priority-0 queue chain
+    try:
+        rules = build_queue_rules(mode, queue_num, int(os.getenv("NGFW_INLINE_MAX_PPS", "8000")))
+    except ValueError as e:
+        raise SystemExit(f"NGFW_INLINE_MAX_PPS is not valid: {e}") from None
+    _setup_nft(rules)                    # creates the priority-0 queue chain
     ml_url = os.getenv("NGFW_INLINE_ML_POST")
     hosts = HostRegistry(store=store)
     trusted: set[str] = set(hosts.refresh_trusted())
@@ -177,17 +140,27 @@ def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cove
     safety.trusted = lambda ip: ip in trusted
 
     lock = threading.Lock()         # packets and housekeeping share the flow table
+    skipped = [overload_count()]
 
     def _hk() -> None:
         while True:
-            time.sleep(2.0)
+            time.sleep(1.0)
             try:
+                count = overload_count()
+                if count > skipped[0]:
+                    uninspected["overload"] += count - skipped[0]
+                    with lock:
+                        engine.overloaded(time.time())
+                skipped[0] = count
                 sync_mode()
                 current = hosts.refresh_trusted()       # the store is read here, never per packet
                 trusted.intersection_update(current)
                 trusted.update(current)
                 with lock:
                     engine.housekeeping(time.time())
+                    seen = engine.observations(time.time())
+                if sender is not None:
+                    sender.observe(seen)
             except Exception as e:
                 log.warning("housekeeping error: %s", e)
 
@@ -196,12 +169,14 @@ def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cove
     def cb(pkt) -> None:
         try:
             raw = pkt.get_payload()
-            m, why = classify(IPv6(raw) if raw[0] >> 4 == 6 else IP(raw))
+            m, why, _ = decode(raw, time.time())
             if m is None:           # not inspected: address rules still apply in the kernel
                 uninspected[why] += 1
+                if why == "icmp":
+                    with lock:
+                        engine.icmp.update([source(raw)])
                 pkt.accept()
                 return
-            m.ts = time.time()
             with lock:
                 verdict = engine.on_packet(m)
             pkt.accept() if verdict == VERDICT_ACCEPT else pkt.drop()
@@ -217,7 +192,7 @@ def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cove
     import signal
     signal.signal(signal.SIGTERM, stop)
     nfq = NetfilterQueue()
-    nfq.bind(queue_num, cb)
+    nfq.bind(queue_num, cb, QUEUE_LENGTH)
     log.info("inline data plane bound to NFQUEUE %d (mode=%s)", queue_num, mode)
     try:
         nfq.run()

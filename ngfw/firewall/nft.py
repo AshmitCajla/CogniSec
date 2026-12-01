@@ -48,7 +48,10 @@ class NftablesBackend:
     TABLE = TABLE
 
     def __init__(self, execute: bool = False, mode: str = "forward", mgmt_nets: Iterable = (),
-                 rate_limit_pps: int = 50):
+                 rate_limit_pps: int = 50, antispoof: str = "off"):
+        if antispoof not in ("off", "monitor", "drop"):
+            raise ValueError(f"NGFW_ANTISPOOF must be off, monitor or drop, not {antispoof!r}")
+        self.antispoof = antispoof
         if mode not in ("forward", "host"):
             raise ValueError(f"firewall mode must be 'forward' or 'host', not {mode!r}")
         self.execute = execute
@@ -96,7 +99,7 @@ class NftablesBackend:
                 for chain in self.chains for match in self._matches(r, chain)]
 
     def script(self, rules: Iterable) -> str:
-        lines = [f"add table {TABLE}"]
+        lines = [f"add table {TABLE}", *self._antispoof()]
         for chain in self.chains:
             lines.append(f"add chain {TABLE} {chain} {{ type filter hook {chain} priority {PRIORITY} ; "
                          "policy accept ; }")
@@ -114,6 +117,26 @@ class NftablesBackend:
             lines.extend(self.render(r))
         return "\n".join(lines) + "\n"
 
+    def _antispoof(self) -> list[str]:
+        """Strict reverse-path check (RFC 3704): would a reply leave through the interface this
+        packet came in on? It breaks networks with asymmetric routes, so it is off by default, and
+        ``monitor`` counts what ``drop`` would drop. The chain is always rebuilt, so turning the
+        check off removes its rules. Management networks are exempt, so it cannot lock anyone out.
+        """
+        chain = f"{TABLE} cs_antispoof"
+        out = [f"add chain {chain} {{ type filter hook prerouting priority -150 ; policy accept ; }}",
+               f"flush chain {chain}"]
+        if self.antispoof != "off":
+            out.append(f'add rule {chain} iif lo accept comment "cs-antispoof-ok"')
+            # A host with no address yet (DHCP, and IPv6 duplicate address detection)
+            out.append(f'add rule {chain} ip saddr 0.0.0.0 accept comment "cs-antispoof-ok"')
+            out.append(f'add rule {chain} ip6 saddr :: accept comment "cs-antispoof-ok"')
+            out.append(f'add rule {chain} ip6 saddr fe80::/10 accept comment "cs-antispoof-ok"')
+            out += [f'add rule {chain} {_addr("saddr", net)} accept comment "cs-antispoof-ok"' for net in self.mgmt_nets]
+            verdict = " drop" if self.antispoof == "drop" else ""
+            out.append(f'add rule {chain} fib saddr . iif oif missing counter{verdict} comment "cs-antispoof"')
+        return out
+
     # ---------------------------------------------------------------- kernel access
     def _nft(self, *args: str, stdin: str | None = None) -> str:
         if shutil.which("nft") is None:
@@ -129,11 +152,11 @@ class NftablesBackend:
 
     def _listing(self) -> str:
         # -s omits counters, so identical rules always produce identical text
-        return "".join(self._nft("-s", "list", "chain", *TABLE.split(), c) for c in self.chains)
+        return "".join(self._nft("-s", "list", "chain", *TABLE.split(), c) for c in (*self.chains, "cs_antispoof"))
 
     def _kernel_rules(self) -> list[dict]:
         out = []
-        for chain in self.chains:
+        for chain in (*self.chains, "cs_antispoof"):
             data = json.loads(self._nft("-j", "list", "chain", *TABLE.split(), chain))
             out.extend(item["rule"] for item in data.get("nftables", []) if "rule" in item)
         return out
@@ -173,8 +196,10 @@ class NftablesBackend:
         expected = Counter()
         for r in rules:
             expected[r.rule_id] += len(self.render(r))
-        found = Counter(k.get("comment") for k in self._kernel_rules()
-                        if not str(k.get("comment", "")).startswith("cs-"))
+        kernel = self._kernel_rules()
+        if self.antispoof != "off" and not any(k.get("comment") == "cs-antispoof" for k in kernel):
+            raise EnforcementError("the anti-spoofing rule is not in the kernel")
+        found = Counter(k.get("comment") for k in kernel if not str(k.get("comment", "")).startswith("cs-"))
         if found != expected:
             missing = sorted(str(k) for k in (expected - found))
             extra = sorted(str(k) for k in (found - expected))

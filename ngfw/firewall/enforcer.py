@@ -167,7 +167,8 @@ class Enforcer:
     NS = "fw_rules"
 
     def __init__(self, backend: str = "dryrun", execute: bool = False, store=None, cache_ttl: float = 1.0,
-                 mode: str = "forward", mgmt_cidrs: list[str] | None = None, lock_path: str | None = None):
+                 mode: str = "forward", mgmt_cidrs: list[str] | None = None, lock_path: str | None = None,
+                 antispoof: str | None = None):
         if backend not in ("dryrun", "nftables"):
             raise ValueError(f"unknown firewall backend {backend!r}; use 'dryrun' or 'nftables'")
         self.store = store
@@ -176,7 +177,8 @@ class Enforcer:
         if mgmt_cidrs is None:
             mgmt_cidrs = [c for c in os.getenv("NGFW_MGMT_CIDRS", "").split(",") if c.strip()]
         self.mgmt_nets = [parse_network(c, "management network") for c in mgmt_cidrs]
-        self.backend = NftablesBackend(execute, mode, self.mgmt_nets) if backend == "nftables" else None
+        self.backend = (NftablesBackend(execute, mode, self.mgmt_nets, antispoof=antispoof or
+                                        os.getenv("NGFW_ANTISPOOF", "off")) if backend == "nftables" else None)
         self.configured_live = bool(self.backend and execute)
         self.live = self.configured_live
         self.suspended = False      # emergency stop: saved in the store, so it survives restarts
@@ -470,6 +472,7 @@ class Enforcer:
                 "rules_desired": len(self.rules), "rules_enforced": len(self._confirmed),
                 "last_sync": self.last_sync, "drift_repairs": self.drift_repairs,
                 "management_networks": [str(n) for n in self.mgmt_nets],
+                "antispoof": self.backend.antispoof if self.backend else "off",
             }
 
     def emergency_disable(self) -> None:

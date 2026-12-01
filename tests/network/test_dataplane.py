@@ -108,3 +108,16 @@ def test_build_queue_rules():
     host = build_queue_rules("host", 3)
     assert any("hook input priority 0" in c for c in host)
     assert any("queue num 3 bypass" in c for c in host)
+
+
+def test_inspection_is_limited_so_overload_cannot_drop_traffic():
+    import pytest
+
+    from ngfw.dataplane.nfqueue import QUEUE_LENGTH
+    for pps in (100, 8000, 1_000_000):
+        queue, overload = build_queue_rules("forward", 0, pps)[-2:]
+        assert f"limit rate {pps}/second" in queue and "counter comment cs-overload" in overload
+        assert int(queue.split("burst ")[1].split()[0]) < QUEUE_LENGTH      # a burst can never fill the queue
+    for bad in (0, 99, 1_000_001):
+        with pytest.raises(ValueError):
+            build_queue_rules("forward", 0, bad)

@@ -226,6 +226,7 @@ class FlowIn(BaseModel):
     packet_iats_ms: list[float] | None = Field(None, max_length=MAX_SEQ_LEN)
     outcome: Literal["established", "empty", "refused", "unanswered", "half_open", "answered", "one_way"] | None = None
     dns_query: str | None = Field(None, max_length=255)
+    partial: bool = Field(False, description="the sensor was overloaded and saw only part of this flow")
 
     @field_validator("src_ip", "dst_ip")
     @classmethod
@@ -309,7 +310,7 @@ def ingest(flows: list[FlowIn], principal=Depends(require_ingest)) -> list[dict]
         known = {k: v for k, v in f.features.items() if k in ACCEPTED_FEATURES}
         rows.append({**known, "flow_id": f.flow_id or f"api-{int(time.time() * 1e6)}-{i}", "src_ip": f.src_ip,
                      "dst_ip": f.dst_ip, "dst_port": f.dst_port, "user": f.user, "device": f.device or f.src_ip,
-                     "ts": f.ts or time.time(), "outcome": f.outcome, "dns_query": f.dns_query})
+                     "ts": f.ts or time.time(), "outcome": f.outcome, "dns_query": f.dns_query, "partial": f.partial})
         if f.packet_sizes:
             k = min(SEQ_LEN, len(f.packet_sizes))
             seqs[i, :k, 0] = np.array(f.packet_sizes[:k]) / 1500.0
@@ -334,22 +335,41 @@ class InlineDecision(BaseModel):
     _ts = field_validator("ts")(FlowIn._recent.__func__)
 
 
+class Observation(BaseModel):
+    kind: Literal["stalled", "icmp"]
+    src_ip: str = Field(max_length=64)
+    dst_ip: str | None = Field(None, max_length=64)
+    dst_port: int | None = Field(None, ge=0, le=65535)
+    count: int = Field(ge=0, le=10**9)
+    seconds: float = Field(ge=0.1, le=3600)
+
+    _ip = field_validator("src_ip")(FlowIn._ip.__func__)
+
+    @field_validator("dst_ip")
+    @classmethod
+    def _dst(cls, v):
+        return None if v is None else FlowIn._ip(v)
+
+
 class SensorReport(BaseModel):
     sensor: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
     kind: Literal["inline", "capture"]
     stats: dict[Annotated[str, Field(pattern=r"^[a-z_]{1,40}$")], Annotated[int, Field(ge=0, le=2**62)]] = Field(
         default_factory=dict, max_length=40)
     events: list[InlineDecision] = Field(default_factory=list, max_length=500)
+    observations: list[Observation] = Field(default_factory=list, max_length=200)
 
 
 @app.post("/api/v1/sensor/report", tags=["detection"])
 def sensor_report(r: SensorReport, principal=Depends(require_ingest)) -> dict:
-    """Sensor health and in-path decisions. Sensors describe what they did; this changes nothing."""
+    """Sensor health, in-path decisions, and what the sensor saw on open connections. Reported
+    decisions change nothing. Observations go through the same rules and guardrails as flows."""
     if principal.kind != "service":
         raise HTTPException(403, "only a sensor's API key can send sensor reports")
     if r.kind != "inline" and r.events:
         raise HTTPException(422, "only an inline sensor can report decisions")
-    ngfw().record_sensor(principal.subject, r.sensor, r.kind, r.stats, [e.model_dump() for e in r.events])
+    ngfw().record_sensor(principal.subject, r.sensor, r.kind, r.stats, [e.model_dump() for e in r.events],
+                         [o.model_dump() for o in r.observations])
     return {"accepted": len(r.events)}
 
 

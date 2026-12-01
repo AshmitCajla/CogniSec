@@ -29,6 +29,7 @@ LATE_PACKET_S = 60.0
 MAX_PACKETS = 10_000      # a longer flow is scored in segments
 HANDSHAKE_S = 3.0         # longer than the usual 1 s SYN retry, and than satellite delays
 MAX_HANDSHAKES = 100_000
+STALLED_S = 10.0
 
 
 @dataclass
@@ -213,6 +214,24 @@ class FlowTracker:
                 out.append(done)
         for k in [k for k, t in self._closed.items() if now - t >= LATE_PACKET_S]:
             del self._closed[k]
+        return out
+
+    def observations(self, now: float, icmp: Counter, seconds: float, limit: int = 100) -> list[dict]:
+        """Things that finished flows cannot show: idle open connections, and ICMP volume.
+
+        A *stalled* connection is open and at least ten seconds old, the server has sent nothing,
+        and the client has sent very little. Slowloris looks like this. Keep-alive, SSH and database
+        connections do not, because the server has answered.
+        """
+        stalled: Counter = Counter()
+        for (src, dst, _, dport, proto), f in self._flows.items():
+            if proto == "tcp" and f.known and f.established and now - f.first >= STALLED_S \
+                    and f.data[1] == 0 and f.data[0] < 4096:
+                stalled[(src, dst, dport)] += 1
+        out = [{"kind": "stalled", "src_ip": s, "dst_ip": d, "dst_port": p, "count": n, "seconds": STALLED_S}
+               for (s, d, p), n in stalled.most_common(limit) if n >= 10]
+        out += [{"kind": "icmp", "src_ip": s, "count": n, "seconds": round(max(seconds, 0.1), 2)}
+                for s, n in icmp.most_common(limit) if s and n >= 100]
         return out
 
     @property

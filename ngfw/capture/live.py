@@ -18,7 +18,7 @@ import time
 from collections import Counter
 
 from ..dataplane.flowtracker import FlowTracker
-from ..dataplane.nfqueue import classify
+from ..dataplane.packet import CaptureError, decode_frame, read_capture, source
 from ..dataplane.sender import Sender
 
 log = logging.getLogger("ngfw.capture")
@@ -33,12 +33,9 @@ def command(iface: str, bpf: str) -> list[str]:
 
 
 def run() -> int:
-    # Loading these registers the link types. Without them every packet is unreadable raw data.
-    import scapy.layers.inet6  # noqa: F401
-    import scapy.layers.l2  # noqa: F401
-    from scapy.utils import PcapReader
     url = os.environ["NGFW_INLINE_ML_POST"]
     seen: Counter = Counter()
+    icmp: Counter = Counter()
     post = Sender(url, "capture", stats=lambda: seen.copy())
     tracker = FlowTracker(idle_timeout_s=float(os.getenv("NGFW_FLOW_IDLE", "15")))
     lock = threading.Lock()
@@ -53,22 +50,33 @@ def run() -> int:
     signal.signal(signal.SIGINT, stop)
 
     def flush() -> None:
+        last = time.time()
         while not stopping.wait(2):
             with lock:
-                done = tracker.prune_idle(time.time())
+                now = time.time()
+                done = tracker.prune_idle(now)
+                look = now - last >= 5
+                obs = tracker.observations(now, icmp, now - last) if look else []
+                if look:
+                    icmp.clear()
+                    last = now
             for f in done:
                 post(f)
+            post.observe(obs)
 
     threading.Thread(target=flush, daemon=True).start()
     packets = parsed = errors = 0
     try:
-        for raw in PcapReader(proc.stdout):
+        for ts, link, frame in read_capture(proc.stdout):
             try:
-                p, why = classify(raw)
+                p, why, ip = decode_frame(frame, link, ts)
                 packets += 1
                 seen["packets"] += 1
                 if p is None:
                     seen[f"uninspected_{why}"] += 1
+                    if why == "icmp":
+                        with lock:
+                            icmp.update([source(ip)])
                     if packets >= 1000 and parsed == 0:     # never sit blind while looking healthy
                         log.critical("none of %d packets could be read; stopping", packets)
                         break
@@ -78,13 +86,15 @@ def run() -> int:
                     _, done = tracker.observe(p)
                 if done:
                     post(done)
+            except CaptureError:        # every packet would fail in the same way: stop and say so
+                raise
             except Exception as e:      # one bad packet must not stop monitoring
                 errors += 1
                 seen["uninspected_error"] += 1
                 if errors <= 5 or errors % 1000 == 0:
                     log.warning("packet skipped (%d so far): %s", errors, e)
-    except EOFError:
-        pass
+    except CaptureError as e:
+        log.critical("the capture cannot be read; stopping: %s", e)
     finally:
         if proc.poll() is None:
             proc.terminate()

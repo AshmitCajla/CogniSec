@@ -24,6 +24,7 @@ from __future__ import annotations
 import logging
 import random
 import time
+from collections import Counter
 
 from ..firewall.enforcer import Enforcer, Rule, RuleError
 from ..firewall.protections import ProtectionConfig, ProtectionEngine
@@ -32,6 +33,7 @@ from .flowtracker import FlowTracker, Packet
 log = logging.getLogger("ngfw.inline")
 
 VERDICT_ACCEPT, VERDICT_DROP = "ACCEPT", "DROP"
+OVERLOAD_S = 10.0       # how long after the last skipped packet failures are still not trusted
 
 
 class InlineEngine:
@@ -40,6 +42,9 @@ class InlineEngine:
                  rng: random.Random | None = None, safety=None, trusted=None, on_event=None):
         self.trusted = trusted or (lambda ip: False)
         self.on_event = on_event
+        self.icmp: Counter = Counter()              # ICMP packets by source since the last report
+        self._observed = None
+        self._overload: tuple[float, float] | None = None       # (first seen, last seen)
         self._reported: dict[tuple, float] = {}
         self.safety = safety    # SafetyController: shadow mode and guardrails apply inline too
         self.fw = enforcer or Enforcer()
@@ -101,18 +106,47 @@ class InlineEngine:
         self.tracker.signals = []
         for kind, key, ts in todo:
             src, dst, _, dport, _ = key
+            blind = self.degraded(ts)
             if kind != "attempt":
-                v = self.protect.resolve(key, src, kind, ts)
+                v = self.protect.resolve(key, src, "forgotten" if blind else kind, ts)
             elif self.fw.is_mgmt(src) or self.trusted(src):
                 continue
             else:
                 v = self.protect.attempt(key, src, dst, dport, ts)
+                if blind and v is not None and v.detector != "conn_flood":
+                    v = None        # a count of SYNs is still right, but missing replies are not evidence
             if v is not None:
                 out.append((v, src))
         return out
 
+    def overloaded(self, now: float) -> None:
+        """Some packets skipped inspection. We may have missed replies, so failures prove nothing."""
+        first = self._overload[0] if self._overload and now - self._overload[1] < OVERLOAD_S else now - 2
+        self._overload = (first, now)
+
+    def degraded(self, now: float) -> bool:
+        return self._overload is not None and now - self._overload[1] < OVERLOAD_S
+
+    def observations(self, now: float) -> list[dict]:
+        """Every five seconds: idle connections and ICMP volume. The API decides what they mean."""
+        if self._observed is None:
+            self._observed = now
+        seconds = now - self._observed
+        if seconds < 5:
+            return []
+        # while overloaded we may have missed the server's data, so an open connection can look idle
+        obs = [o for o in self.tracker.observations(now, self.icmp, seconds)
+               if o["kind"] != "stalled" or not self.degraded(now)]
+        self.icmp.clear()
+        self._observed = now
+        return obs
+
     def _emit(self, flow: dict) -> None:
         self.stats["flows_emitted"] += 1
+        if self._overload:
+            start, end = flow["ts"], flow["ts"] + flow["features"]["duration_ms"] / 1000
+            if start <= self._overload[1] + 2 and end >= self._overload[0] - 2:
+                flow["partial"] = True          # neither the rules nor the model may judge it
         if self.on_flow is None:
             return
         try:

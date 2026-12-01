@@ -24,21 +24,31 @@ from ngfw.firewall.protections import ProtectionConfig, ProtectionEngine  # noqa
 V2 = hasattr(ProtectionEngine, "resolve")
 
 
+def read(path: str):
+    """(packet or None, time, IP bytes) with whichever parser this version of the code has."""
+    try:
+        from ngfw.dataplane.packet import decode_frame, read_capture
+    except ImportError:             # 2.0.0-rc1 and earlier used Scapy
+        import scapy.layers.inet6  # noqa: F401
+        import scapy.layers.l2  # noqa: F401
+        from ngfw.dataplane.nfqueue import _parse
+        from scapy.utils import PcapReader
+        with PcapReader(path) as reader:
+            for raw in reader:
+                yield _parse(raw, float(raw.time)), float(raw.time), None
+        return
+    with open(path, "rb") as f:
+        for ts, link, frame in read_capture(f):
+            p, why, ip = decode_frame(frame, link, ts)
+            yield p, ts, ip if why == "icmp" else None
+
+
 def replay(path: str) -> dict:
     """{(where, source, detector, action): number of times it triggered}"""
-    import scapy.layers.inet6  # noqa: F401
-    import scapy.layers.l2  # noqa: F401
-    from scapy.utils import PcapReader
-
-    from ngfw.dataplane.nfqueue import _parse
+    from ngfw.dataplane.flowtracker import FlowTracker
     hits: Counter = Counter()
     api = ProtectionEngine(ProtectionConfig())
-    if V2:
-        from ngfw.dataplane.flowtracker import FlowTracker
-        kw = {"tracker": FlowTracker(idle_timeout_s=15, signals=True)}
-    else:
-        from ngfw.dataplane.flowtracker import FlowTracker
-        kw = {"tracker": FlowTracker(idle_timeout_s=15)}
+    kw = {"tracker": FlowTracker(idle_timeout_s=15, **({"signals": True} if V2 else {}))}
 
     def on_flow(f: dict) -> None:           # what the API does with each flow the sensor sends
         extra = {"outcome": f["outcome"], "dns_query": f["dns_query"]} if V2 else {}
@@ -52,17 +62,21 @@ def replay(path: str) -> dict:
         hits[("inline", src, v.detector, v.action)] += 1
         return False                        # never blocked, so the replay continues
     eng._install = install
-    packets, last = 0, None
-    with PcapReader(path) as reader:
-        for raw in reader:
-            p = _parse(raw, float(raw.time))
-            if p is None:
-                continue
+    packets, last, looks = 0, None, hasattr(eng, "observations")
+    for p, ts, icmp in read(path):
+        if icmp is not None and looks:
+            from ngfw.dataplane.packet import source
+            eng.icmp.update([source(icmp)])
+        if p is not None:
             packets += 1
             eng.on_packet(p)
-            if last is None or p.ts - last >= 2:
-                eng.housekeeping(p.ts)
-                last = p.ts
+        if last is None or ts - last >= 2:
+            eng.housekeeping(ts)
+            for o in eng.observations(ts) if looks else ():
+                v = api.observed(o["kind"], o["count"], o["seconds"], o.get("dst_ip") or "", o.get("dst_port") or 0)
+                if v is not None:
+                    hits[("api", o["src_ip"], v.detector, v.action)] += 1
+            last = ts
     eng.housekeeping(last + 1000)
     return {"packets": packets, "hits": hits}
 

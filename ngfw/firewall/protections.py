@@ -11,6 +11,10 @@ connections is normal (one web page can contact 30 servers); having them fail is
 * ``BRUTEFORCE`` - many *short* sessions to an interactive login service (SSH, RDP, FTP, ...)
 * ``AUTH_CHURN`` - very many connections to a database, directory or file service. Alerts only,
   because connection pools look the same
+* ``SLOWLORIS``  - many open connections to one service that stay idle (no reply, almost no data).
+  Alerts only, unless configured otherwise: long polling by many people behind one address, or an
+  application that waits on slow replies, can look the same
+* ``ICMP_FLOOD`` - a very high rate of ICMP from one source
 * ``DNS_TUNNEL`` - many different long, random-looking names under one domain. Alerts only
 
 **Slow scans.** This is a cumulative-sum variant of Threshold Random Walk (Jung et al., IEEE S&P
@@ -18,7 +22,8 @@ connections is normal (one web page can contact 30 servers); having them fail is
 answer) adds one point and a success removes one, but never below zero. There is no time window, so slowing down does not help.
 Because of the changes, the paper's error guarantees do not apply here.
 
-**Known limits.** Slowloris (a few idle connections held open) is not caught by these rules. A scan split over many sources, or one that mixes in as many successful *new*
+**Known limits.** Slowloris spread over many sources, or with few connections from each, is not caught.
+Nor is a slow request that gets part of its reply. A scan split over many sources, or one that mixes in as many successful *new*
 targets as failures, is not caught. Nor is a flood inside a single long flow. Memory is bounded, so
 a flood of spoofed sources can push out older ones. NAT makes many users look like one source.
 
@@ -65,6 +70,10 @@ class ProtectionConfig:
     syn_flood_count: int = 100             # uncompleted handshakes in window
     conn_flood_count: int = 400            # new TCP connections in window
     udp_flood_count: int = 200             # unanswered UDP flows in window
+    icmp_flood_pps: int = 200
+    # idle connections from one source to one service, each open for at least 10 seconds
+    slowloris_count: int = 40
+    slowloris_action: str = "MONITOR"      # MONITOR or BLOCK
     # credential brute force
     brute_force_count: int = 12
     brute_force_window_s: float = 30.0
@@ -103,8 +112,10 @@ class ProtectionConfig:
                 raise ValueError(f"NGFW_PROT_{f.name.upper()} is out of range: {v}")
             setattr(c, f.name, n)
         c.slow_scan_action = e.get("NGFW_PROT_SLOW_SCAN_ACTION", c.slow_scan_action).upper()
-        if c.slow_scan_action not in ("MONITOR", "BLOCK"):
-            raise ValueError("NGFW_PROT_SLOW_SCAN_ACTION must be MONITOR or BLOCK")
+        c.slowloris_action = e.get("NGFW_PROT_SLOWLORIS_ACTION", c.slowloris_action).upper()
+        for name in ("slow_scan_action", "slowloris_action"):
+            if getattr(c, name) not in ("MONITOR", "BLOCK"):
+                raise ValueError(f"NGFW_PROT_{name.upper()} must be MONITOR or BLOCK")
         return c
 
 
@@ -149,7 +160,7 @@ class ProtectionEngine:
         self._src: "OrderedDict[str, _SrcState]" = OrderedDict()
         self._slow: "OrderedDict[str, _Slow]" = OrderedDict()
         self.stats = {"PORTSCAN": 0, "SLOW_SCAN": 0, "SYN_FLOOD": 0, "CONN_FLOOD": 0, "UDP_FLOOD": 0,
-                      "BRUTEFORCE": 0, "AUTH_CHURN": 0, "DNS_TUNNEL": 0}
+                      "BRUTEFORCE": 0, "AUTH_CHURN": 0, "DNS_TUNNEL": 0, "SLOWLORIS": 0, "ICMP_FLOOD": 0}
 
     # -- state ---------------------------------------------------------------------------
     def _state(self, src: str, ts: float) -> _SrcState:
@@ -365,6 +376,19 @@ class ProtectionEngine:
             found.append(self._dns(st, dns_query, ts))
         order = {"BLOCK": 0, "RATE_LIMIT": 1, "MONITOR": 2}
         return min((v for v in found if v), key=lambda v: order[v.action], default=None)
+
+    # -- what sensors see that finished flows cannot show ---------------------------------
+    def observed(self, kind: str, count: int, seconds: float, dst: str = "", port: int = 0) -> Verdict | None:
+        cfg = self.cfg
+        if not cfg.enabled:
+            return None
+        if kind == "stalled" and count >= cfg.slowloris_count:
+            return self._verdict("SLOWLORIS", cfg.slowloris_action, "DOS",
+                                 f"possible Slowloris: {count} idle open connections to {dst} port {port}, with no "
+                                 f"reply for at least {seconds:.0f}s")
+        if kind == "icmp" and count / seconds >= cfg.icmp_flood_pps:
+            return self._verdict("ICMP_FLOOD", "RATE_LIMIT", "DOS", f"ICMP flood: {count / seconds:.0f} packets a second")
+        return None
 
     def housekeeping(self, now: float | None = None) -> int:
         """Drop sources whose windows have fully aged out. Returns number pruned."""
