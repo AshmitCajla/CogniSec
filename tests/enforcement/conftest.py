@@ -16,7 +16,10 @@ def tcp(f, a, p):
     while True:
         c, _ = s.accept(); c.sendall(b'ok'); c.close()
 def udp(f, a, p):
-    s = socket.socket(f, socket.SOCK_DGRAM); s.bind((a, p))
+    s = socket.socket(f, socket.SOCK_DGRAM)
+    s.setsockopt(socket.SOL_SOCKET, 33, 16 << 20)       # SO_RCVBUFFORCE: see udp_echo_count
+    assert s.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF) >= 16 << 20
+    s.bind((a, p))
     while True:
         d, peer = s.recvfrom(2048); s.sendto(d, peer)
 for f, a in ((socket.AF_INET, '0.0.0.0'), (socket.AF_INET6, '%s')):
@@ -68,12 +71,14 @@ def ping_ok(dst, ns="attacker"):
 def udp_echo_count(dst, n, port=5353):
     """Send n datagrams quickly and count the replies.
 
-    Replies are read while sending. Otherwise the client's own receive buffer overflows at about
-    280 replies and packets are lost with no firewall rule involved.
+    Replies are read while sending, and both ends have large buffers. On a busy computer, small
+    buffers lost up to 80% of the datagrams, with or without CogniSecure. Use udp_buffer_losses()
+    to check that no loss is counted against the firewall by mistake, or hidden.
     """
     return int(in_ns("attacker", f"""
 import socket, time
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); got = 0
+s.setsockopt(socket.SOL_SOCKET, 33, 16 << 20)
 for i in range({n}):
     s.sendto(b'x', ({dst!r}, {port}))
     try:
@@ -84,6 +89,21 @@ try:
     while True: s.recv(10); got += 1
 except OSError: pass
 print(got)"""))
+
+
+def udp_buffer_losses() -> int:
+    """Datagrams that reached the client or server, but were lost in their receive buffers."""
+    total = 0
+    for ns in ("attacker", "server"):
+        rows = [x.split() for x in sh(f"ip netns exec {ns} cat /proc/net/snmp").stdout.splitlines() if x.startswith("Udp:")]
+        total += int(dict(zip(rows[0], rows[1]))["RcvbufErrors"])
+    return total
+
+
+def queue_drops() -> list[tuple[int, int]]:
+    """(dropped because the queue was full, dropped on the way to the program) for each NFQUEUE."""
+    with open("/proc/net/netfilter/nfnetlink_queue") as f:
+        return [tuple(int(x) for x in line.split()[5:7]) for line in f]
 
 
 def kernel():

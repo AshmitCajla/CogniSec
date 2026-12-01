@@ -12,7 +12,8 @@ import urllib.request
 import pytest
 
 from ngfw.security.mfa import totp
-from tests.enforcement.conftest import ATT4, ATT6, SRV4, SRV6, in_ns, kernel, sh, tcp_ok, udp_echo_count
+from tests.enforcement.conftest import (ATT4, ATT6, SRV4, SRV6, in_ns, kernel, queue_drops, sh, tcp_ok,
+                                         udp_buffer_losses, udp_echo_count)
 
 PW = "Journey-Test-Phrase-81"
 PORT = "8055"
@@ -301,11 +302,16 @@ def test_overload_lets_traffic_pass_and_never_blames_normal_users(tmp_path):
         r = p.http("/api/v1/rules", {"action": "BLOCK", "src_ip": ATT6, "ttl_seconds": 600})
         assert r[0] == 200
         passed = sum(tcp_ok(SRV4) for _ in range(12))
+        before = udp_buffer_losses()
         echoed = udp_echo_count(SRV4, 3000)
+        ends = udp_buffer_losses() - before         # lost by the test programs, not by the gateway
+        gateway_lost = 3000 - echoed - ends
         for port in range(6000, 6020):              # in the middle of it, a few connections to closed ports
             scan(SRV4, port, 1) if port % 5 == 0 else tcp_ok(SRV4)
-        print(f"\noverload: {echoed} of 3000 datagrams returned, {passed} of 12 connections worked")
+        print(f"\noverload: {echoed} of 3000 datagrams returned, {passed} of 12 connections worked; "
+              f"lost by the gateway: {gateway_lost}; by the test programs: {ends}; queue drops: {queue_drops()}")
         assert echoed >= 2940 and passed == 12
+        assert gateway_lost == 0 and queue_drops() == [(0, 0)]      # the gateway forwarded every datagram
         assert not tcp_ok(SRV6)                     # an existing block still works during overload
         p.wait(lambda: any(e.get("action") == "SENSOR_OVERLOADED" for e in p.get("/events?limit=2000")), 30, "the overload alert")
         time.sleep(20)

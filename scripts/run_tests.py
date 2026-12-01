@@ -60,7 +60,7 @@ def suites(image: str) -> dict[str, dict]:
         "deploy-smoke": {"title": "Running deployment, including TLS", "kind": "script", "min": 45,
                          "cmd": ["./scripts/deploy_smoke.sh"]},
         "monitoring": {"title": "Live monitoring: real alerts, resolved alerts, webhook and dashboard", "kind": "script",
-                       "min": 18, "cmd": ["./scripts/monitoring_lab.sh"]},
+                       "min": 16, "cmd": ["./scripts/monitoring_lab.sh"]},
         "lint": {"title": "Static analysis (errors)", "kind": "scan", "expect": r"All checks passed",
                  "cmd": _tool("ruff", "ruff check --no-cache --select E9,F ngfw scripts tests lab/traffic")},
         # the code that must not fail: sign-in, stored data, the firewall, packets and responses

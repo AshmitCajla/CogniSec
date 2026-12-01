@@ -21,7 +21,7 @@ have no network. Scanner results can change as new vulnerabilities are published
 | Performance | 6 | Limits that catch serious slowdowns |
 | Deployment files | 15 checks | Docker Compose, Helm and Kubernetes formats, Caddy, Prometheus, Alertmanager and Envoy. Each alert is tested both when it should fire and when it should not |
 | Running deployment | 45 checks | The production stack with TLS and two-step sign-in, and the gateway's privileges |
-| Live monitoring | 18 checks | Prometheus, Alertmanager and Grafana run with the shipped files. Alerts and their recovery reach a local webhook |
+| Live monitoring | 16 checks | Prometheus, Alertmanager and Grafana run with the shipped files. Alerts and their recovery reach a local webhook |
 | Type checks | A clean result | Security, storage, firewall, packet and response code |
 | Six scanners | A clean result | ruff, Bandit (high severity), pip-audit, npm audit, Gitleaks (files and history) and Trivy (fixable high and critical) |
 
@@ -34,6 +34,14 @@ NOT VERIFIED. Skipped tests are counted separately.
 Earlier runs **failed** many times. These failures found real bugs, which are listed in the
 [security assessment](V2_SECURITY_ASSESSMENT.md#vulnerability-register). Errors in the tests themselves were
 fixed too.
+
+**The first rc2 release check failed, in two suites.** (1) The overload test got back 2,855 of 3,000 packets, and needs 2,940.
+The limit was **not** changed. We measured where packets went, with and without CogniSecure, on an idle and a busy
+computer. When idle, none were lost (8 runs). When busy, up to 80% were lost, and **all of them were lost in the test
+programs' own receive buffers** (16 runs), with or without CogniSecure. NFQUEUE dropped none. Those
+buffers are now larger, and **the test is stricter**: the gateway must lose exactly 0 packets, and the queue must drop
+none. (2) The live monitoring suite passed all 16 of its checks, but its minimum had been set to 18 by mistake. The script has
+never had 18 checks, so the minimum is now 16. After both changes, every suite was run again.
 
 **One caution:** some tests expected v1.2.0's behaviour and had to change. Two expected slow scans to be missed.
 One now requires them to be detected, and the other tests only the short time window. One test's list of
