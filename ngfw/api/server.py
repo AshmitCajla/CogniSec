@@ -338,7 +338,7 @@ class InlineDecision(BaseModel):
 
 
 class Observation(BaseModel):
-    kind: Literal["stalled", "icmp"]
+    kind: Literal["stalled", "icmp", "odd_flags"]
     src_ip: str = Field(max_length=64)
     dst_ip: str | None = Field(None, max_length=64)
     dst_port: int | None = Field(None, ge=0, le=65535)

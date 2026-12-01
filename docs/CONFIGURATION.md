@@ -70,6 +70,7 @@ after editing it.
 | `NGFW_PROT_CONN_FLOOD_COUNT` | 400 | New TCP connections in one window. **A busy proxy or NAT can exceed this, so raise it or trust the device** |
 | `NGFW_PROT_UDP_FLOOD_COUNT` | 200 | Unanswered UDP flows in one window |
 | `NGFW_PROT_ICMP_FLOOD_PPS` | 200 | ICMP requests a second from one source, averaged over about 5 seconds, that get it rate-limited. Floods of replies or errors do not count, because their victims send those too |
+| `NGFW_PROT_ODD_FLAGS_COUNT` | 20 | Packets with impossible TCP flags (FIN, NULL and Xmas scans) from one source in about 5 seconds. Alerts only, because their source is easy to fake |
 | `NGFW_PROT_SLOWLORIS_COUNT` | 40 | Idle open connections from one source to one port, with no reply for 10 seconds |
 | `NGFW_PROT_SLOWLORIS_ACTION` | MONITOR | `MONITOR` alerts. `BLOCK` also blocks, which can affect services that wait for the client, such as some push services |
 | `NGFW_PROT_BRUTE_FORCE_COUNT` | 12 | Short sessions to SSH, RDP, FTP, Telnet or VNC. **Frequent automated SSH jobs can exceed this, so trust that device** |

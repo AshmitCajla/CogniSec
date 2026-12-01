@@ -70,6 +70,7 @@ class ProtectionConfig:
     syn_flood_count: int = 100             # uncompleted handshakes in window
     conn_flood_count: int = 400            # new TCP connections in window
     udp_flood_count: int = 200             # unanswered UDP flows in window
+    odd_flags_count: int = 20       # alerts only, because the source of such packets is easy to fake
     icmp_flood_pps: int = 200
     # idle connections from one source to one service, each open for at least 10 seconds
     slowloris_count: int = 40
@@ -160,7 +161,8 @@ class ProtectionEngine:
         self._src: "OrderedDict[str, _SrcState]" = OrderedDict()
         self._slow: "OrderedDict[str, _Slow]" = OrderedDict()
         self.stats = {"PORTSCAN": 0, "SLOW_SCAN": 0, "SYN_FLOOD": 0, "CONN_FLOOD": 0, "UDP_FLOOD": 0,
-                      "BRUTEFORCE": 0, "AUTH_CHURN": 0, "DNS_TUNNEL": 0, "SLOWLORIS": 0, "ICMP_FLOOD": 0}
+                      "BRUTEFORCE": 0, "AUTH_CHURN": 0, "DNS_TUNNEL": 0, "SLOWLORIS": 0, "ICMP_FLOOD": 0,
+                      "STEALTH_SCAN": 0}
 
     # -- state ---------------------------------------------------------------------------
     def _state(self, src: str, ts: float) -> _SrcState:
@@ -386,6 +388,9 @@ class ProtectionEngine:
             return self._verdict("SLOWLORIS", cfg.slowloris_action, "DOS",
                                  f"possible Slowloris: {count} idle open connections to {dst} port {port}, with no "
                                  f"reply for at least {seconds:.0f}s")
+        if kind == "odd_flags" and count >= cfg.odd_flags_count:
+            return self._verdict("STEALTH_SCAN", "MONITOR", "PORTSCAN", f"possible FIN, NULL or Xmas scan: {count} "
+                                 f"packets with impossible TCP flags in {seconds:.0f}s")
         if kind == "icmp" and count / seconds >= cfg.icmp_flood_pps:
             return self._verdict("ICMP_FLOOD", "RATE_LIMIT", "DOS", f"ICMP flood: {count / seconds:.0f} packets a second")
         return None

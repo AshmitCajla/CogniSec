@@ -84,6 +84,7 @@ class FlowTracker:
         self.idle_timeout_s = idle_timeout_s
         self.max_flows = max_flows
         self._flows: "OrderedDict[tuple, _Flow]" = OrderedDict()
+        self.odd: Counter = Counter()       # odd TCP flags by source, since the last observations()
         self._closed: "OrderedDict[tuple, float]" = OrderedDict()   # recently finished, by 5-tuple
 
     def _signal(self, kind: str, key: tuple, ts: float) -> None:
@@ -141,6 +142,9 @@ class FlowTracker:
 
     def observe(self, p: Packet) -> tuple[bool, dict | None]:
         """Record a packet. Returns (is_new_flow, completed_flow_features_or_None)."""
+        if p.proto == "tcp" and (not (p.ack or p.syn or p.rst) or p.syn and (p.fin or p.rst)):
+            if p.src in self.odd or len(self.odd) < 10_000:     # bound memory
+                self.odd[p.src] += 1
         key = (p.src, p.dst, p.sport, p.dport, p.proto)
         rkey = (p.dst, p.src, p.dport, p.sport, p.proto)
         is_new = False
@@ -222,6 +226,9 @@ class FlowTracker:
         A *stalled* connection is open and at least ten seconds old, the server has sent nothing,
         and the client has sent very little. Slowloris looks like this. Keep-alive, SSH and database
         connections do not, because the server has answered.
+
+        *Odd flags* are TCP combinations that no normal system sends, as in FIN, NULL and Xmas scans.
+        Those have no SYN, so on their own they look like connections that were already open.
         """
         stalled: Counter = Counter()
         for (src, dst, _, dport, proto), f in self._flows.items():
@@ -232,6 +239,9 @@ class FlowTracker:
                for (s, d, p), n in stalled.most_common(limit) if n >= 10]
         out += [{"kind": "icmp", "src_ip": s, "count": n, "seconds": round(max(seconds, 0.1), 2)}
                 for s, n in icmp.most_common(limit) if s and n >= 100]
+        out += [{"kind": "odd_flags", "src_ip": s, "count": n, "seconds": round(max(seconds, 0.1), 2)}
+                for s, n in self.odd.most_common(limit) if n >= 10]
+        self.odd.clear()
         return out
 
     @property

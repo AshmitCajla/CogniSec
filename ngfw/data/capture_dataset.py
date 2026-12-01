@@ -142,8 +142,13 @@ def _rows_with_views(pcap: str, labeller, capture: str, skipped: Counter, manife
 
 
 def build(lab: str | None, benign: list[tuple[str, str, str]], out: str, with_views: bool = False,
-          only: tuple[str, ...] = ("",)) -> dict:
-    """``with_views`` adds the mixed and cold views (round 2). ``only`` limits sessions by name prefix."""
+          only: tuple[str, ...] = ("",), plan: dict | None = None) -> dict:
+    """``with_views`` adds the mixed and cold views (round 2). ``only`` limits sessions by name prefix.
+
+    ``plan`` reassigns sessions from earlier rounds (round 3): ``{"split_of": function, "allowed":
+    {split: tools}}``. Flows of any other tool still count as context, but are left out and counted.
+    A tool with no listed split can only be in ``test``.
+    """
     if os.path.exists(out):
         raise DatasetError(f"{out} already exists; datasets are never overwritten")
     parts: dict[str, list[dict]] = defaultdict(list)
@@ -174,15 +179,27 @@ def build(lab: str | None, benign: list[tuple[str, str, str]], out: str, with_vi
             m = json.load(f)
         if set(m["benign_sources"]) & set(m["attack_sources"]):
             raise DatasetError(f"{path}: an address is both benign and an attacker")
-        if m["split"] != "test" and any(a["held_out"] for a in m["attacks"]):
+        split = plan["split_of"](m["session"]) if plan else m["split"]
+        if not plan and split != "test" and any(a["held_out"] for a in m["attacks"]):
             raise DatasetError(f"{path}: a held-out tool is outside the test split")
-        add(m["session"], m["split"], path[:-5] + ".pcap", lambda fl, m=m: label_for(fl, m), manifest=m, kind="lab",
-            network=m["network"], held_out_tools=sorted(a["tool"] for a in m["attacks"] if a["held_out"]))
+        allowed = plan["allowed"].get(split) if plan else None
+        development = set().union(*plan["allowed"].values()) if plan else set()
+        left_out: Counter = Counter()
+
+        def labeller(fl, m=m, allowed=allowed, left_out=left_out):
+            got = label_for(fl, m)
+            if got and got[0] != "BENIGN" and allowed is not None and got[1] not in allowed:
+                left_out[got[1]] += 1
+                return None
+            return got
+        add(m["session"], split, path[:-5] + ".pcap", labeller, manifest=m, kind="lab", network=m["network"],
+            held_out_tools=sorted(a["tool"] for a in m["attacks"] if (a["tool"] not in development if plan else a["held_out"])))
+        captures[-1]["flows_of_tools_not_allowed_in_this_split"] = dict(left_out)
         bo = captures[-1]["benign_outcomes"]
         if bo.get("one_way", 0) > 0.2 * bo.get("answered", 0):
             # this would mean a lab fault (replies from another address), not real behaviour
             raise DatasetError(f"{m['session']}: too much normal UDP was never answered: {bo}")
-        missing = {a["tool"] for a in m["attacks"]} - set(captures[-1]["labels_by_tool"])
+        missing = {a["tool"] for a in m["attacks"]} - set(captures[-1]["labels_by_tool"]) - set(left_out)
         if missing:
             raise DatasetError(f"{m['session']}: no flows from {sorted(missing)}, so its labels may be wrong")
     for name, pcap, split in benign:

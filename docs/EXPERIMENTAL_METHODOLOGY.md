@@ -102,6 +102,59 @@ come from different programs, and the new sessions come from the same lab.
 Round 1's results and exploratory checks are kept in `artifacts/experiments/round-1`. **The round 1 model
 is not shipped.** The same requirements for AI blocking apply.
 
+## Round 3 (planned before any of its test data was recorded)
+
+**Why.** Round 2's choice of model used attack tools that were also in training. The model it chose was not
+the best one for new tools. Round 1 and 2 test sessions have now been studied, **so in round 3 they are
+only used for development.** They can never be test data again.
+
+**Data** (each capture belongs to one split)
+
+| Split | Sessions | Attack tools allowed |
+|---|---|---|
+| `train` | `train-*`, round 1 `test-*`, CTU-Normal-20 (normal only) | The 9 known tools, `nping_syn_flood`, `slowloris` |
+| `select` | `select-*`, round 2 `r2test-*` | Those, and four tools that are **not in training**: `py_random_scan`, `py_conn_flood`, `ssh_client_bruteforce`, `dns_tunnel_hex` |
+| `calibrate` | `calibrate-*` | The 9 known tools |
+| `test` | **Ten new sessions** (`r3test-*`), with new seeds, recorded after this plan is committed | 3 known tools in each session, and **7 tools that have never been recorded for any split**: `nc_scan`, `nmap_fin`, `nping_udp_flood`, `curl_http_flood`, `py_slow_post`, `paramiko_bruteforce`, `dns_tunnel_b64` |
+| `external_test` | CTU-Normal-27 (normal only) | None |
+
+- Flows of a tool that a split does not allow are left out and counted. They still count as context,
+  as they would when live.
+- The new sessions also include normal activity that was not used before: **idle connections that wait
+  for an answer** (similar to Slowloris) and **bursts of short, successful SSH commands** (similar to
+  password guessing). These are normal traffic, and flagging them counts as a false alarm.
+- To check that the new tools work, they were run in short trial sessions. Those are discarded and never scored.
+- **CTU-Normal-27 has been scored in both earlier rounds. It is not unseen data**, and one capture cannot
+  represent other networks. UNSW-NB15 is not used, because its fields cannot produce this model's inputs.
+- Views (normal, mixed and cold), features, weights and the limit of 600 flows are as in round 2.
+
+**Choosing the model.** The same three models. For each, the threshold on `select` is set as in round 2.
+Mean recall over every pair of view and tool is worked out separately for tools that are and are not in
+training. **The score is the average of those two numbers.** Choose the simplest model within 0.01 of the
+best (seed 0; seeds 1 and 2 are reported). It is not trained again afterwards. Five-fold cross-validation
+on `train`, split by session, is reported but not used to choose.
+
+**Calibration and alert threshold.** As in round 2.
+
+**Testing.** The chosen model and the shipped model (`2fff253d71c0`) are each scored once, on the same
+test data, with their own fixed thresholds. Per-class and per-tool results, confusion matrices, intervals,
+calibration error, duplicates and drift (PSI) are reported, whatever they show. Any test session that fails or drops packets
+is recorded again with the same seed, before anything is scored, and is reported.
+
+**Replacing the shipped model.** Only if **all** of these are true:
+
+1. With a shared address, mean recall for the 7 new tools is at least 5 percentage points higher.
+2. With a shared address, mean recall for known tools is at most 2 points lower.
+3. False alarms are at most 1% in every test view.
+4. On CTU-Normal-27 (normal view), the upper end of the 95% interval for false alarms is at most 0.1%.
+
+Otherwise the shipped model stays. If it is replaced, this comparison helped choose the model, so the
+winner's results may be slightly optimistic. **AI blocking stays off in either case** (`NGFW_ML_ENFORCE=0`).
+
+**Rules.** The rules are also replayed on the new sessions. FIN-scan, Slowloris and ICMP rules were added
+*after* the earlier sessions were studied. The FIN-scan rule was also added after a trial run of `nmap_fin` showed
+that nothing detected it, **so its result on that tool is a regression check, not a test of an unseen attack.**
+
 ## Requirements before the AI may block by itself
 
 **All** must be met. Missing evidence means "no".

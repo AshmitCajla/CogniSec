@@ -1,6 +1,6 @@
 """Record every lab session for the dataset: a fixed plan, so it can be repeated.
 
-    python3 scripts/traffic_sessions.py OUT_DIR [--parallel 3] [--round2]
+    python3 scripts/traffic_sessions.py OUT_DIR [--parallel 3] [--round2 | --round3]
 
 Uses only the standard library. Needs Docker. Existing sessions are kept, so it can be resumed.
 """
@@ -46,11 +46,26 @@ def plan_round2() -> list[tuple[str, str, int, int, list[str]]]:
     return out
 
 
+NEW_IN_ROUND_3 = ["nc_scan", "nping_udp_flood", "paramiko_bruteforce", "dns_tunnel_b64", "py_slow_post", "nmap_fin",
+                  "curl_http_flood"]
+
+
+def plan_round3() -> list[tuple[str, str, int, int, list[str]]]:
+    """Ten new test sessions. Each has three known tools and four of the seven new ones."""
+    rng, out = random.Random(30303), []
+    for i in range(10):
+        attacks = [KNOWN[(i * 4 + j) % len(KNOWN)] for j in range(3)] + [NEW_IN_ROUND_3[(i * 4 + j) % 7] for j in range(4)]
+        rng.shuffle(attacks)
+        out.append((f"r3test-{i + 1:02d}", "test", 33001 + i, 70, attacks))
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
     ap.add_argument("--parallel", type=int, default=3)
     ap.add_argument("--round2", action="store_true", help="record only the new round 2 test sessions")
+    ap.add_argument("--round3", action="store_true", help="record only the new round 3 test sessions")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
 
@@ -66,7 +81,7 @@ def main() -> int:
     subprocess.run(["docker", "build", "-q", "-t", "cstest-traffic", os.path.join(ROOT, "lab", "traffic")], check=True)
     failed = 0
     with cf.ThreadPoolExecutor(a.parallel) as ex:
-        for sid, code, text in ex.map(run, plan_round2() if a.round2 else plan()):
+        for sid, code, text in ex.map(run, plan_round3() if a.round3 else plan_round2() if a.round2 else plan()):
             failed += code != 0
             print(f"{sid}: {'FAILED ' + text if code else 'kept' if text == 'kept' else 'recorded'}", flush=True)
     dropped = []
