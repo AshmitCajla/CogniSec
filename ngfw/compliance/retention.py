@@ -106,23 +106,27 @@ def purge_expired(audit_path: str, policy: RetentionPolicy, out_path: str | None
     Its first record states how many records were left out and the final hash of the original, so
     the two logs can be matched. Keep the original or a backup as long as your policy requires.
     """
-    from ..audit import AuditLog
+    from ..audit import AuditLog, segments
     check = AuditLog.verify(audit_path, key)
     if not check["valid"]:
         raise ValueError(f"refusing to compact a damaged audit log: {check['reason']}")
     now = now or time.time()
     out_path = out_path or audit_path + ".compacted"
-    if os.path.exists(out_path) or os.path.exists(out_path + ".head"):
+    os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
+    if os.path.exists(out_path) or os.path.exists(out_path + ".head") or segments(out_path):
         raise FileExistsError(f"{out_path} already exists")
     kept, purged = [], 0
-    if os.path.exists(audit_path):
-        with open(audit_path) as fin:
-            for line in fin:
-                rec = json.loads(line)["record"]
-                if policy.may_delete((now - float(rec.get("ts", now))) / 86400)[0]:
-                    purged += 1
-                else:
-                    kept.append(rec)
+    for file in (*segments(audit_path).values(), audit_path):
+        if os.path.exists(file):
+            with open(file) as fin:
+                for line in fin:
+                    rec = json.loads(line)["record"]
+                    if rec.get("type") == "audit_segment":
+                        continue        # only describes the old files; the new log makes its own
+                    if policy.may_delete((now - float(rec.get("ts", now))) / 86400)[0]:
+                        purged += 1
+                    else:
+                        kept.append(rec)
     log = AuditLog(out_path, key)
     log.append({"type": "retention_compaction", "ts": now, "severity": "info", "policy": policy.name,
                 "records_removed": purged, "records_kept": len(kept), "original_last_hash": check.get("head")})

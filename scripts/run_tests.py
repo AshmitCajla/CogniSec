@@ -182,7 +182,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--out", help="folder for logs and summary.json (must be outside the repository)")
     a = ap.parse_args(argv)
-    image = os.getenv("IMAGE", "cognisecure/ngfw:2.0.0-rc1")
+    image = os.getenv("IMAGE", "cognisecure/ngfw:2.0.0-rc2")
     every = suites(image)
     if a.list or not a.group:
         for g, names in GROUPS.items():

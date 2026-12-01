@@ -1,4 +1,5 @@
 """Install, monitor, detect, explain, block, audit and recover, with real packets."""
+import base64
 import json
 import os
 import signal
@@ -10,7 +11,8 @@ import urllib.request
 
 import pytest
 
-from tests.enforcement.conftest import ATT4, ATT6, SRV4, SRV6, in_ns, kernel, tcp_ok
+from ngfw.security.mfa import totp
+from tests.enforcement.conftest import ATT4, ATT6, SRV4, SRV6, in_ns, kernel, sh, tcp_ok, udp_echo_count
 
 PW = "Journey-Test-Phrase-81"
 PORT = "8055"
@@ -33,23 +35,42 @@ for p in range({first}, {first + count}):
 
 
 class Product:
-    def __init__(self, tmp, plane):
+    def __init__(self, tmp, plane, **settings):
         self.env, self.token, self.proc = str(tmp / "cs.env"), None, None
+        self.recovery = None                # one-time recovery codes, once two-step sign-in is set up
         self.log = open(tmp / "service.log", "w+")
         extra = ["--interface", "gw1"] if plane == "capture" else []
         out = cli("setup", "--yes", "--mode", "gateway", "--mgmt", "192.0.2.10", "--confirm-enforcement",
                   "--env", self.env, "--data", str(tmp / "data"), "--admin", "owner", "--password-stdin",
                   "--dataplane", plane, *extra, stdin=PW + "\n")
         assert "\nREADY" in out
+        with open(self.env, "a") as f:
+            f.writelines(f"{k}={v}\n" for k, v in settings.items())
 
     def start(self):
         self.proc = subprocess.Popen([sys.executable, "-m", "ngfw.cli", "run", "--env", self.env, "--port", PORT],
                                      cwd="/app", stdout=self.log, stderr=subprocess.STDOUT)
         self.wait(lambda: self.http("/readyz", auth=False)[0] == 200, 90, "the service to be ready")
-        status, body = self.http("/api/v1/auth/token", {"username": "owner", "password": PW}, auth=False)
+        self.sign_in()
+        time.sleep(4)                       # let the sensor attach
+
+    def sign_in(self):
+        """Sign in as a real administrator must: setup requires two steps, and they are never turned off here."""
+        who = {"username": "owner", "password": PW}
+        if self.recovery:
+            assert self.http("/api/v1/auth/token", who, auth=False)[0] == 401      # the password alone
+            who["code"] = self.recovery.pop()
+        status, body = self.http("/api/v1/auth/token", who, auth=False)
         assert status == 200
         self.token = body["access_token"]
-        time.sleep(4)                       # let the sensor attach
+        if self.recovery is None:
+            assert self.get("/auth/me")["must_set_up_mfa"]
+            assert self.http("/api/v1/rules")[0] == 403
+            secret = base64.b32decode(self.http("/api/v1/auth/mfa/setup", {"password": PW})[1]["secret"])
+            status, body = self.http("/api/v1/auth/mfa/enable", {"code": totp(secret, int(time.time() // 30))})
+            assert status == 200
+            self.recovery = body["recovery_codes"]
+        assert self.http("/api/v1/rules")[0] == 200
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
@@ -67,12 +88,13 @@ class Product:
                 return r.status, json.load(r)
         except urllib.error.HTTPError as e:
             return e.code, None
-        except OSError:
+        except OSError as e:
+            self.last_error = repr(e)       # shown if the test then fails
             return 0, None
 
     def get(self, path):
         status, body = self.http("/api/v1" + path)
-        assert status == 200, (path, status)
+        assert status == 200, (path, status, getattr(self, "last_error", None), self.proc.poll())
         return body
 
     def wait(self, cond, seconds, what):
@@ -266,3 +288,141 @@ def test_sensor_crash_stops_the_service_and_keeps_blocks(product):
     assert tcp_ok(SRV6)                     # other traffic still flows (documented fail-open)
     p.start()
     assert not tcp_ok(SRV4)
+
+
+# ------------------------------------------------------------------ rc2: overload, Slowloris and ICMP
+def test_overload_lets_traffic_pass_and_never_blames_normal_users(tmp_path):
+    """Inspection is limited to 100 packets a second here, far less than the traffic being sent."""
+    p = Product(tmp_path, "nfqueue", NGFW_INLINE_MAX_PPS="100")
+    try:
+        p.start()
+        p.http("/api/v1/safety/mode?mode=autonomous", {})
+        time.sleep(4)
+        r = p.http("/api/v1/rules", {"action": "BLOCK", "src_ip": ATT6, "ttl_seconds": 600})
+        assert r[0] == 200
+        passed = sum(tcp_ok(SRV4) for _ in range(12))
+        echoed = udp_echo_count(SRV4, 3000)
+        for port in range(6000, 6020):              # in the middle of it, a few connections to closed ports
+            scan(SRV4, port, 1) if port % 5 == 0 else tcp_ok(SRV4)
+        print(f"\noverload: {echoed} of 3000 datagrams returned, {passed} of 12 connections worked")
+        assert echoed >= 2940 and passed == 12
+        assert not tcp_ok(SRV6)                     # an existing block still works during overload
+        p.wait(lambda: any(e.get("action") == "SENSOR_OVERLOADED" for e in p.get("/events?limit=2000")), 30, "the overload alert")
+        time.sleep(20)
+        assert not p.rule_for(ATT4) and tcp_ok(SRV4)
+        assert p.get("/sensors")[0]["stats"]["uninspected_overload"] > 1000
+    finally:
+        p.stop()
+        p.log.close()
+
+
+IDLE = """
+import socket, sys, time
+host, n, secs, trickle = sys.argv[1], int(sys.argv[2]), float(sys.argv[3]), sys.argv[4] == '1'
+held = []
+for _ in range(n):
+    s = socket.create_connection((host, 8089), timeout=3); s.sendall(b'GET / HTTP/1.1\\r\\nHost: x\\r\\n'); held.append(s)
+end = time.time() + secs
+while time.time() < end:
+    time.sleep(2)
+    for s in held:
+        if trickle: s.sendall(b'X: 1\\r\\n')
+print(len(held))
+"""
+QUIET = """
+import socket, threading, time
+def serve(f, a):
+    s = socket.socket(f); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    if f == socket.AF_INET6: s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+    s.bind((a, 8089)); s.listen(256); keep.append(s)
+    if f == socket.AF_INET6: print('ready', flush=True)
+    while True: keep.append(s.accept()[0])
+keep = []
+threading.Thread(target=serve, args=(socket.AF_INET, '0.0.0.0'), daemon=True).start()
+serve(socket.AF_INET6, '::')
+"""
+
+
+@pytest.mark.parametrize("dst,src", [(SRV4, ATT4), (SRV6, ATT6)], ids=["ipv4", "ipv6"])
+def test_slowloris_is_alerted_while_its_connections_are_still_open(product, dst, src):
+    p = product
+    p.http("/api/v1/safety/mode?mode=autonomous", {})
+    time.sleep(3)
+    web = subprocess.Popen(["ip", "netns", "exec", "server", sys.executable, "-c", QUIET], stdout=subprocess.PIPE, text=True)
+    run = ["ip", "netns", "exec", "attacker", sys.executable, "-c", IDLE, dst]
+
+    def alerts():
+        return [e for e in p.get("/events?limit=2000") if e.get("detector") == "slowloris" and e["src_ip"] == src]
+    try:
+        assert web.stdout.readline().strip() == "ready"
+        few = subprocess.run([*run, "15", "18", "1"], capture_output=True, text=True, timeout=60)
+        assert few.stdout.strip() == "15" and not alerts()          # fewer connections than the limit
+        attack = subprocess.Popen([*run, "60", "40", "1"], stdout=subprocess.PIPE, text=True)
+        p.wait(lambda: bool(alerts()), 35, "a Slowloris alert")
+        assert attack.poll() is None                                # detected before the connections closed
+        a = alerts()[0]
+        assert (a["action"], a["enforcement"], a["dst_ip"]) == ("MONITOR", "alert_only", dst)
+        assert p.get("/rules") == []                                # alert only, unless configured otherwise
+        attack.wait(60)
+    finally:
+        web.kill()
+
+
+def test_icmp_flood_is_rate_limited_and_ordinary_ping_is_not(product):
+    p = product
+    p.http("/api/v1/safety/mode?mode=autonomous", {})
+    time.sleep(3)
+    for dst in (SRV4, SRV6):
+        assert sh(f"ip netns exec attacker ping -c 12 -i 0.3 {dst}").returncode == 0
+    time.sleep(8)
+    assert p.get("/rules") == []
+    for dst, src in ((SRV4, ATT4), (SRV6, ATT6)):
+        flood = subprocess.Popen(["ip", "netns", "exec", "attacker", "ping", "-q", "-i", "0.001", "-w", "16", dst],
+                                 stdout=subprocess.DEVNULL)
+        try:
+            p.wait(lambda: any(r["src_ip"] == src and r["action"] == "RATE_LIMIT" and r["enforcement"] == "enforced"
+                               for r in p.get("/rules")), 30, f"an ICMP rate limit for {src}")
+        finally:
+            flood.terminate()               # it must not continue into the next test
+            flood.wait(30)
+    # The server answered every ping, so it sent just as much ICMP. It is the victim.
+    time.sleep(8)
+    assert {r["src_ip"] for r in p.get("/rules")} == {ATT4, ATT6}
+
+
+def test_a_full_restore_on_a_separate_installation(tmp_path):
+    """Back up one installation, then restore it into another with its own folders and settings file."""
+    a = Product(tmp_path, "capture")
+    b = None
+    try:
+        a.start()
+        assert a.http("/api/v1/rules", {"action": "BLOCK", "src_ip": ATT4, "ttl_seconds": None})[0] == 200
+        assert not tcp_ok(SRV4)
+        backup = a.get("/system/backups") or a.http("/api/v1/system/backups", {})[1]
+        name = backup["name"] if isinstance(backup, dict) else backup[0]["name"]
+        path = str(tmp_path / "data" / "backups" / name)
+        assert a.stop() == 0
+        subprocess.run(["nft", "delete", "table", "inet", "cognisecure"], check=True)      # a new machine has no rules
+        assert tcp_ok(SRV4)
+        other = tmp_path / "other"
+        other.mkdir()
+        b = Product(other, "capture")
+        keys = ("NGFW_AUDIT_KEY=", "NGFW_MFA_KEY=")     # the operator also keeps these, as documented
+        with open(a.env) as f:
+            kept = {k: x for x in f for k in keys if x.startswith(k)}
+        assert len(kept) == 2
+        with open(b.env) as f:
+            lines = [next((kept[k] for k in keys if x.startswith(k)), x) for x in f]
+        with open(b.env, "w") as f:
+            f.writelines(lines)
+        out = cli("restore", path, "--env", b.env, "--yes")
+        assert "Everyone has been signed out" in out and "OK: " in out and "records intact" in out
+        b.recovery = a.recovery
+        b.start()                           # signs in with the restored account and its second step
+        assert b.rule_for(ATT4)["enforcement"] == "enforced" and not tcp_ok(SRV4) and tcp_ok(SRV6)
+        assert b.get("/audit/verify")["valid"]
+    finally:
+        for x in (a, b):
+            if x:
+                x.stop()
+                x.log.close()

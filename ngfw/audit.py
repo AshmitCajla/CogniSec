@@ -14,6 +14,11 @@ Each record stores the hash of the previous one, so editing or deleting a line b
   lost if the process stops first, or beyond ``BACKLOG`` records; the number lost is written to the
   log as its own record.
 * A partial last line left by a crash is moved to a ``.torn`` file rather than blocking startup.
+* **Rotation:** once the file reaches ``NGFW_AUDIT_MAX_MB`` (100 by default; 0 turns it off), it is
+  renamed to ``<name>.000001``, then ``.000002`` and so on, and a new file begins. It is still *one*
+  chain: each new file starts with a chained record giving its number and how many records came
+  before. Nothing is ever deleted, and a missing file fails verification. If old files have been
+  moved to an archive, ``verify(partial=True)`` checks the rest and says that it is not complete.
 
 A log written without a key must be archived before a key is enabled; verification would
 otherwise fail at the first unkeyed record.
@@ -27,6 +32,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import threading
 import time
 from collections import deque
@@ -39,6 +45,41 @@ BACKLOG = 20_000
 
 def _key(key: str | None) -> bytes:
     return (key if key is not None else os.getenv("NGFW_AUDIT_KEY", "")).encode()
+
+
+def max_bytes() -> int:
+    raw = os.getenv("NGFW_AUDIT_MAX_MB", "100")
+    try:
+        mb = float(raw)
+    except ValueError:
+        mb = -1
+    if mb != 0 and not 1 <= mb <= 100_000:
+        raise ValueError(f"NGFW_AUDIT_MAX_MB must be 0 (no rotation) or from 1 to 100000, not {raw!r}")
+    return int(mb * 1_000_000)
+
+
+def segments(path: str) -> dict[int, str]:
+    """Closed (renamed) files, by number."""
+    folder, name = os.path.split(path)
+    found = {}
+    for n in os.listdir(folder or "."):
+        m = re.fullmatch(re.escape(name) + r"\.(\d{6})", n)
+        if m:
+            found[int(m[1])] = os.path.join(folder, n)
+    return dict(sorted(found.items()))
+
+
+def _start(path: str) -> tuple[int, int, str] | None:
+    """(number, records before, previous hash), from the first record of a file after the first."""
+    try:
+        with open(path) as f:
+            first = json.loads(f.readline())
+        r = first["record"]
+        if r["type"] == "audit_segment":
+            return int(r["segment"]), int(r["records_before"]), str(first["prev"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
 
 
 def _digest(key: bytes, text: str) -> str:
@@ -56,12 +97,15 @@ class AuditLog:
         self.prev = GENESIS
         self.count = 0
         self._offset = 0
+        self.segment = 1            # the number that the current file will get when it is closed
+        self.max_bytes = max_bytes()
         self.errors = 0             # writes that failed
         self.lost = 0               # records dropped because the backlog was full
         self.write_error: str | None = None
         self.backlog: deque = deque()
         self._head_behind = False   # records are written, but the .head file is not up to date yet
         with self._exclusive():
+            self._begin()
             self._catch_up(repair=True)
             if self.count and not os.path.exists(path + ".head"):
                 self._write_head()      # log from a version that had no head file
@@ -75,11 +119,31 @@ class AuditLog:
             finally:
                 fcntl.flock(f, fcntl.LOCK_UN)
 
+    def _closed(self, n: int) -> str:
+        return f"{self.path}.{n:06d}"
+
+    def _begin(self) -> None:
+        """Start from the newest file that says where it is in the chain, not from the beginning."""
+        closed = segments(self.path)
+        for file in [self.path, *reversed(closed.values())]:
+            found = _start(file)
+            if found and (file == self.path and found[0] > max(closed, default=0) or closed.get(found[0]) == file):
+                self.segment, self.count, self.prev = found
+                return
+        self.segment = min(closed, default=1)
+
     def _catch_up(self, repair: bool = False) -> None:
         """Read records appended since we last looked, including those from other processes."""
-        if not os.path.exists(self.path):
+        while os.path.exists(self._closed(self.segment)):       # our file has since been closed
+            self._read(self._closed(self.segment), repair=False)
+            self.segment += 1
+            self._offset = 0
+        self._read(self.path, repair)
+
+    def _read(self, path: str, repair: bool) -> None:
+        if not os.path.exists(path):
             return
-        with open(self.path, "rb") as f:
+        with open(path, "rb") as f:
             f.seek(self._offset)
             for line in f:
                 if not line.endswith(b"\n"):
@@ -154,6 +218,18 @@ class AuditLog:
                 return ""
 
     def _write(self, record: dict) -> str:
+        if self.max_bytes and self._offset >= self.max_bytes:
+            # One rename, under the lock. A crash before or after it leaves a complete chain. The
+            # name cannot exist already, because _catch_up has just moved past every closed file.
+            os.rename(self.path, self._closed(self.segment))
+            self.segment += 1
+            self._offset = 0
+        if self._offset == 0 and self.segment > 1:
+            self._put({"type": "audit_segment", "segment": self.segment, "records_before": self.count,
+                       "ts": time.time()})
+        return self._put(record)
+
+    def _put(self, record: dict) -> str:
         h = _digest(self.key, self.prev + json.dumps(record, sort_keys=True))
         line = (json.dumps({"prev": self.prev, "hash": h, "record": record}) + "\n").encode()
         fd = os.open(self.path, os.O_CREAT | os.O_WRONLY | os.O_APPEND, 0o600)
@@ -178,48 +254,92 @@ class AuditLog:
 
     def status(self) -> dict:
         return {"healthy": self.write_error is None and not self.lost, "error": self.write_error,
-                "waiting": len(self.backlog), "lost": self.lost, "failed_writes": self.errors}
+                "waiting": len(self.backlog), "lost": self.lost, "failed_writes": self.errors,
+                "closed_files": self.segment - 1}
+
+    def open_all(self, stack: contextlib.ExitStack) -> list:
+        """Open every file, oldest first. They stay readable even if the log is rotated."""
+        return [stack.enter_context(open(p, "rb")) for p in (*segments(self.path).values(), self.path)
+                if os.path.exists(p)]
 
     def find(self, key: str, value: str) -> dict | None:
-        return next((r for r in self._iter() if str(r["record"].get(key)) == value), None)
+        with contextlib.ExitStack() as stack:
+            with self._exclusive():
+                files = self.open_all(stack)
+            return next((r for f in reversed(files) for r in self._records(f)
+                         if str(r["record"].get(key)) == value), None)
 
     def _iter(self):
-        if not os.path.exists(self.path):
-            return
-        with open(self.path) as f:
-            for line in f:
-                try:
-                    rec = json.loads(line)
-                    if isinstance(rec.get("record"), dict):
-                        yield rec
-                except (ValueError, AttributeError):
-                    continue        # verify() is what reports damage
+        """Every record, oldest first, from every file."""
+        with contextlib.ExitStack() as stack:
+            with self._exclusive():
+                files = self.open_all(stack)
+            for f in files:
+                yield from self._records(f)
+
+    @staticmethod
+    def _records(f):
+        for line in f:
+            try:
+                rec = json.loads(line)
+                if isinstance(rec.get("record"), dict):
+                    yield rec
+            except (ValueError, AttributeError):
+                continue        # verify() is what reports damage
 
     def search(self, text: str = "", kind: str = "", limit: int = 200) -> list[dict]:
         """Newest matching records first."""
         text = text.lower()
-        out: deque = deque(maxlen=max(1, min(limit, 10000)))
-        for rec in self._iter():
-            r = rec["record"]
-            if (not kind or r.get("type") == kind) and (not text or text in json.dumps(r).lower()):
-                out.append({**r, "hash": rec["hash"]})
-        return list(out)[::-1]
+        want, out = max(1, min(limit, 10000)), []
+        with contextlib.ExitStack() as stack:
+            with self._exclusive():
+                files = self.open_all(stack)
+            for f in reversed(files):       # newest file first, so old ones are read only if needed
+                found: deque = deque(maxlen=want - len(out))
+                for rec in self._records(f):
+                    r = rec["record"]
+                    if (not kind or r.get("type") == kind) and (not text or text in json.dumps(r).lower()):
+                        found.append({**r, "hash": rec["hash"]})
+                out += list(found)[::-1]
+                if len(out) >= want:
+                    break
+        return out
 
     @staticmethod
-    def verify(path: str, key: str | None = None) -> dict:
+    def verify(path: str, key: str | None = None, partial: bool = False) -> dict:
         k = _key(key)
-        prev, n = GENESIS, 0
+        prev, n, before = GENESIS, 0, 0
+        where, missing = os.path.basename(path), []
 
         def bad(reason: str, line: int | None = None) -> dict:
-            return {"valid": False, "broken_at_line": line, "records_checked": n, "reason": reason,
-                    "keyed": bool(k)}
+            return {"valid": False, "broken_at_line": line, "file": where, "records_checked": n - before,
+                    "reason": reason, "keyed": bool(k), "complete": False, "missing_files": missing}
 
         with contextlib.ExitStack() as stack:
             if os.path.exists(path + ".lock"):      # do not read halfway through an append
                 lk = stack.enter_context(open(path + ".lock"))
                 fcntl.flock(lk, fcntl.LOCK_SH)
-            if os.path.exists(path):
-                with open(path) as f:
+            closed = segments(path) if os.path.isdir(os.path.dirname(path) or ".") else {}
+            current = _start(path)
+            last = max(max(closed, default=0), current[0] - 1 if current else 0)
+            missing = [i for i in range(1, last + 1) if i not in closed]
+            first = max(missing, default=0) + 1         # everything from here on is present
+            if missing:
+                names = ", ".join(f"{os.path.basename(path)}.{i:06d}" for i in missing[:5])
+                if not partial:
+                    return bad(f"{len(missing)} earlier log file(s) missing: {names}. If they were archived on purpose, "
+                               "verify them with their archive, or use a partial check")
+                begin = _start(closed.get(first, path))
+                if begin is None or begin[0] != first:
+                    return bad("the first remaining file does not say where it belongs in the chain")
+                _, before, prev = begin         # checked below: the first record's hash covers both
+                n = before
+            for number in range(first, last + 2):
+                file = closed.get(number, path)
+                where = os.path.basename(file)
+                if not os.path.exists(file):
+                    continue
+                with open(file) as f:
                     for i, line in enumerate(f, 1):
                         try:
                             rec = json.loads(line)
@@ -229,7 +349,11 @@ class AuditLog:
                             return bad("unreadable record", i)
                         if not ok:
                             return bad("record altered, removed, reordered, or written with another key", i)
+                        if i == 1 and number > 1 and (rec["record"].get("segment"), rec["record"].get(
+                                "records_before")) != (number, n):
+                            return bad("this file is in the wrong place in the chain", i)
                         prev, n = rec["hash"], n + 1
+            where = os.path.basename(path) + ".head"
             head = None
             if os.path.exists(path + ".head"):
                 try:
@@ -247,4 +371,5 @@ class AuditLog:
                     return bad("last record does not match the head file")
             elif n:
                 return bad("head file missing, so records removed from the end cannot be ruled out")
-        return {"valid": True, "records_checked": n, "head": prev, "keyed": bool(k)}
+        return {"valid": True, "records_checked": n - before, "head": prev, "keyed": bool(k), "files": last + 1 - len(missing),
+                "complete": not missing, "missing_files": missing}

@@ -4,7 +4,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 docker info >/dev/null 2>&1 || { echo "BLOCKED: Docker is not running"; exit 3; }
-PRODUCT="${PRODUCT:-cognisecure/ngfw:2.0.0-rc1}"; failed=0; N=cstest-res; V=cstest-res-data
+PRODUCT="${PRODUCT:-cognisecure/ngfw:2.0.0-rc2}"; failed=0; N=cstest-res; V=cstest-res-data
 cleanup() { docker rm -f $N >/dev/null 2>&1; docker volume rm $V >/dev/null 2>&1; }
 trap cleanup EXIT; cleanup
 check() { if [ "$2" = 0 ]; then echo "PASS  $1"; else echo "FAIL  $1"; failed=1; docker logs --tail 12 $N 2>&1 | cut -c1-200; fi; }

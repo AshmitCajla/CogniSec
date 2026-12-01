@@ -19,6 +19,7 @@ import os
 import sqlite3
 import threading
 import time
+import uuid
 from typing import Iterable
 
 
@@ -30,6 +31,7 @@ class StateStore:
     def hlen(self, ns: str) -> int: ...
     def expire_due(self, ns: str) -> int: ...
     def sweep(self) -> int: ...     # delete expired records in every namespace
+    def claim(self, ns: str, key: str, ttl: int) -> bool: ...      # True for only one caller, in any process
     def incr(self, ns: str, key: str, by: int = 1) -> int: ...
     def counters(self, ns: str) -> dict[str, int]: ...
     def publish(self, channel: str, message: dict) -> None: ...
@@ -84,6 +86,13 @@ class MemoryStore(StateStore):
         with self._lock:
             return sum(self.expire_due(ns) for ns in list(self._h))
 
+    def claim(self, ns, key, ttl):
+        with self._lock:
+            if self.hget(ns, key) is not None:
+                return False
+            self.hset(ns, key, {"claimed": True}, ttl)
+            return True
+
     def incr(self, ns, key, by=1):
         with self._lock:
             d = self._c.setdefault(ns, {})
@@ -111,6 +120,18 @@ class MemoryStore(StateStore):
                 time.sleep(0.1)
 
 
+class SchemaError(RuntimeError):
+    """The database cannot be opened safely by this version."""
+
+
+# Schema changes, in order. Each runs in one transaction, after a copy of the database is made.
+MIGRATIONS: dict[int, list[str]] = {
+    2: ["CREATE INDEX IF NOT EXISTS kv_exp ON kv (exp) WHERE exp IS NOT NULL"],    # quicker expiry sweeps
+}
+SCHEMA = 2
+RESTORING = ".restore-in-progress"
+
+
 class SQLiteStore(MemoryStore):
     """Durable single-node store (one file, no server). Safe across processes on one machine.
 
@@ -120,17 +141,54 @@ class SQLiteStore(MemoryStore):
     def __init__(self, path: str) -> None:
         super().__init__()
         self.path = path
+        if os.path.exists(path + RESTORING):    # opening it now could create an empty database, with no rules
+            raise SchemaError(f"a restore to {path} was interrupted. Run the restore again, before starting CogniSecure")
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         # create with owner-only permission before SQLite writes password hashes into it
         os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
         os.chmod(path, 0o600)
         self._db = sqlite3.connect(path, timeout=10, check_same_thread=False, isolation_level=None)
-        self._db.execute("PRAGMA journal_mode=WAL")
-        self._db.execute("PRAGMA synchronous=FULL")
-        self._db.execute("CREATE TABLE IF NOT EXISTS kv (ns TEXT, k TEXT, v TEXT NOT NULL, exp REAL, "
-                         "PRIMARY KEY (ns, k))")
-        self._db.execute("CREATE TABLE IF NOT EXISTS ctr (ns TEXT, k TEXT, n INTEGER NOT NULL, PRIMARY KEY (ns, k))")
-        self._db.execute("PRAGMA user_version=1")       # schema version, for future migrations
+        self.migrated_from: str | None = None
+        try:
+            version = self._version()       # before anything is written
+            if version > SCHEMA:
+                raise SchemaError(f"{path} was made by a newer version (schema {version}; this version supports up to "
+                                  f"{SCHEMA}). Use that version, or restore an older backup. Nothing was changed")
+            self._db.execute("PRAGMA journal_mode=WAL")
+            self._db.execute("PRAGMA synchronous=FULL")
+            if version < SCHEMA:
+                self._migrate()
+        except BaseException:
+            self._db.close()
+            raise
+
+    def _version(self) -> int:
+        return self._db.execute("PRAGMA user_version").fetchone()[0]
+
+    def _migrate(self) -> None:
+        """Create or upgrade the schema. If a step fails, the database is left as it was."""
+        if self._db.execute("SELECT 1 FROM sqlite_master WHERE name='kv'").fetchone():
+            stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+            copy = f"{self.path}.before-schema-{SCHEMA}-{stamp}-{uuid.uuid4().hex[:8]}"
+            self.backup(copy)               # if this fails (for example, the disk is full), nothing changes
+            self.migrated_from = copy
+        self._db.execute("BEGIN IMMEDIATE")     # other processes wait here, then find it already done
+        try:
+            version = self._version()
+            if version > SCHEMA:
+                raise SchemaError(f"{self.path} was upgraded to schema {version} by another process")
+            self._db.execute("CREATE TABLE IF NOT EXISTS kv (ns TEXT, k TEXT, v TEXT NOT NULL, exp REAL, "
+                             "PRIMARY KEY (ns, k))")
+            self._db.execute("CREATE TABLE IF NOT EXISTS ctr (ns TEXT, k TEXT, n INTEGER NOT NULL, "
+                             "PRIMARY KEY (ns, k))")
+            for target in range(max(version, 1) + 1, SCHEMA + 1):
+                for sql in MIGRATIONS[target]:
+                    self._db.execute(sql)
+            self._db.execute(f"PRAGMA user_version={SCHEMA}")       # part of the same transaction
+            self._db.execute("COMMIT")
+        except BaseException:
+            self._db.execute("ROLLBACK")
+            raise
 
     def _q(self, sql: str, args: tuple = ()):
         with self._lock:
@@ -153,6 +211,11 @@ class SQLiteStore(MemoryStore):
 
     def expire_due(self, ns):
         return len(self._q("DELETE FROM kv WHERE ns=? AND exp<? RETURNING 1", (ns, time.time())))
+
+    def claim(self, ns, key, ttl):
+        now = time.time()
+        return bool(self._q("INSERT INTO kv VALUES (?,?,'{}',?) ON CONFLICT(ns,k) DO UPDATE SET exp=excluded.exp "
+                            "WHERE kv.exp<? RETURNING 1", (ns, key, now + ttl, now)))
 
     def sweep(self):
         return len(self._q("DELETE FROM kv WHERE exp<? RETURNING 1", (time.time(),)))
@@ -184,6 +247,9 @@ class RedisStore(StateStore):
 
     def _hk(self, ns): return f"{self.p}:{ns}"
     def _ek(self, ns): return f"{self.p}:{ns}:exp"
+
+    def claim(self, ns, key, ttl):
+        return bool(self.r.set(f"{self.p}:claim:{ns}:{key}", "1", nx=True, ex=max(1, int(ttl))))
 
     def hset(self, ns, key, value, ttl=None):
         pipe = self.r.pipeline()

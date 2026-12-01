@@ -468,3 +468,78 @@ def test_emergency_stop_state_in_the_kernel_and_after_restart():
     assert state(again, r) == "emergency_stop" and tcp_ok(SRV4)
     again.resume()
     assert state(again, r) == "enforced" and not tcp_ok(SRV4)
+
+
+# ------------------------------------------------------------- anti-spoofing (RFC 3704)
+SPOOF4, SPOOF6 = "10.99.2.77", "fd99:2::77"         # belong to the server's network, not the attacker's
+
+
+def spoofed_arrives(src, dst):
+    """Send a packet with a false source address, and say whether the server received it."""
+    import subprocess
+    six = ":" in dst
+    rx = subprocess.Popen(["ip", "netns", "exec", "server", "python", "-c", f"""
+import socket
+s = socket.socket(socket.AF_INET{'6' if six else ''}, socket.SOCK_DGRAM); s.bind(({'"::"' if six else '"0.0.0.0"'}, 7001)); s.settimeout(1.5)
+print('up', flush=True)
+try: print(s.recvfrom(99)[1][0] == {src!r}, flush=True)
+except OSError: print(False, flush=True)"""], stdout=subprocess.PIPE, text=True)
+    assert rx.stdout.readline().strip() == "up"
+    in_ns("attacker", f"""
+import socket, struct
+udp = struct.pack('>HHHH', 4444, 7001, 10, 0) + b'hi'
+if {six}:
+    a, b = socket.inet_pton(socket.AF_INET6, {src!r}), socket.inet_pton(socket.AF_INET6, {dst!r})
+    t = a + b + struct.pack('>II', 10, 17) + udp
+    n = sum(struct.unpack('>%dH' % (len(t) // 2), t)); n = (n & 65535) + (n >> 16); n = (n & 65535) + (n >> 16)
+    udp = udp[:6] + struct.pack('>H', ~n & 65535 or 65535) + udp[8:]
+    s = socket.socket(socket.AF_INET6, socket.SOCK_RAW, socket.IPPROTO_RAW)
+    s.sendto(struct.pack('>IHBB', 6 << 28, len(udp), 17, 64) + a + b + udp, ({dst!r}, 0))
+else:
+    s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_RAW)
+    h = struct.pack('>BBHHHBBH4s4s', 0x45, 0, 30, 1, 0, 64, 17, 0, socket.inet_aton({src!r}), socket.inet_aton({dst!r}))
+    s.sendto(h + udp, ({dst!r}, 0))""")
+    out = rx.stdout.readline().strip()
+    rx.wait(5)
+    return out == "True"
+
+
+@pytest.mark.parametrize("src,spoof,dst", [(ATT4, SPOOF4, SRV4), (ATT6, SPOOF6, SRV6)], ids=["ipv4", "ipv6"])
+def test_spoofed_sources_are_counted_or_dropped_and_real_ones_pass(src, spoof, dst):
+    off = live()
+    assert off.status()["antispoof"] == "off" and "fib" not in kernel()
+    baseline = spoofed_arrives(spoof, dst)          # the system's own rp_filter may already drop IPv4
+    if ":" in dst:
+        assert baseline                             # Linux has no such check for IPv6, so this proves the test works
+    monitor = live(antispoof="monitor")
+    assert spoofed_arrives(spoof, dst) == baseline and monitor.backend.counters()["cs-antispoof"] >= 1
+    drop = live(antispoof="drop")
+    before = drop.backend.counters()["cs-antispoof"]
+    assert not spoofed_arrives(spoof, dst) and drop.backend.counters()["cs-antispoof"] > before
+    assert tcp_ok(dst) and udp_ok(dst) and ping_ok(dst)                 # real traffic is not affected
+    r = drop.add(Rule("BLOCK", src_ip=src), strict=True)                # and ordinary rules still work
+    assert state(drop, r) == "enforced" and not tcp_ok(dst)
+    sh("nft flush chain inet cognisecure cs_antispoof")                 # someone removes the check
+    drop.reconcile()
+    assert "fib" in kernel() and drop.drift_repairs == 1
+    live()                                                              # turned off again
+    assert "fib" not in kernel() and spoofed_arrives(spoof, dst) == baseline
+
+
+def test_antispoofing_exempts_management_and_stops_in_an_emergency():
+    fw = live(antispoof="drop", mgmt_cidrs=["fd99:2::77"])
+    assert spoofed_arrives(SPOOF6, SRV6)            # an exempt management address
+    assert not spoofed_arrives("fd99:2::78", SRV6)
+    fw.emergency_disable()
+    assert "fib" not in kernel() and spoofed_arrives("fd99:2::78", SRV6)
+    with pytest.raises(ValueError, match="NGFW_ANTISPOOF"):
+        live(antispoof="strict")
+
+
+def test_fail_open_limit_passes_extra_packets_when_nothing_reads_the_queue_fast_enough():
+    """With a full queue, the kernel drops packets, so extra packets must never enter it."""
+    from ngfw.dataplane.nfqueue import _setup_nft, build_queue_rules, overload_count
+    _setup_nft(build_queue_rules("forward", 7, 100))
+    assert overload_count() == 0
+    assert udp_echo_count(SRV4, 400) >= 395         # no program is listening, so ``bypass`` lets packets pass
+    assert overload_count() > 300                   # and those over the limit never tried the queue

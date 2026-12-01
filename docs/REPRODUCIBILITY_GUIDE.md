@@ -12,7 +12,7 @@ Set these first, using full paths:
 
 ```bash
 export DATA=/path/to/CogniSecure-datasets
-export IMAGE=cognisecure/ngfw:2.0.0-rc1
+export IMAGE=cognisecure/ngfw:2.0.0-rc2
 ```
 
 ## 1. Get the public captures

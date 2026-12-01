@@ -76,7 +76,7 @@ Use a folder **outside** the repository for the results:
 make image
 ```
 ```bash
-IMAGE=cognisecure/ngfw:2.0.0-rc1 python3 scripts/run_tests.py release-check --out /path/to/results
+IMAGE=cognisecure/ngfw:2.0.0-rc2 python3 scripts/run_tests.py release-check --out /path/to/results
 ```
 ```bash
 make release RESULTS=/path/to/results/summary.json

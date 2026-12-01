@@ -65,8 +65,8 @@ def replay(path: str) -> dict:
     packets, last, looks = 0, None, hasattr(eng, "observations")
     for p, ts, icmp in read(path):
         if icmp is not None and looks:
-            from ngfw.dataplane.packet import source
-            eng.icmp.update([source(icmp)])
+            from ngfw.dataplane.packet import icmp_requester
+            eng.icmp.update([s] if (s := icmp_requester(icmp)) else [])
         if p is not None:
             packets += 1
             eng.on_packet(p)

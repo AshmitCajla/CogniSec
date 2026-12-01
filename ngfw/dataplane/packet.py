@@ -119,8 +119,23 @@ def decode(b: bytes, ts: float = 0.0) -> tuple[Packet | None, str | None, int]:
         return Packet(ts, text(src), text(dst), (b[at] << 8) | b[at + 1], dport, "udp", size, payload=size - at - 8,
                       dns_query=dns_name(b[at + 8:size]) if dport == 53 else None), None, at + 8
     if proto == (_ICMP if version == 4 else _ICMP6):
-        return None, "icmp", 0
+        return None, "icmp", at
     return None, "other_protocol", 0
+
+
+_ICMP_REQUESTS = {4: (8, 13, 15, 17), 6: (128,)}        # echo, and IPv4's old timestamp/information/mask
+
+
+def icmp_requester(b: bytes) -> str | None:
+    """Who sent this ICMP *request*. None for anything else.
+
+    Replies and errors are never counted: the victim of a flood sends them, so counting them would
+    let an attacker get the victim rate-limited. IPv6 neighbour discovery is not counted either.
+    """
+    _, why, at = decode(b)
+    if why != "icmp" or not 20 <= at < len(b) or b[at] not in _ICMP_REQUESTS[b[0] >> 4]:
+        return None
+    return source(b)
 
 
 def source(b: bytes) -> str | None:

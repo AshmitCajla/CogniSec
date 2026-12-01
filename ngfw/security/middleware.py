@@ -15,6 +15,9 @@ from .auth import ROLE_RANK, authenticate, is_prod
 PROTECTED = ("/api", "/ws", "/metrics", "/docs", "/redoc", "/openapi.json")
 PUBLIC = {"/api/v1/auth/token"}
 COLLECTOR_PATHS = {"/api/v1/flows", "/api/v1/sensor/report"}
+# All that someone may use before setting up two-step sign-in, if they must have it
+MFA_SETUP_PATHS = {"/api/v1/auth/me", "/api/v1/auth/logout", "/api/v1/auth/mfa", "/api/v1/auth/mfa/setup",
+                   "/api/v1/auth/mfa/enable"}
 MAX_BODY = int(os.getenv("NGFW_MAX_BODY", str(8 * 1024 * 1024)))
 
 HEADERS = [
@@ -54,6 +57,8 @@ class AuthMiddleware:
             return await self._refuse(scope, receive, send, 401, "authentication required")
         if ROLE_RANK.get(p.role, -1) < ROLE_RANK["viewer"] and path not in COLLECTOR_PATHS:
             return await self._refuse(scope, receive, send, 403, "collector keys can only submit flows")
+        if p.must_set_up_mfa and path not in MFA_SETUP_PATHS:
+            return await self._refuse(scope, receive, send, 403, "set up two-step sign-in first")
         scope["cs_principal"] = p
         await self.app(scope, receive, send)
 

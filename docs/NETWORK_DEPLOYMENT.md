@@ -28,7 +28,7 @@ the router with your own rules. Devices that talk without crossing it are neithe
 
 ```bash
 docker compose -f docker-compose.gateway.yml build
-docker run --rm -it --network host --user "$(id -u):$(id -g)" -v "$PWD:/out" cognisecure/ngfw:2.0.0-rc1 \
+docker run --rm -it --network host --user "$(id -u):$(id -g)" -v "$PWD:/out" cognisecure/ngfw:2.0.0-rc2 \
   python -m ngfw.cli setup --docker --mode monitor --interface eth1 \
     --data /var/lib/cognisecure --no-user --env /out/.env
 docker compose -f docker-compose.gateway.yml run --rm cognisecure python -m ngfw.cli doctor

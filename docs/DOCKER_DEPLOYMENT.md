@@ -9,7 +9,7 @@ HTTPS. `make deployment-test` runs these steps automatically. See [TEST_REPORTS]
 ```bash
 docker compose -f docker-compose.prod.yml build
 
-docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD:/out" cognisecure/ngfw:2.0.0-rc1 \
+docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD:/out" cognisecure/ngfw:2.0.0-rc2 \
   python -m ngfw.cli setup --docker --mode monitor --data /data --no-user --env /out/.env
 ```
 

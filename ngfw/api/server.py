@@ -44,6 +44,7 @@ from ..maintenance import Maintenance, settings as maintenance_settings
 from ..models.flow_engine import bundled_model, load_engine
 from ..security.auth import (COOKIE, AuthError, Identity, auth_enabled, authenticate, check_password_policy,
                              current_principal, is_prod, require, require_ingest, set_identity, validate_startup)
+from ..security import mfa
 from ..security.middleware import AuthMiddleware, HardeningMiddleware
 from ..security.ratelimit import RateLimitMiddleware
 from .loadshed import LoadShedMiddleware
@@ -129,6 +130,7 @@ app = FastAPI(title="CogniSecure AI-NGFW API", version=__version__, lifespan=_li
 @app.exception_handler(RuleError)
 @app.exception_handler(AuthError)
 @app.exception_handler(PolicyError)
+@app.exception_handler(mfa.MfaError)
 async def _bad_request(_req, exc):
     return JSONResponse({"detail": str(exc)}, status_code=422)
 
@@ -763,6 +765,7 @@ def ready() -> JSONResponse:
 class TokenIn(BaseModel):
     username: str = Field(max_length=64)
     password: str = Field(max_length=256)
+    code: str | None = Field(None, max_length=32, description="authenticator or recovery code")
 
 
 def _identity() -> Identity:
@@ -785,10 +788,15 @@ def _note(by: str, action: str, detail: str, severity: str = "info") -> None:
 def token(t: TokenIn, request: Request, response: Response) -> dict:
     ident = _identity()
     who = request.client.host if request.client else "unknown"
-    role = ident.verify_user(t.username, t.password)
-    if not role:        # the same answer for a wrong password, unknown user or locked account
+    status, role, how = ident.sign_in(t.username, t.password, t.code)
+    if status == "mfa_needed":      # only ever sent after the right password
+        raise HTTPException(401, "enter the code from your authenticator app", headers={"X-MFA-Required": "1"})
+    if status != "ok":  # the same answer for a wrong password or code, unknown user or locked account
         _note(t.username, "LOGIN_FAILED", f"failed sign-in for {t.username!r} from {who}", "medium")
         raise HTTPException(401, "invalid credentials, or the account is temporarily locked")
+    if how == "recovery":
+        left = len(ident.mfa.record(t.username)["recovery"])
+        _note(t.username, "MFA_RECOVERY_USED", f"{t.username} used a recovery code; {left} left", "high")
     tok = ident.start_session(t.username, role)
     secure = os.getenv("NGFW_COOKIE_SECURE", "1" if is_prod() else "0") == "1"
     response.set_cookie(COOKIE, tok, max_age=ident.session_ttl, httponly=True, samesite="strict", secure=secure,
@@ -800,7 +808,7 @@ def token(t: TokenIn, request: Request, response: Response) -> dict:
 @app.get("/api/v1/auth/me", tags=["auth"])
 def me(principal=Depends(current_principal)) -> dict:
     return {"username": principal.subject, "role": principal.role, "kind": principal.kind,
-            "auth_enabled": auth_enabled(), "version": __version__,
+            "must_set_up_mfa": principal.must_set_up_mfa, "auth_enabled": auth_enabled(), "version": __version__,
             "environment": os.getenv("NGFW_ENV", "dev"), "simulator_allowed": simulator_allowed()}
 
 
@@ -813,9 +821,84 @@ def logout(response: Response, principal=Depends(current_principal)) -> dict:
     return {"signed_out": True}
 
 
+class CodeIn(BaseModel):
+    code: str = Field(max_length=32)
+
+
+class PasswordOnlyIn(BaseModel):
+    password: str = Field(max_length=256)
+
+
+class PasswordAndCodeIn(PasswordOnlyIn):
+    code: str = Field(max_length=32)
+
+
+def _local_user(p) -> Identity:
+    if p.kind != "user" or not p.session:
+        raise HTTPException(400, "only signed-in local users have two-step sign-in here")
+    return _identity()
+
+
+@app.get("/api/v1/auth/mfa", tags=["auth"])
+def mfa_status(principal=Depends(current_principal)) -> dict:
+    rec = _local_user(principal).mfa.record(principal.subject)
+    return {"enabled": rec is not None, "available": mfa.available(), "required": mfa.required_for(principal.role),
+            "recovery_codes_left": len(rec["recovery"]) if rec else None}
+
+
+@app.post("/api/v1/auth/mfa/setup", tags=["auth"])
+def mfa_setup(b: PasswordOnlyIn, principal=Depends(current_principal)) -> dict:
+    """Start setting it up. The password is needed, so a stolen session cannot add its own app."""
+    ident = _local_user(principal)
+    if ident.mfa.enabled(principal.subject):
+        raise HTTPException(409, "two-step sign-in is already on")
+    if ident.verify_user(principal.subject, b.password) is None:
+        raise HTTPException(403, "the password is incorrect")
+    return ident.mfa.begin(principal.subject)
+
+
+@app.post("/api/v1/auth/mfa/enable", tags=["auth"])
+def mfa_enable(b: CodeIn, principal=Depends(current_principal)) -> dict:
+    ident = _local_user(principal)
+    codes = ident.mfa.confirm(principal.subject, b.code.strip().replace(" ", ""))
+    if codes is None:
+        raise HTTPException(403, "that code is not right. Check your phone's clock, and try the next code")
+    ident.revoke_sessions(principal.subject, keep=principal.session)    # they signed in with only a password
+    _note(principal.subject, "MFA_ENABLE", f"{principal.subject} turned on two-step sign-in", "medium")
+    return {"enabled": True, "recovery_codes": codes}
+
+
+def _both_steps(principal, b: PasswordAndCodeIn) -> Identity:
+    ident = _local_user(principal)
+    if not ident.mfa.enabled(principal.subject):
+        raise HTTPException(409, "two-step sign-in is off")
+    if ident.verify_user(principal.subject, b.password, b.code) is None:
+        raise HTTPException(403, "the password or code is incorrect")
+    return ident
+
+
+@app.post("/api/v1/auth/mfa/recovery-codes", tags=["auth"])
+def mfa_recovery(b: PasswordAndCodeIn, principal=Depends(current_principal)) -> dict:
+    codes = _both_steps(principal, b).mfa.replace_recovery_codes(principal.subject)
+    _note(principal.subject, "MFA_RECOVERY_CODES", f"{principal.subject} replaced their recovery codes", "medium")
+    return {"recovery_codes": codes}
+
+
+@app.post("/api/v1/auth/mfa/disable", tags=["auth"])
+def mfa_disable(b: PasswordAndCodeIn, principal=Depends(current_principal)) -> dict:
+    if mfa.required_for(principal.role):
+        raise HTTPException(409, "your role must use two-step sign-in. To change phones, ask an administrator to reset it")
+    ident = _both_steps(principal, b)
+    ident.mfa.remove(principal.subject)
+    ident.revoke_sessions(principal.subject, keep=principal.session)
+    _note(principal.subject, "MFA_DISABLE", f"{principal.subject} turned off two-step sign-in", "high")
+    return {"enabled": False}
+
+
 class PasswordIn(BaseModel):
     current: str = Field(max_length=256)
     new: str = Field(max_length=256)
+    code: str | None = Field(None, max_length=32, description="needed if two-step sign-in is on")
 
 
 @app.post("/api/v1/auth/password", tags=["auth"])
@@ -823,8 +906,8 @@ def change_password(p: PasswordIn, principal=Depends(current_principal)) -> dict
     if principal.kind != "user" or not principal.session:
         raise HTTPException(400, "only signed-in local users have a password here")
     check_password_policy(principal.subject, p.new)
-    if not _identity().verify_user(principal.subject, p.current):
-        raise HTTPException(403, "current password is incorrect")
+    if not _identity().verify_user(principal.subject, p.current, p.code):
+        raise HTTPException(403, "the current password or two-step code is incorrect")
     _identity().set_password(principal.subject, p.new)
     _note(principal.subject, "PASSWORD_CHANGE", f"{principal.subject} changed their password", "medium")
     return {"changed": True, "note": "all sessions were signed out"}
@@ -841,6 +924,7 @@ class UserPatch(BaseModel):
     disabled: bool | None = None
     password: str | None = Field(None, max_length=256)
     unlock: bool = False
+    reset_mfa: bool = False
 
 
 @app.get("/api/v1/auth/users", tags=["auth"])
@@ -858,6 +942,8 @@ def add_user(u: UserIn, principal=Depends(require("admin"))) -> dict:
 @app.put("/api/v1/auth/users/{username}", tags=["auth"])
 def update_user(username: str, u: UserPatch, principal=Depends(require("admin"))) -> dict:
     ident = _identity()
+    if u.reset_mfa and username == principal.subject:
+        raise HTTPException(409, "another administrator must reset your two-step sign-in, or use the command line")
     if u.password is not None:
         check_password_policy(username, u.password)     # check everything before changing anything
     out = ident.update_user(username, u.role, u.disabled)
@@ -865,6 +951,8 @@ def update_user(username: str, u: UserPatch, principal=Depends(require("admin"))
         ident.set_password(username, u.password)
     if u.unlock:
         ident.unlock(username)
+    if u.reset_mfa:         # update_user has already ended their sessions
+        ident.mfa.remove(username)
     changed = [k for k, v in u.model_dump().items() if v not in (None, False) or k == "disabled" and v is False]
     _note(principal.subject, "USER_UPDATE", f"{principal.subject} changed {', '.join(changed)} of {username}", "medium")
     return out

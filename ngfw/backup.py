@@ -18,11 +18,11 @@ import tempfile
 import time
 
 from . import __version__
-from .audit import AuditLog
-from .state.store import SQLiteStore
+from .audit import AuditLog, segments
+from .state.store import RESTORING, SCHEMA, SQLiteStore
 
 NAME = re.compile(r"cognisecure-backup-\d{8}-\d{6}(-\d+)?(-scheduled)?\.tar\.gz")
-FILES = {"state.db", "audit.jsonl", "audit.jsonl.head", "policy.yaml"}
+FILES = re.compile(r"state\.db|audit\.jsonl(\.head|\.\d{6})?|policy\.yaml|MANIFEST\.json")
 MAX_MEMBER = 20 * 1024 ** 3
 
 
@@ -38,13 +38,14 @@ def create(store, audit: AuditLog, policy_path: str, out_dir: str, scheduled: bo
     stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
     with tempfile.TemporaryDirectory(dir=out_dir) as tmp:
         store.backup(os.path.join(tmp, "state.db"))
-        with audit._exclusive():            # the log and its head must match each other
-            for suffix in ("", ".head"):
-                if os.path.exists(audit.path + suffix):
-                    with open(audit.path + suffix, "rb") as src, \
-                            open(os.path.join(tmp, "audit.jsonl" + suffix), "wb") as dst:
-                        while chunk := src.read(1 << 20):
-                            dst.write(chunk)
+        with audit._exclusive():            # the log's files and its head must match each other
+            base = os.path.basename(audit.path)
+            closed = list(segments(audit.path).values())     # these never change again, so copy them afterwards
+            for path in (audit.path, audit.path + ".head"):
+                if os.path.exists(path):
+                    _copy(path, os.path.join(tmp, "audit.jsonl" + os.path.basename(path)[len(base):]))
+        for path in closed:
+            _copy(path, os.path.join(tmp, "audit.jsonl" + os.path.basename(path)[len(base):]))
         with open(policy_path, "rb") as src, open(os.path.join(tmp, "policy.yaml"), "wb") as dst:
             dst.write(src.read())
         names = sorted(os.listdir(tmp))
@@ -75,6 +76,15 @@ def create(store, audit: AuditLog, policy_path: str, out_dir: str, scheduled: bo
     return path
 
 
+def _copy(src: str, dst: str) -> None:
+    """Copy into a new private file, and make sure that it has reached the disk."""
+    with open(src, "rb") as a, open(os.open(dst, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "wb") as b:
+        while chunk := a.read(1 << 20):
+            b.write(chunk)
+        b.flush()
+        os.fsync(b.fileno())
+
+
 def _sha(path: str) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -88,7 +98,7 @@ def _extract(path: str, dest: str) -> dict:
     try:
         with tarfile.open(path, "r:gz") as tar:
             for m in tar:
-                if not m.isfile() or m.name not in FILES | {"MANIFEST.json"} or m.size > MAX_MEMBER \
+                if not m.isfile() or not FILES.fullmatch(m.name) or m.size > MAX_MEMBER \
                         or os.path.exists(os.path.join(dest, m.name)):
                     raise BackupError(f"unexpected item in the backup: {m.name[:80]!r}")
                 fd = os.open(os.path.join(dest, m.name), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -114,7 +124,7 @@ def _extract(path: str, dest: str) -> dict:
         raise BackupError(f"the database in the backup is damaged: {e}") from e
     finally:
         db.close()
-    if not ok or version != 1:
+    if not ok or not 1 <= version <= SCHEMA:    # an older schema is upgraded when it is next opened
         raise BackupError("the database in the backup is damaged or from an incompatible version")
     return manifest
 
@@ -128,39 +138,88 @@ def restore(path: str, state_path: str, audit_path: str, stamp: str | None = Non
     """Restore state and audit log. **Stop CogniSecure first.**
 
     Everything is checked before anything changes, and current files are renamed, not deleted.
+    If it is interrupted while files are being swapped, a marker stops CogniSecure from starting
+    (perhaps with an empty database) until a restore has finished. Running it again is safe.
     Restoring never reduces safety: an emergency stop that is on now (or cannot be read) stays on,
     and every sign-in, access session and JIT grant ends, so revoked access cannot come back.
     The policy in the archive is for reference and is not applied automatically.
     """
     stamp = stamp or time.strftime("%Y%m%d-%H%M%S", time.gmtime())
-    targets = {"state.db": state_path, "audit.jsonl": audit_path, "audit.jsonl.head": audit_path + ".head"}
+    marker = state_path + RESTORING
     for p in (state_path, audit_path):
         os.makedirs(os.path.dirname(os.path.abspath(p)), exist_ok=True)
     # extract beside the target, so the final renames are atomic on one filesystem
     with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(state_path))) as tmp:
         manifest = _extract(path, tmp)
-        stopped = _emergency_stop_on(state_path)
+        stopped = _marker_says_stopped(marker) or _emergency_stop_on(state_path)
         _make_safe(os.path.join(tmp, "state.db"), stopped)
         staged = []
-        for name, target in targets.items():
-            src = os.path.join(tmp, name)
-            if os.path.exists(src):
-                part = f"{target}.restoring"
-                with open(src, "rb") as a, \
-                        open(os.open(part, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "wb") as b:
-                    while chunk := a.read(1 << 20):
-                        b.write(chunk)
-                staged.append((part, target))
+        for name in sorted(manifest["files"], reverse=True):
+            if name != "policy.yaml":
+                target = state_path if name == "state.db" else audit_path + name[len("audit.jsonl"):]
+                _copy(os.path.join(tmp, name), f"{target}.restoring")
+                staged.append((f"{target}.restoring", target))
+        # From here until the marker is removed, CogniSecure will not start.
+        _write_marker(marker, stopped)
         kept = []
-        # old WAL files must never be applied to the restored database
-        for old in (state_path, state_path + "-wal", state_path + "-shm", audit_path, audit_path + ".head"):
+        # Old WAL files must never be applied to the restored database, and old log files must not
+        # be mixed with restored ones.
+        for old in (state_path, state_path + "-wal", state_path + "-shm", audit_path, audit_path + ".head",
+                    *segments(audit_path).values()):
             if os.path.exists(old):
-                os.rename(old, f"{old}.before-restore-{stamp}")
-                kept.append(f"{old}.before-restore-{stamp}")
+                aside = _unused(f"{old}.before-restore-{stamp}")
+                os.rename(old, aside)
+                kept.append(aside)
         for part, target in staged:
             os.rename(part, target)
+        for p in (state_path, audit_path):
+            _sync_folder(p)
+        os.unlink(marker)
+        _sync_folder(marker)
     return {"restored": [t for _, t in staged], "previous_files": kept, "backup": manifest,
             "emergency_stop": stopped}
+
+
+def _unused(path: str) -> str:
+    """Never overwrite anything kept earlier."""
+    return next(p for p in (path, *(f"{path}-{i}" for i in range(1, 10_000))) if not os.path.exists(p))
+
+
+def _sync_folder(path: str) -> None:
+    fd = os.open(os.path.dirname(os.path.abspath(path)), os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _marker_says_stopped(marker: str) -> bool:
+    """Whether the stop was on before an interrupted restore. If that cannot be read, it was."""
+    if not os.path.exists(marker):
+        return False
+    try:
+        with open(marker) as f:
+            return json.load(f)["stopped"] is not False
+    except (OSError, ValueError, KeyError, TypeError):
+        return True
+
+
+def stop_during_restore(state_path: str) -> bool:
+    """Record an emergency stop while the database cannot be opened. False if no restore is unfinished."""
+    marker = state_path + RESTORING
+    if not os.path.exists(marker):
+        return False
+    _write_marker(marker, True)
+    return True
+
+
+def _write_marker(marker: str, stopped: bool) -> None:
+    with open(os.open(marker + ".tmp", os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w") as f:
+        json.dump({"stopped": stopped, "written": time.time()}, f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(marker + ".tmp", marker)
+    _sync_folder(marker)
 
 
 def _emergency_stop_on(state_path: str) -> bool:
@@ -184,7 +243,7 @@ def _make_safe(db_path: str, stopped: bool) -> None:
     try:
         db.execute("PRAGMA journal_mode=DELETE")    # no side files: only state.db is installed
         with db:
-            db.execute("DELETE FROM kv WHERE ns IN ('sessions', 'zt_sessions', 'zt_grants')")
+            db.execute("DELETE FROM kv WHERE ns IN ('sessions', 'zt_sessions', 'zt_grants', 'mfa_pending')")
             if stopped:
                 db.execute("INSERT INTO kv VALUES ('settings', 'enforcement', ?, NULL) "
                            "ON CONFLICT(ns, k) DO UPDATE SET v=excluded.v, exp=NULL", (json.dumps({"suspended": True}),))

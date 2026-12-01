@@ -8,7 +8,9 @@
 * Browsers use an HttpOnly, SameSite=Strict cookie. Changes made with it also need the
   ``X-CogniSecure`` header, which another website cannot send without a CORS grant.
 * API keys for machines are hashed at rest. ``collector`` keys can submit flows and nothing else.
-* Accounts lock after repeated failures. Passwords use bcrypt.
+* Accounts lock after repeated failures, including wrong two-step codes. Passwords use bcrypt.
+* Two-step sign-in (:mod:`ngfw.security.mfa`) can be required for administrators or everyone.
+  Until someone who needs it sets it up, their session can do nothing else.
 * External OIDC tokens are accepted when ``OIDC_JWKS_URL``, ``OIDC_ISSUER`` and
   ``OIDC_AUDIENCE`` are all set.
 
@@ -18,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import os
 import re
 import secrets
@@ -31,6 +34,8 @@ from fastapi import Depends, HTTPException
 from starlette.requests import HTTPConnection
 
 from ..state.store import MemoryStore
+from . import mfa as mfa_module
+from .mfa import Mfa, MfaError
 
 ROLES = ["viewer", "analyst", "admin"]
 KEY_ROLES = ["collector", *ROLES]
@@ -71,7 +76,7 @@ def auth_enabled() -> bool:
 
 def validate_startup() -> list[str]:
     """Fatal misconfigurations. Empty means OK. Local development without enforcement is exempt."""
-    problems: list[str] = []
+    problems: list[str] = list(mfa_module.problems())
     if live_enforcement():
         if os.getenv("AUTH_DISABLED") == "1":
             problems.append("AUTH_DISABLED=1 is not allowed while enforcing real firewall rules.")
@@ -138,6 +143,7 @@ class Principal:
     role: str
     kind: str = "user"  # user | service | oidc
     session: str | None = None
+    must_set_up_mfa: bool = False       # this session may only set up two-step sign-in
 
 
 class Identity:
@@ -147,7 +153,9 @@ class Identity:
         self.store = store if store is not None else MemoryStore()
         self.session_ttl = int(os.getenv("NGFW_SESSION_TTL", "28800"))
         self.idle_ttl = int(os.getenv("NGFW_SESSION_IDLE", "1800"))
+        self.max_sessions = max(1, int(os.getenv("NGFW_MAX_SESSIONS", "10")))
         self.lock = threading.RLock()
+        self.mfa = Mfa(self.store, self.lock)
         seed = os.getenv("BOOTSTRAP_ADMIN")  # "user:password"
         if seed and ":" in seed:
             u, p = seed.split(":", 1)
@@ -173,7 +181,7 @@ class Identity:
     def users(self) -> list[dict]:
         now = time.time()
         return sorted(({"username": u["username"], "role": u["role"], "disabled": u.get("disabled", False),
-                        "created": u.get("created"),
+                        "created": u.get("created"), "mfa": self.mfa.enabled(u["username"]),
                         "locked": self._lock_until(u["username"]) > now} for u in self.store.hvals("users")),
                       key=lambda u: u["username"])
 
@@ -209,6 +217,7 @@ class Identity:
             if self._user(username)["role"] == "admin":
                 self._keep_an_admin(username)
             self.store.hdel("users", username)
+            self.mfa.remove(username)       # a new account with this name must not inherit it
         self.revoke_sessions(username)
 
     def set_password(self, username: str, password: str) -> None:
@@ -232,25 +241,53 @@ class Identity:
     def unlock(self, username: str) -> None:
         self.store.hdel("login_failures", self._lock_key(username))
 
-    def verify_user(self, username: str, password: str) -> str | None:
-        """Return the role if the password is right and the account is usable."""
+    def verify_user(self, username: str, password: str, code: str | None = None) -> str | None:
+        """Return the role if everything that this account needs to sign in is right."""
+        status, role, _ = self.sign_in(username, password, code)
+        return role if status == "ok" else None
+
+    def sign_in(self, username: str, password: str, code: str | None = None) -> tuple[str, str | None, str | None]:
+        """(status, role, how the second step was done). Status is ok, mfa_needed or refused.
+
+        ``mfa_needed`` is returned only after the right password. The failure count is cleared only
+        when *every* step is right. Otherwise someone who knows the password could reset it between
+        guesses, and keep guessing codes.
+        """
         if self._lock_until(username) > time.time():
-            return None
+            return "refused", None, None
         rec = self.store.hget("users", username)
         ok = _pwd.verify(password, rec["hash"] if rec else _DUMMY_HASH)
         if rec and ok and not rec.get("disabled"):
-            self.unlock(username)
-            return rec["role"]
+            if not self.mfa.enabled(username):
+                self.unlock(username)
+                return "ok", rec["role"], None
+            if not code:
+                return "mfa_needed", None, None
+            try:
+                how = self.mfa.verify(username, code)
+            except MfaError as e:       # fail closed: an unreadable secret is never skipped
+                logging.getLogger("ngfw.auth").critical("two-step sign-in for %s cannot be checked: %s", username, e)
+                how = None
+            if how:
+                self.unlock(username)
+                return "ok", rec["role"], how
+        self._failed(username)
+        return "refused", None, None
+
+    def _failed(self, username: str) -> None:
         with self.lock:
             key = self._lock_key(username)
             n = (self.store.hget("login_failures", key) or {}).get("n", 0) + 1
             until = time.time() + LOCK_SECONDS if n >= MAX_FAILURES else 0
             self.store.hset("login_failures", key, {"n": n, "until": until}, ttl=LOCK_SECONDS)
-        return None
 
     # -- sessions -----------------------------------------------------------------------
     def start_session(self, username: str, role: str) -> str:
         sid, now = secrets.token_urlsafe(24), time.time()
+        with self.lock:         # end the oldest sessions if this user has too many
+            mine = sorted((s for s in self.store.hvals("sessions") if s["user"] == username), key=lambda s: s["created"])
+            for old in mine[:max(0, len(mine) - self.max_sessions + 1)]:
+                self.store.hdel("sessions", old["id"])
         self.store.hset("sessions", sid, {"id": sid, "user": username, "created": now, "seen": now},
                         ttl=self.session_ttl)
         return make_token(username, role, self.session_ttl, sid)
@@ -267,7 +304,8 @@ class Identity:
         user = self.store.hget("users", s["user"])
         if not user or user.get("disabled") or user["role"] not in ROLE_RANK:
             return None
-        return Principal(s["user"], user["role"], "user", sid)
+        return Principal(s["user"], user["role"], "user", sid,
+                         must_set_up_mfa=mfa_module.required_for(user["role"]) and not self.mfa.enabled(s["user"]))
 
     def touch(self, sid: str) -> None:
         """Record activity (at most once a minute) without reviving a session revoked meanwhile."""
@@ -281,9 +319,9 @@ class Identity:
         with self.lock:
             self.store.hdel("sessions", sid)
 
-    def revoke_sessions(self, username: str) -> int:
+    def revoke_sessions(self, username: str, keep: str | None = None) -> int:
         with self.lock:
-            mine = [s["id"] for s in self.store.hvals("sessions") if s["user"] == username]
+            mine = [s["id"] for s in self.store.hvals("sessions") if s["user"] == username and s["id"] != keep]
             for sid in mine:
                 self.store.hdel("sessions", sid)
         return len(mine)

@@ -10,8 +10,14 @@ def test_each_role_on_every_route(api):
     """A change needs analyst or admin. Collectors reach only flow ingest and their own reports."""
     api.no_limits()
     own = {"/api/v1/auth/logout", "/api/v1/auth/password"}      # self-service for any signed-in user
+    mfa = {f"/api/v1/auth/mfa/{x}" for x in ("setup", "enable", "disable", "recovery-codes")}   # also, but not for keys
+    assert mfa <= {p for _, p in endpoints(api.app)}
     for m, p in endpoints(api.app):
         if p in PUBLIC or p in own:
+            continue
+        if p in mfa:
+            assert call(api, m, p, headers=api.tok["collector"]).status_code == 403, (m, p)
+            assert call(api, m, p).status_code == 401, (m, p)
             continue
         if p not in ("/api/v1/flows", "/api/v1/sensor/report"):
             assert call(api, m, p, headers=api.tok["collector"]).status_code == 403, (m, p)

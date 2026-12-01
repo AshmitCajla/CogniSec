@@ -18,7 +18,7 @@ import time
 from collections import Counter
 
 from ..dataplane.flowtracker import FlowTracker
-from ..dataplane.packet import CaptureError, decode_frame, read_capture, source
+from ..dataplane.packet import CaptureError, decode_frame, icmp_requester, read_capture
 from ..dataplane.sender import Sender
 
 log = logging.getLogger("ngfw.capture")
@@ -74,12 +74,14 @@ def run() -> int:
                 seen["packets"] += 1
                 if p is None:
                     seen[f"uninspected_{why}"] += 1
-                    if why == "icmp":
+                    if why == "icmp" and (sender_ip := icmp_requester(ip)):
                         with lock:
-                            icmp.update([source(ip)])
-                    if packets >= 1000 and parsed == 0:     # never sit blind while looking healthy
-                        log.critical("none of %d packets could be read; stopping", packets)
-                        break
+                            icmp[sender_ip] += 1
+                    # Warn, but never stop: anyone could send 1,000 pings or ARP packets to a quiet
+                    # network. A capture format that we cannot read raises CaptureError instead.
+                    if packets == 1000 and parsed == 0:
+                        log.warning("the first %d packets had no TCP or UDP: %s. Check that this is the right "
+                                    "interface", packets, dict(seen))
                     continue
                 parsed += 1
                 with lock:

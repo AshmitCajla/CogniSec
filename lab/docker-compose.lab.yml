@@ -2,7 +2,7 @@
 # Neither network can reach the internet or your LAN. Start it with ./lab/up.sh.
 services:
   sensor:
-    image: cognisecure/ngfw:2.0.0-rc1
+    image: cognisecure/ngfw:2.0.0-rc2
     container_name: cs-sensor
     user: "0:0"
     cap_drop: [ALL]

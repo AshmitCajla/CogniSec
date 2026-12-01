@@ -5,6 +5,7 @@
     python -m ngfw.cli doctor             deployment readiness report
     python -m ngfw.cli create-user        add a console user
     python -m ngfw.cli reset-password     set a password, unlock and enable the account
+    python -m ngfw.cli reset-mfa          remove someone's two-step sign-in (a lost phone)
     python -m ngfw.cli audit-verify       check the audit log for tampering
     python -m ngfw.cli backup | restore   save or recover state and the audit log
     python -m ngfw.cli emergency-stop     remove all CogniSecure firewall rules now
@@ -106,6 +107,9 @@ def build_config(mode: str, mgmt: str, data_dir: str, protected: str = "", autom
         "JWT_SECRET": secrets.token_hex(32),
         "NGFW_AUDIT_KEY": secrets.token_hex(32),
         "NGFW_METRICS_TOKEN": secrets.token_hex(16),
+        "NGFW_MFA_KEY": secrets.token_hex(32),
+        # Real deployments make administrators set up two-step sign-in the first time they sign in.
+        "NGFW_REQUIRE_MFA": "off" if mode == "demo" else "admin",
     }
     if live:
         cfg["NGFW_FW_MODE"] = "host" if mode == "host" else "forward"
@@ -198,6 +202,13 @@ def checks() -> list[tuple[str, str, str]]:
         out.append(("FAIL", "State storage", str(e)))
 
     audit = os.getenv("NGFW_AUDIT")
+    from .audit import max_bytes
+    try:
+        size = max_bytes()
+        add(bool(size), "Audit log rotation", f"a new file every {size / 1e6:g} MB" if size
+            else "off, so the file grows without limit", "WARN")
+    except ValueError as e:
+        add(False, "Audit log rotation", str(e))
     if audit and os.path.exists(audit):
         from .audit import AuditLog
         v = AuditLog.verify(audit)
@@ -440,18 +451,35 @@ def cmd_reset_password(a) -> int:
     return 0
 
 
+def cmd_reset_mfa(a) -> int:
+    load_env(a.env)
+    from .security.auth import AuthError, Identity
+    ident = Identity(_store())
+    if not ident.store.hget("users", a.username):
+        raise AuthError("no such user")
+    had = ident.mfa.remove(a.username)
+    ident.revoke_sessions(a.username)
+    _audit("MFA_RESET", f"reset two-step sign-in for {a.username} from the command line")
+    print(f"Two-step sign-in for {a.username} {'was reset' if had else 'was not on'}. They have been signed out everywhere.")
+    return 0
+
+
 def cmd_audit_verify(a) -> int:
     load_env(a.env)
     from .audit import AuditLog
     path = a.file or os.getenv("NGFW_AUDIT")
-    if not path or not os.path.exists(path):
+    from .audit import segments
+    if not path or not os.path.isdir(os.path.dirname(path) or ".") or not (os.path.exists(path) or segments(path)):
         raise SetupError("audit log not found. Pass --env or --file")
-    v = AuditLog.verify(path)
+    v = AuditLog.verify(path, partial=getattr(a, "partial", False))
     if v["valid"]:
         print(f"OK: {v['records_checked']} records intact" + ("" if v["keyed"] else " (no key is set, so a full rewrite "
                                                              "would not be detected)"))
+        if not v["complete"]:
+            print("NOT COMPLETE. These earlier files were not here, so they were not checked: "
+                  + ", ".join(f"{os.path.basename(path)}.{i:06d}" for i in v["missing_files"]))
         return 0
-    print(f"FAILED{' at record ' + str(v['broken_at_line']) if v['broken_at_line'] else ''}: {v['reason']}")
+    print(f"FAILED in {v['file']}{' at record ' + str(v['broken_at_line']) if v['broken_at_line'] else ''}: {v['reason']}")
     return 1
 
 
@@ -466,7 +494,8 @@ def cmd_backup(a) -> int:
     path = backup.create(_store(), AuditLog(audit), os.getenv("NGFW_POLICY", os.path.join(ROOT, "config", "policy.yaml")),
                          out)
     print(f"Created and verified {path}\nThe .env file is NOT included. Keep a copy somewhere safe: without its "
-          "NGFW_AUDIT_KEY, restored audit records cannot be verified.")
+          "NGFW_AUDIT_KEY, restored audit records cannot be verified, and without its NGFW_MFA_KEY, "
+          "authenticator codes will not work.")
     return 0
 
 
@@ -507,7 +536,12 @@ def cmd_emergency_stop(a) -> int:
 
     def save() -> None:
         nonlocal saved
-        _store().hset("settings", "enforcement", {"suspended": True})
+        state = os.getenv("NGFW_STATE_PATH", "")
+        from .backup import stop_during_restore
+        if os.getenv("NGFW_STATE") == "sqlite" and state and stop_during_restore(state):
+            print("A restore was interrupted. The stop was recorded, and will be on when the restore has finished.")
+        else:
+            _store().hset("settings", "enforcement", {"suspended": True})
         saved = True
 
     def clear() -> None:
@@ -597,10 +631,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("username")
     p.add_argument("--role", default="admin", choices=["viewer", "analyst", "admin"])
     p.add_argument("--password-stdin", action="store_true")
+    p = command("reset-mfa", cmd_reset_mfa, "remove someone's two-step sign-in, for example if they lost their phone")
+    p.add_argument("username")
     p = command("reset-password", cmd_reset_password, "set a password, unlock and enable the account")
     p.add_argument("username")
     p.add_argument("--password-stdin", action="store_true")
     p = command("audit-verify", cmd_audit_verify, "check the audit log for tampering")
+    p.add_argument("--partial", action="store_true", help="check the rest if older files were archived")
     p.add_argument("--file")
     p = command("backup", cmd_backup, "back up state and the audit log")
     p.add_argument("--out", help="destination folder")

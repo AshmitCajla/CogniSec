@@ -1,7 +1,7 @@
 # Production monitoring with HTTPS: analyses flows from collectors and never enforces.
 # To watch a real interface or enforce rules, use docker-compose.gateway.yml (Linux only).
 #   docker compose -f docker-compose.prod.yml build
-#   docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD:/out" cognisecure/ngfw:2.0.0-rc1 \
+#   docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD:/out" cognisecure/ngfw:2.0.0-rc2 \
 #     python -m ngfw.cli setup --docker --mode monitor --data /data --no-user --env /out/.env
 #   docker compose -f docker-compose.prod.yml run --rm api python -m ngfw.cli create-user admin
 #   SITE_ADDRESS=ngfw.example.com docker compose -f docker-compose.prod.yml up -d
@@ -12,7 +12,7 @@ services:
   api:
     logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
     build: .
-    image: cognisecure/ngfw:2.0.0-rc1
+    image: cognisecure/ngfw:2.0.0-rc2
     env_file: [.env]
     environment:
       NGFW_BIND: 0.0.0.0              # reachable only on the internal network below

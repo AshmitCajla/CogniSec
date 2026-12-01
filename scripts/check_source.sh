@@ -15,7 +15,7 @@ no_clutter() { # nothing that belongs outside the repository
 no_paths() { local s; s=$(git grep -nIE '/Users/[A-Za-z]|/home/[a-z]+/' -- . ':!docs/research/evidence' ':!scripts/check_source.sh' | grep -vE '/home/(app|user)/'); echo "$s"; [ -z "$s" ]; }
 imports() { # compile and import every module, from a fresh clone, in the product image
   git clone -q --no-hardlinks "$ROOT" "$T/clone" &&
-  docker run --rm --network none --tmpfs /tmp -v "$T/clone:/src:ro" -w /src "${PRODUCT:-cognisecure/ngfw:2.0.0-rc1}" python -W ignore -c "
+  docker run --rm --network none --tmpfs /tmp -v "$T/clone:/src:ro" -w /src "${PRODUCT:-cognisecure/ngfw:2.0.0-rc2}" python -W ignore -c "
 import importlib, pkgutil, sys
 sys.path.insert(0, '/src')
 import ngfw

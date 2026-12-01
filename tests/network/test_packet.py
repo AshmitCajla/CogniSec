@@ -238,3 +238,63 @@ def test_the_product_does_not_contain_or_load_scapy():
             "import ngfw.capture.live, ngfw.capture.pcap_flows, ngfw.dataplane.nfqueue, ngfw.api.server")
     r = subprocess.run([sys.executable, "-W", "ignore", "-c", code], cwd=root, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+@pytest.mark.parametrize("version", [4, 6])
+def test_only_icmp_requests_count_never_replies_or_errors(version):
+    """The victim of a ping flood sends as many replies. Counting them got the victim rate-limited."""
+    from ngfw.dataplane.packet import icmp_requester
+    counted = set()
+    for kind in range(256):
+        body = bytes([kind, 0, 0, 0, 0, 1, 0, 1]) + b"x" * 8
+        if version == 4:
+            raw = bytes([0x45, 0]) + (20 + len(body)).to_bytes(2, "big") + bytes(4) + bytes([64, 1, 0, 0]) \
+                + bytes([10, 0, 0, 1, 10, 0, 0, 2]) + body
+        else:
+            raw = bytes([0x60, 0, 0, 0]) + len(body).to_bytes(2, "big") + bytes([58, 64]) \
+                + bytes(15) + b"\x01" + bytes(15) + b"\x02" + body
+        assert decode(raw)[1] == "icmp"
+        if (who := icmp_requester(raw)) is not None:
+            assert who == ("10.0.0.1" if version == 4 else "::1")
+            counted.add(kind)
+        for cut in range(len(raw)):
+            icmp_requester(raw[:cut])       # cut short: must not raise
+    assert counted == ({8, 13, 15, 17} if version == 4 else {128})
+
+
+@pytest.mark.parametrize("kind", ["ping", "arp", "malformed"])
+def test_a_flood_with_no_tcp_or_udp_cannot_stop_the_passive_sensor(kind, monkeypatch, tmp_path):
+    """1,000 pings before any other traffic used to stop the sensor, and the whole service with it."""
+    import subprocess
+
+    from ngfw.capture import live
+    body = bytes([8, 0, 0, 0, 0, 1, 0, 1])
+    ip = bytes([0x45, 0, 0, 28]) + bytes(4) + bytes([64, 1, 0, 0, 10, 0, 0, 1, 10, 0, 0, 2]) + body
+    frame = bytes(12) + {"ping": b"\x08\x00" + ip, "arp": b"\x08\x06" + bytes(28), "malformed": b"\x08\x00\x41" + bytes(30)}[kind]
+    with open(tmp_path / "flood.pcap", "wb") as f:
+        f.write(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
+        for _ in range(3000):
+            f.write(struct.pack("<IIII", 1, 0, len(frame), len(frame)) + frame)
+    stats = {}
+
+    class NoSender:
+        def __init__(self, url, name, stats):
+            self.stats = stats
+
+        def __call__(self, flow):
+            pass
+
+        def observe(self, seen):
+            pass
+
+        def close(self):
+            stats.update(self.stats())
+
+    real = subprocess.Popen
+    monkeypatch.setattr(live, "Sender", NoSender)
+    monkeypatch.setattr(live.signal, "signal", lambda *a: None)
+    monkeypatch.setattr(live.subprocess, "Popen", lambda *a, **k: real(["cat", str(tmp_path / "flood.pcap")], **k))
+    monkeypatch.setenv("NGFW_INLINE_ML_POST", "http://127.0.0.1:9/")
+    monkeypatch.setenv("CAP_IFACE", "lo")
+    live.run()
+    assert stats["packets"] == 3000         # it read all of them, not only the first 1,000

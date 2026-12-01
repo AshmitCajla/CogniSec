@@ -29,7 +29,7 @@ import threading
 import time
 from collections import Counter
 
-from .packet import decode, source
+from .packet import decode, icmp_requester
 
 log = logging.getLogger("ngfw.dataplane")
 
@@ -172,9 +172,9 @@ def run(queue_num: int = 0, mode: str | None = None) -> None:  # pragma: no cove
             m, why, _ = decode(raw, time.time())
             if m is None:           # not inspected: address rules still apply in the kernel
                 uninspected[why] += 1
-                if why == "icmp":
+                if why == "icmp" and (sender_ip := icmp_requester(raw)):
                     with lock:
-                        engine.icmp.update([source(raw)])
+                        engine.icmp[sender_ip] += 1
                 pkt.accept()
                 return
             with lock:

@@ -24,7 +24,7 @@ It uses only the Linux kernel's own facilities — `hostapd` (the AP/authenticat
   iw list | grep -A10 "Supported interface modes" | grep -w AP      # must list "* AP"
   ```
 - Packages: `sudo apt install -y hostapd dnsmasq iw nftables docker.io`
-- A built image: `docker build -t cognisecure/ngfw:2.0.0-rc1 .`
+- A built image: `docker build -t cognisecure/ngfw:2.0.0-rc2 .`
 
 ## Bring it up
 ```bash
