@@ -4,11 +4,12 @@
 
 | Included | Not included |
 |---|---|
-| Rules, trust, users, API keys (as hashes), approvals, Zero Trust state, behaviour baselines | **`.env` and its secrets. Back these up separately** |
-| The audit log and its `.head` file | The model and application (part of the release) |
+| Rules, trust, users, two-step secrets (encrypted), API keys (as hashes), approvals, responses and tickets, Zero Trust state, behaviour baselines | **`.env` and its secrets. Back these up separately** |
+| The audit log (every file) and its `.head` file | The model and application (part of the release) |
 | The policy, for reference | Caddy certificates, and Prometheus and Grafana data |
 
-Without the matching `NGFW_AUDIT_KEY`, a restored audit log **cannot be verified**. Backups contain
+Without the matching `NGFW_AUDIT_KEY`, a restored audit log **cannot be verified**. Without `NGFW_MFA_KEY`,
+authenticator codes do not work, although recovery codes do. Backups contain
 password hashes and are **not encrypted**. Encrypt them before storing them elsewhere.
 
 Built-in backup supports SQLite. If you use Redis, back it up with its own tools.
@@ -60,13 +61,18 @@ For the gateway, use `docker-compose.gateway.yml`, the service name `cognisecure
 `/var/lib/cognisecure/backups`.
 
 **When enforcing, review the rules first.** Starting the service applies the rules in the backup, which
-may be out of date. To start with enforcement off, run `emergency-stop` after restoring and **before**
+may be out of date. A restore can also bring back recovery codes that have been used since the backup, so ask people
+to make new ones. To start with enforcement off, run `emergency-stop` after restoring and **before**
 starting. Check the rules in the console, then resume. Restoring also brings back old passwords, users
 and API keys, so revoke any that should no longer work.
 
 **What a restore never brings back.** Everyone is signed out, and all access sessions and temporary
 grants end, so ended access cannot return. If the emergency stop is on, or its current state cannot
 be read, **it stays on**. An administrator must resume enforcement.
+
+**If a restore is interrupted,** CogniSecure refuses to start, because it might otherwise start with an empty
+database and no rules. **Run the restore again.** The previous files are kept. An emergency stop pressed
+in between is remembered.
 
 To undo a restore, stop the service and rename the `.before-restore-…` files back to their original
 names. First move aside the restored database, along with any new `-wal` and `-shm` files beside it.
@@ -86,5 +92,8 @@ You lose any changes made since the last backup.
 Automated tests cover creating and restoring a backup after data changed, keeping the previous files, and
 refusing damaged, truncated or malicious archives without changing anything. They also cover scheduling, deleting old scheduled backups, failed
 backups, a full disk, keeping the emergency stop, ending access, and creating backups in the production
-container. The Docker restore commands above, restoring to a different
-machine, large data sets and Redis were **not** tested.
+container. Restores were killed at every file step, and each one was either complete or refused until it was run
+again. A live gateway was restored into a separate installation, in different folders of the **same
+container**. Its users, two-step sign-in, audit log and real blocking all worked. **Restoring to a different machine is BLOCKED:** see
+[validation/README](../validation/README.md#7-recovery-on-another-machine). The Docker restore commands
+above, large data sets and Redis were **not** tested.

@@ -116,6 +116,7 @@ firewall option, high availability or automatic failover.
 | Failure | Existing blocks | New attacks | What you see |
 |---|---|---|---|
 | Service stopped or crashed | Stay, **but cannot expire** | **Not detected** | `/readyz` fails; `CogniSecureDown` alert |
+| Inline sensor overloaded | Stay, and still apply to every packet | **Packets over the limit are not inspected**, and scans and SYN floods can be missed | `SENSOR_OVERLOADED` in the audit log; `SensorOverloaded` alert |
 | Sensor crashed | Stay | Not detected until restart | The whole service stops, and Docker restarts it |
 | API slow or unreachable from the sensor | Stay | Fast inline rules still work. Up to 20,000 flows wait in memory | *Flows lost* and a high-severity audit record if any are lost |
 | AI failed | Stay | Rules still work | *Uninspected* alerts; `ModelErrors` alert |
@@ -123,6 +124,7 @@ firewall option, high availability or automatic failover.
 | Model file altered or missing | Stay, but cannot expire | **Not detected** | Altered: the service will not start. Missing: the API starts but is not ready |
 | A rule cannot be applied | The last good rules stay | That rule is **not** enforced | The rule shows *failed*, with an audit record. Retried every 2 seconds |
 | Database or Redis unavailable | The last known rules stay | New rules apply, and are saved later. Access decisions fail | Unhealthy status |
+| Restore interrupted | Stay, but cannot expire | **Not detected** | The service will not start until the restore has finished |
 | Database damaged at startup | Stay, but cannot expire | **Not detected** | The service will not start, rather than start with no users, rules or emergency stop |
 | Disk full | Stay | Detected. Audit records wait in memory, but **are lost if you restart before freeing space** | `/readyz` fails; critical log message |
 | Scheduled backup failed | Not affected | Not affected | `/readyz` fails; high-severity audit record. Nothing is deleted |

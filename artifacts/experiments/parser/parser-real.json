@@ -1,0 +1,26 @@
+{
+ "packets": 1156817,
+ "different": 0,
+ "kinds_of_difference": {},
+ "examples": [],
+ "packet_kinds": {
+  "not_ip": 132,
+  "icmp": 26,
+  "udp": 83084,
+  "tcp": 1073575
+ },
+ "our_parse_seconds": 3.2,
+ "reference_classify_seconds_excluding_scapy_parsing": 10.0,
+ "files": [
+  {
+   "file": "2017-04-30_win-normal.pcap",
+   "sha256": "c78a00728f115ab8fc495fd395894c43fd90cb61054eb9ef4f2d024658d5ffc5",
+   "packets": 402724
+  },
+  {
+   "file": "2017_04_30-normal.pcap",
+   "sha256": "41573eaf8775540e059e79bac4a683df02755f051646b54d368bdc5ea2390823",
+   "packets": 754093
+  }
+ ]
+}

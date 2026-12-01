@@ -37,20 +37,25 @@ NGFW_API_KEY=<key> python -m ngfw.capture.pcap_flows capture.pcap \
 
 With a private certificate authority, also set `SSL_CERT_FILE` to its root certificate.
 
-## Metrics (optional)
+## Metrics and alerts
 
-Set `GRAFANA_PASSWORD` (12 or more characters) and create the token file. Containers must be able to
-read it, so keep it in a folder that other users cannot open:
+Optional. Set `GRAFANA_PASSWORD` (12 or more characters), create the token file, and put your webhook's full
+address in `alert-webhook-url`. Containers must be able to read both, so keep them in a folder that
+other users cannot open:
 
 ```bash
 chmod 700 . && grep '^NGFW_METRICS_TOKEN=' .env | cut -d= -f2 | tr -d '\n' > metrics-token
-chmod 644 metrics-token
+echo 'https://alerts.example.com/your/webhook' > alert-webhook-url     # use your own
+chmod 644 metrics-token alert-webhook-url
 docker compose -f docker-compose.prod.yml --profile metrics up -d
 ```
 
-Grafana is at http://localhost:3000 on the server, with Prometheus already connected. No dashboards are
-included. Prometheus evaluates alerts, but **nobody is notified until you connect Alertmanager**. The
-configuration was validated, but these two services were not run.
+Grafana is at http://localhost:3000 on the server, with a CogniSecure dashboard. Alertmanager sends
+alerts, and their recovery, to your webhook. `make monitoring-test` runs these services with the shipped
+files and checks that real alerts reach a **local test webhook**. **That does not test your own webhook, email
+or chat.** Stop the API for two minutes to check that the right people are told, then start it again and check that they
+are told it recovered. Also monitor this server from somewhere else, because it cannot
+report its own failure.
 
 ## Safety built in
 

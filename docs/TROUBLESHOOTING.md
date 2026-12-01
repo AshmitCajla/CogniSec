@@ -23,6 +23,9 @@ Never use `nft flush ruleset`. It deletes **all** firewall rules, including ones
 | `NGFW_MGMT_CIDRS must name…` | Add the address you manage the machine from |
 | `… has been altered`, or files differ from the manifest | The model was changed or is incomplete. Restore it from the release. **Do not create a new manifest to hide the problem** |
 | `NGFW_… must be a number`, or is out of range | Fix that setting. Invalid values stop startup instead of being ignored |
+| `a restore to … was interrupted` | Run the restore again. **Do not delete the marker file** to get around this |
+| `… was made by a newer version` | Use that version, or restore an older backup. Nothing was changed |
+| `NGFW_REQUIRE_MFA needs NGFW_MFA_KEY` | Add the key from your saved `.env`. Only make a new one if nobody has set up two-step sign-in |
 | `file is not a database` | The state database is damaged. Keep it for investigation, then [restore a backup](BACKUP_AND_RECOVERY.md#restore) |
 | `NGFW_STATE must be sqlite or redis` | Use setup. In-memory state is lost on restart |
 | `needs CAP_IFACE` | Set the interface to watch |
@@ -37,6 +40,10 @@ Never use `nft flush ruleset`. It deletes **all** firewall rules, including ones
   the console needs HTTPS.
 - **Invalid credentials, or temporarily locked:** wait 15 minutes, ask an administrator to unlock the
   account, or run `reset-password`.
+- **The code is not accepted:** check that your phone's clock is automatic. Each code works once, so wait for a
+  new one. Otherwise use a recovery code, or ask an administrator to reset two-step sign-in. If **everyone's**
+  codes fail, `NGFW_MFA_KEY` may be missing or may have changed. Check the service log, and restore the old key.
+- **Only a setup page is shown:** your role must use two-step sign-in, so set it up.
 - **Too many requests:** wait a minute. Behind a proxy, everyone shares one limit unless
   `FORWARDED_ALLOW_IPS` is set.
 - **Certificate warning:** expected with `SITE_ADDRESS=localhost`. Trust Caddy's root certificate or use a
@@ -84,6 +91,9 @@ rule more specific.
 | A device is suddenly non-compliant | Its last posture report is more than 24 hours old. Send reports more often, or change `NGFW_POSTURE_MAX_AGE` |
 | `audit_writable: false` | **Free some disk space before restarting**, or the waiting records are lost |
 | A busy proxy or scanner is blocked | Trust it, or raise the matching `NGFW_PROT_…` limit |
+| `SENSOR_OVERLOADED` | Too many packets. Some pass uninspected, but blocks still apply. Find the source of the traffic, or use faster hardware |
+| Anti-spoofing counts or drops normal packets | Traffic may leave and return by different routes. Use `NGFW_ANTISPOOF=off` or `monitor` |
+| *Earlier log files missing* | Put back any archived files. If nobody archived them, treat it as an incident. See [INCIDENT_RESPONSE](INCIDENT_RESPONSE.md) |
 | Audit check failed | **Treat it as a possible security incident.** Keep the log, its `.head` file and the key, and compare them with backups and your SIEM. If the key changed recently, test with the old one |
 | A `.torn-…` file appeared | A crash interrupted a write. The unfinished record was moved there, and the rest of the log is intact |
 | `/readyz` returns 503 | It names the failing check. `/healthz` may still be OK, because it only shows that the process is running |

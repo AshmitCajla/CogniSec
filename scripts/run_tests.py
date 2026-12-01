@@ -46,7 +46,7 @@ def suites(image: str) -> dict[str, dict]:
                     "allow_skips": [NO_DATASET], "cmd": ["./scripts/image_tests.sh", "tests", *ignore]},
         "enforcement": {"title": "Firewall enforcement (real kernel and packets)", "min": 53,
                         "cmd": ["./scripts/enforcement_lab.sh"]},
-        "e2e": {"title": "User journey on a live gateway", "min": 20,
+        "e2e": {"title": "User journey on a live gateway", "min": 26,
                 "cmd": ["./scripts/e2e_lab.sh"], "env": {"SKIP_BUILD": "1"}},
         "failure": {"title": "Real failures (full disk, Redis outage, locked database...)", "min": 30,
                     "cmd": ["./scripts/failure_lab.sh"]},

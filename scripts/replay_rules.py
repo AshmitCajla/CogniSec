@@ -89,6 +89,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("captures", nargs="*")
     ap.add_argument("--lab")
+    ap.add_argument("--only", default="", help="comma-separated session name prefixes")
     a = ap.parse_args()
     out: dict = {"code_version": __version__, "note": "simulated; nothing was blocked", "captures": {}}
     for path in a.captures:
@@ -100,6 +101,8 @@ def main() -> None:
         caught, total, benign_blocked, benign_alerted, benign_sources = defaultdict(int), defaultdict(int), [], [], 0
         by_rule: dict = defaultdict(Counter)
         for mpath in sorted(glob.glob(os.path.join(a.lab, "*.json"))):
+            if not os.path.basename(mpath).startswith(tuple(a.only.split(","))):
+                continue
             with open(mpath) as f:
                 m = json.load(f)
             hits = replay(mpath[:-5] + ".pcap")["hits"]

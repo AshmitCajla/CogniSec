@@ -3,7 +3,7 @@ PY ?= python3
 IMAGE ?= cognisecure/ngfw:2.0.0-rc2
 .DEFAULT_GOAL := help
 .PHONY: help install ui setup doctor run image demo-up demo-down test test-local security-test enforcement-test \
-  e2e-test failure-test frontend-test performance-test deployment-test release-check ai-dataset ai-benchmark lint audit \
+  e2e-test failure-test frontend-test performance-test deployment-test monitoring-test inventory release-check ai-dataset ai-benchmark lint audit \
   measure sbom release train rl federated zeroday adversarial benchmark onnx dataset dataset-bench verify brutal demo \
   fl-net worker loadtest dev
 
@@ -48,6 +48,8 @@ performance-test: ## performance limits
 	$(RUN) performance-test
 deployment-test:  ## check every deployment file, then start and test the production stack with TLS
 	$(RUN) deployment-test
+monitoring-test:  ## real Prometheus, Alertmanager and Grafana: are alerts really delivered?
+	$(RUN) monitoring-test
 security-test:    ## product, enforcement, gateway and failure tests, plus every scanner
 	$(RUN) security-test
 release-check:    ## everything, including a check of a fresh clone. Required before tagging a release
@@ -60,6 +62,8 @@ audit:            ## known vulnerabilities in dependencies
 	cd dashboard && npm audit
 measure:          ## measure performance on this Linux machine
 	$(PY) -m scripts.measure
+inventory:        ## rewrite THIRD_PARTY_NOTICES.md from the image and the console
+	$(PY) scripts/inventory.py $(IMAGE)
 sbom:             ## list every component in the image (SPDX)
 	docker run --rm -v /var/run/docker.sock:/var/run/docker.sock anchore/syft:v1.18.1 $(IMAGE) -q -o spdx-json > sbom.spdx.json
 release:          ## build a verified release ZIP outside the repository: make release RESULTS=/path/to/summary.json

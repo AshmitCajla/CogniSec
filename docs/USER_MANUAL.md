@@ -24,6 +24,21 @@ hidden buttons are not the only protection.
 | **Pending approval, executed, rejected** | The steps of a proposed action |
 | **Uninspected** | This traffic was not analysed. It passes unless an address rule stops it |
 
+### The stages of a response
+
+| Stage | Meaning |
+|---|---|
+| **Detected** | Something suspicious was seen. Nothing was changed |
+| **Recommended** | A response is waiting for a person |
+| **Approved** | A person approved it. **This does not mean that it is in the firewall** |
+| **Enforced** | The kernel confirmed the rule |
+| **Failed** | Not confirmed. Treat the traffic as not blocked |
+| **Expired** | Its time ran out |
+| **Recovered** | It had failed or been stopped, and is now confirmed in the kernel |
+
+*Simulated*, *stopped*, *removed* and *rejected* mean that nothing is being enforced. An alert shows its
+stage **when it was detected**. For what is true now, see **Firewall > Recent state changes**.
+
 **Firewall > Firewall states** lists every state, which states it can change to, and recent changes. Every
 change is audited, including rules that expire.
 
@@ -75,9 +90,12 @@ these tests do not measure your network.** The demo uses an older model. Models 
 replaced here.
 
 **Response (SOAR):** the automation level, approvals and response history. Before approving, check the source,
-destination and alert, because a false positive can interrupt real work. *Undo rules* removes the
-firewall rules a response created, but not other changes, such as ended sessions. History and tickets
-restart with the service; approvals and audit records are kept.
+destination and alert, because a false positive can interrupt real work. A response is **completed** only if every
+step that applied was done. Otherwise it is *simulated*, *awaiting approval*, *held*, *partial*, *failed*,
+*interrupted* or *nothing to do*. Select it to see each step. *Queued* notifications are not confirmed as delivered. *Undo rules*
+removes only rules that the response created, and lists anything it could not remove or cannot undo,
+such as ended sessions. Responses that change something are kept for 30 days. Those that only suggest
+something are kept until a restart. Tickets are kept for 30 days, in CogniSecure only.
 
 **Audit and compliance:** search, export and verify the record of decisions and changes. A failed check means the log
 may have been changed. Keep the files and tell your security team.
@@ -89,12 +107,25 @@ threat intelligence and logs. The demo's simulator is here too.
 **Backup and recovery:** create and download backups, and check the schedule (administrators). Restoring
 is done from the command line.
 
-**Users and roles:** change your own password. Administrators also manage users and API keys.
+**Users and roles:** change your own password, and set up two-step sign-in. Administrators also manage users and API keys.
 
 **Configuration:** the current settings (administrators). Secrets are never shown.
 
 Long tables are split into pages. **If the server cannot be reached, the console says so and keeps showing
 the last data, marked as possibly out of date.**
+
+## Two-step sign-in
+
+It also asks for a 6-digit code from an authenticator app on your phone. Your role may need it. If so, you
+can do nothing else until it is on.
+
+1. Open **Users and roles > Two-step sign-in**, choose **Set up** and enter your password.
+2. Enter the key in your authenticator app, then type in the code that it shows.
+3. **Save the 10 recovery codes** somewhere other than your phone. Each one works once. They are shown only once.
+
+After that, sign in with your password **and** a code. Each code works only once, so wait for the next one
+if you sign in again. Lost your phone? Use a recovery code, or ask an administrator to reset it. Never
+give a code to anyone, including support staff. **Codes do not stop phishing.** Check the address before you sign in.
 
 ## Common tasks
 
@@ -115,15 +146,15 @@ the emergency stop.
 does not analyse TLS or QUIC handshakes. If an imported capture file contains TLS handshake details, they
 are kept for investigation but not scored.
 
-**Which protocols does it analyse?** TCP and UDP, on IPv4 and IPv6. It can block ICMP but does not analyse
-it. It reads the name in unencrypted DNS queries on UDP port 53. It cannot read encrypted DNS (DoH or DoT).
+**Which protocols does it analyse?** TCP and UDP, on IPv4 and IPv6. It can block ICMP, and
+limits how many ICMP requests one source can send, but does not analyse ICMP in any other way. It reads the name in unencrypted DNS queries on UDP port 53. It cannot read encrypted DNS (DoH or DoT).
 Later packet fragments have no port numbers, so they are not analysed, but address rules still block them.
 
 **Why was something alerted but not blocked?** Slow scans, unusual logins to databases and similar services,
-and possible DNS tunnels only raise alerts by default, because faulty devices and some ordinary software
+possible DNS tunnels, possible Slowloris attacks, and FIN, NULL and Xmas scans only raise alerts by default, because faulty devices and some ordinary software
 can look the same. AI verdicts also need approval.
 
 **What can it miss?** Any attack the model was not trained on, attacks spread over many sources, slow
-password guessing, Slowloris, large floods inside a single connection, and anything inside encrypted
-traffic. Anyone who can forge an address can also make it look guilty, so use anti-spoofing filters and
+password guessing, slow attacks with few connections or with some replies, large floods inside a single connection, and anything inside encrypted
+traffic. An overloaded inline sensor lets extra packets pass without inspecting them. Anyone who can forge an address can also make it look guilty, so use anti-spoofing filters and
 mark important devices as trusted or protected.

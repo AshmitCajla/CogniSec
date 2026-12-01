@@ -390,6 +390,24 @@ def test_icmp_flood_is_rate_limited_and_ordinary_ping_is_not(product):
     assert {r["src_ip"] for r in p.get("/rules")} == {ATT4, ATT6}
 
 
+@pytest.mark.parametrize("flags", [0x01, 0x00, 0x29], ids=["fin", "null", "xmas"])
+def test_fin_null_and_xmas_scans_are_alerted_but_never_blocked(product, flags):
+    """Real packets with no SYN. Their source is easy to fake, so even autonomous mode must not block it."""
+    p = product
+    p.http("/api/v1/safety/mode?mode=autonomous", {})
+    time.sleep(3)
+    in_ns("attacker", f"""
+import socket, struct, time
+s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_RAW)
+for port in range(3000, 3060):
+    ip = struct.pack('!BBHHHBBH4s4s', 0x45, 0, 40, port, 0, 64, 6, 0, socket.inet_aton({ATT4!r}), socket.inet_aton({SRV4!r}))
+    s.sendto(ip + struct.pack('!HHIIBBHHH', 45000, port, 1, 0, 0x50, {flags}, 1024, 0, 0), ({SRV4!r}, 0))
+    time.sleep(0.01)""")
+    p.wait(lambda: any(a.get("detector") == "stealth_scan" and a["src_ip"] == ATT4 for a in p.get("/alerts?limit=50")),
+           30, "a stealth-scan alert")
+    assert p.rule_for(ATT4) is None and tcp_ok(SRV4)
+
+
 def test_a_full_restore_on_a_separate_installation(tmp_path):
     """Back up one installation, then restore it into another with its own folders and settings file."""
     a = Product(tmp_path, "capture")

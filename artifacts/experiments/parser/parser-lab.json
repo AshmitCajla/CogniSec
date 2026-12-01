@@ -1,0 +1,196 @@
+{
+ "packets": 7592775,
+ "different": 0,
+ "kinds_of_difference": {},
+ "examples": [],
+ "packet_kinds": {
+  "not_ip": 2527,
+  "tcp": 7261436,
+  "icmp": 5155,
+  "udp": 323657
+ },
+ "our_parse_seconds": 20.9,
+ "reference_classify_seconds_excluding_scapy_parsing": 78.8,
+ "files": [
+  {
+   "file": "calibrate-01.pcap",
+   "sha256": "595c10db75b7790dface540d4ef4e98bb808f2eed562708ed91f41d933886a0d",
+   "packets": 268680
+  },
+  {
+   "file": "calibrate-02.pcap",
+   "sha256": "db80f7916fba8c5d58be5ac1cec2717f28ca924dbed90fa1038fe3de19dd4d1e",
+   "packets": 116929
+  },
+  {
+   "file": "calibrate-03.pcap",
+   "sha256": "7f0360b56654b62495ffb836fdfa07ac5037801d53e152876e8a9ea39300bda0",
+   "packets": 195397
+  },
+  {
+   "file": "calibrate-04.pcap",
+   "sha256": "e09ddfd579a521df324f751aaab08ce31ae53e3ca51090638558f089c7f5d23e",
+   "packets": 138183
+  },
+  {
+   "file": "r2test-01.pcap",
+   "sha256": "9e7d693be68e21cb252efc17cc0b5f7dc0bebc2de68eefefb6b5b587b202e79f",
+   "packets": 330592
+  },
+  {
+   "file": "r2test-02.pcap",
+   "sha256": "cbeed81a83e8f4a6ef4b28800525161c0afabdeb46cc928936ca010638636d46",
+   "packets": 144648
+  },
+  {
+   "file": "r2test-03.pcap",
+   "sha256": "cc1f8ffc1b4ed7620b97cc1a1d2eee718c30ff2ea926d97d652bb6c7c439d0ed",
+   "packets": 140856
+  },
+  {
+   "file": "r2test-04.pcap",
+   "sha256": "4fd77d7785f78a91ffe1b130a80d0b84f8a7eda270b8a4ebc2aee319fa8c4928",
+   "packets": 413282
+  },
+  {
+   "file": "r2test-05.pcap",
+   "sha256": "0b8a8c2a5a51ea9b8a76ecd0420e50678b2280a97d4853db0847034ed768bcc0",
+   "packets": 236170
+  },
+  {
+   "file": "r2test-06.pcap",
+   "sha256": "c8d092fe198f589320732227c5f2d15d671e406f7c775cd06f393ed0b3b9d928",
+   "packets": 177639
+  },
+  {
+   "file": "r2test-07.pcap",
+   "sha256": "ad6dd1c2b70718818aa23017c2a78e4e6830275492a4766629aeae41dc3d75d8",
+   "packets": 115134
+  },
+  {
+   "file": "r2test-08.pcap",
+   "sha256": "f8e27d8a2ab9c7ad55946b9680338efa51f364e76f79a00f62338390bc17c9db",
+   "packets": 482611
+  },
+  {
+   "file": "select-01.pcap",
+   "sha256": "ec3a10a1287cadfe61b1810d81e450c39426c07e807e24b7adb46c9befa5875a",
+   "packets": 133960
+  },
+  {
+   "file": "select-02.pcap",
+   "sha256": "b963763eb4574bd530582302d287a5746c76cd569925834dabbb534d906d842c",
+   "packets": 264567
+  },
+  {
+   "file": "select-03.pcap",
+   "sha256": "aa914a3af69d630b72a76ed491e1c09ad005dfcfc4b1cd8f75698156ab9305e3",
+   "packets": 95299
+  },
+  {
+   "file": "select-04.pcap",
+   "sha256": "0e52a2524e8e80bea675cd828196a7acf882bcf530df2b01d9bac5c308182f20",
+   "packets": 188362
+  },
+  {
+   "file": "test-01.pcap",
+   "sha256": "c89116686e6d4245e2997cf1f49d50d89416eb5e52cbff6f7f680202dc1e6ae6",
+   "packets": 189464
+  },
+  {
+   "file": "test-02.pcap",
+   "sha256": "d897c5382817517d3db281c4f092cea0df6d616c3c963050c4712baa65c0757f",
+   "packets": 266208
+  },
+  {
+   "file": "test-03.pcap",
+   "sha256": "1543d1eeae74a6dc71a65aed0926b1b3abe805e7058f46abea961bff2243d114",
+   "packets": 246556
+  },
+  {
+   "file": "test-04.pcap",
+   "sha256": "9843ccfbecc268626083b45199b88b28b8ea433db306b676286e87b2c7d3a934",
+   "packets": 199439
+  },
+  {
+   "file": "test-05.pcap",
+   "sha256": "c5c676964b005a843e663e6d89718b3dc5bc86e67bd3755961debc2025965e84",
+   "packets": 128607
+  },
+  {
+   "file": "test-06.pcap",
+   "sha256": "e16d57dfbbd67f84cb85c4f20b1e40cf5e17f932027fae1177e59396ab096c42",
+   "packets": 166538
+  },
+  {
+   "file": "test-07.pcap",
+   "sha256": "a17ec307b52084d1bc9c820fa7052850b67a936a9ea6fe9d8364a6e44b46f6c3",
+   "packets": 183871
+  },
+  {
+   "file": "test-08.pcap",
+   "sha256": "acfcda034a423d36f4e19ac0bce3785d4390369ae637ce7938536285c1a89a63",
+   "packets": 218201
+  },
+  {
+   "file": "train-01.pcap",
+   "sha256": "1e995383a9a9e8192e562910205d796db498835cd8595cb5645f59ae339db4b8",
+   "packets": 267849
+  },
+  {
+   "file": "train-02.pcap",
+   "sha256": "0d6b7490284a475be4501106cd52ea6590524a0a1f93755c88a3db05be1de5a2",
+   "packets": 173360
+  },
+  {
+   "file": "train-03.pcap",
+   "sha256": "e8de38f670d94c97e2b679c41503b45508ebc9d32a9d39c0b11e8935bedfd9df",
+   "packets": 100418
+  },
+  {
+   "file": "train-04.pcap",
+   "sha256": "2b999e91f543042748072ef3b285cf299e43dde7cbde076854cb95b6bde387a5",
+   "packets": 166961
+  },
+  {
+   "file": "train-05.pcap",
+   "sha256": "67517038df1d5d98859b3164f2eb695b5c44db24b109ad45ad04f8bab8e86653",
+   "packets": 226495
+  },
+  {
+   "file": "train-06.pcap",
+   "sha256": "5807fb1fda59251a9ec69adeb12cc3b72efe1e6bc0b661cbd3d7fbdd7324383c",
+   "packets": 288207
+  },
+  {
+   "file": "train-07.pcap",
+   "sha256": "243d2d2b89085a2924ad0ff5b75d553fe7a7b03060a0b3bb2b7e801881431742",
+   "packets": 226819
+  },
+  {
+   "file": "train-08.pcap",
+   "sha256": "a46ee0c01c2f7fe16b63761036529e95af6830fb797a7f452ec51d866b49fbe2",
+   "packets": 155395
+  },
+  {
+   "file": "train-09.pcap",
+   "sha256": "49e947515878a12e093d99360bae8e2f3f62587b4dd0da01897952095b358465",
+   "packets": 264897
+  },
+  {
+   "file": "train-10.pcap",
+   "sha256": "b12c30ea21297464b1a455f5fd2fec82f2bee84fe41ca4a67f8a00b19876e572",
+   "packets": 269687
+  },
+  {
+   "file": "train-11.pcap",
+   "sha256": "3a5d0f5b530878a7aba758a26c0c284d27b86f410146c1a37563079abfd9a87a",
+   "packets": 287553
+  },
+  {
+   "file": "train-12.pcap",
+   "sha256": "b52c4b16814a8c6c8b5fd40f07545f4688eaf3ba903af655536a5f87a51f6624",
+   "packets": 123941
+  }
+ ]
+}
