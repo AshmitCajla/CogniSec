@@ -26,6 +26,9 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PASSED, FAILED, BLOCKED = "PASSED", "FAILED", "BLOCKED BY ENVIRONMENT"
+TYPED = ["ngfw/security", "ngfw/soar", *(f"ngfw/{m}.py" for m in (
+    "audit", "backup", "maintenance", "state/store", "dataplane/packet", "dataplane/flowtracker", "dataplane/inline",
+    "dataplane/sender", "dataplane/supervisor", "firewall/nft", "firewall/enforcer", "firewall/protections", "firewall/states"))]
 NO_DATASET = "CIC-IDS2017 data not present"
 
 
@@ -39,25 +42,33 @@ def suites(image: str) -> dict[str, dict]:
     ignore = [x for d in ("enforcement", "e2e", "failure", "frontend", "performance")
               for x in ("--ignore", f"tests/{d}")]
     return {
-        "product": {"title": "Product tests (unit, API, auth, AI, security, recovery...)", "min": 430,
+        "product": {"title": "Product tests (unit, API, auth, AI, security, recovery...)", "min": 600,
                     "allow_skips": [NO_DATASET], "cmd": ["./scripts/image_tests.sh", "tests", *ignore]},
-        "enforcement": {"title": "Firewall enforcement (real kernel and packets)", "min": 49,
+        "enforcement": {"title": "Firewall enforcement (real kernel and packets)", "min": 53,
                         "cmd": ["./scripts/enforcement_lab.sh"]},
-        "e2e": {"title": "User journey on a live gateway", "min": 12,
+        "e2e": {"title": "User journey on a live gateway", "min": 20,
                 "cmd": ["./scripts/e2e_lab.sh"], "env": {"SKIP_BUILD": "1"}},
         "failure": {"title": "Real failures (full disk, Redis outage, locked database...)", "min": 30,
                     "cmd": ["./scripts/failure_lab.sh"]},
         "resources": {"title": "Low memory, low CPU, sudden kill and restart", "kind": "script", "min": 11,
                       "cmd": ["./scripts/resource_lab.sh"]},
-        "frontend": {"title": "Console in a real browser", "min": 29, "cmd": ["./scripts/frontend_lab.sh"]},
+        "frontend": {"title": "Console in a real browser", "min": 32, "cmd": ["./scripts/frontend_lab.sh"]},
         "performance": {"title": "Performance limits", "min": 6,
                         "cmd": ["./scripts/image_tests.sh", "tests/performance"]},
-        "deploy-files": {"title": "Deployment file validation", "kind": "script", "min": 13,
+        "deploy-files": {"title": "Deployment file validation", "kind": "script", "min": 15,
                          "cmd": ["./scripts/validate_deploy.sh"]},
-        "deploy-smoke": {"title": "Running deployment, including TLS", "kind": "script", "min": 41,
+        "deploy-smoke": {"title": "Running deployment, including TLS", "kind": "script", "min": 45,
                          "cmd": ["./scripts/deploy_smoke.sh"]},
+        "monitoring": {"title": "Live monitoring: real alerts, resolved alerts, webhook and dashboard", "kind": "script",
+                       "min": 18, "cmd": ["./scripts/monitoring_lab.sh"]},
         "lint": {"title": "Static analysis (errors)", "kind": "scan", "expect": r"All checks passed",
                  "cmd": _tool("ruff", "ruff check --no-cache --select E9,F ngfw scripts tests lab/traffic")},
+        # the code that must not fail: sign-in, stored data, the firewall, packets and responses
+        "types": {"title": "Type checks (security, storage, firewall, packet and response code)", "kind": "scan",
+                  "expect": r"Success: no issues found in (2[1-9]|[3-9]\d) source files",
+                  "cmd": _tool("mypy==1.13.0", "mypy --ignore-missing-imports --check-untyped-defs --follow-imports=silent "
+                               "--disable-error-code=var-annotated --disable-error-code=empty-body "
+                               "--disable-error-code=import-untyped --cache-dir=/dev/null " + " ".join(TYPED))},
         "bandit": {"title": "Static analysis (high-severity security)", "kind": "scan",
                    "expect": r"High: 0[\s\S]*High: \d+[\s\S]*Files skipped \(0\)",
                    "cmd": _tool("bandit", "bandit -r ngfw -lll")},
@@ -89,10 +100,12 @@ GROUPS = {
     "frontend-test": ["frontend"],
     "performance-test": ["performance"],
     "deployment-test": ["deploy-files", "deploy-smoke"],
-    "security-test": ["product", "enforcement", "e2e", "failure", "resources", "lint", "bandit", "pip-audit", "npm-audit",
+    "security-test": ["product", "enforcement", "e2e", "failure", "resources", "lint", "types", "bandit", "pip-audit", "npm-audit",
                       "secrets", "image-scan"],
 }
-GROUPS["release-check"] = ["source", *GROUPS["security-test"], "frontend", "performance", "deploy-files", "deploy-smoke"]
+GROUPS["release-check"] = ["source", *GROUPS["security-test"], "frontend", "performance", "deploy-files", "deploy-smoke",
+                           "monitoring"]
+GROUPS["monitoring-test"] = ["monitoring"]
 
 # Never run, so never counted as passed. Printed with every full run.
 NOT_RUN = [
@@ -104,7 +117,9 @@ NOT_RUN = [
     ("NOT VERIFIED", "Days-long operation and real reboots", "not attempted"),
     ("NOT VERIFIED", "GitHub Actions workflows", "the repository has no remote"),
     ("NOT IMPLEMENTED", "Scale-out workers", "nothing sends them flows"),
-    ("NOT IMPLEMENTED", "MFA for local accounts, and self-service password reset", "administrators reset passwords"),
+    ("NOT IMPLEMENTED", "Self-service password reset", "administrators reset passwords"),
+    (BLOCKED, "Delivery of alerts to your own email, chat or on-call tool", "only a local test webhook is tested"),
+    (BLOCKED, "Recovery on another machine", "a separate installation in the same container is tested"),
 ]
 
 

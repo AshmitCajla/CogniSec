@@ -1,0 +1,356 @@
+# Each alert has one case where it must fire and one where it must not (promtool test rules).
+rule_files:
+- prometheus-alerts.yml
+evaluation_interval: 1m
+tests:
+- interval: 1m
+  input_series:
+  - series: up{job="cognisecure"}
+    values: '0x60'
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: CogniSecureDown
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        job: cognisecure
+      exp_annotations:
+        summary: CogniSecure is not responding
+        action: Check the service. Rules already in the kernel stay in force, but nothing new is detected.
+- interval: 1m
+  input_series:
+  - series: up{job="cognisecure"}
+    values: 1x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: CogniSecureDown
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: cs_enforcement_healthy
+    values: '0x60'
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: EnforcementFailing
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+      exp_annotations:
+        summary: Firewall rules are not fully in place, so traffic may be unprotected
+        action: Open Firewall in the console for the error. CogniSecure keeps retrying.
+- interval: 1m
+  input_series:
+  - series: cs_enforcement_healthy
+    values: 1x60
+  - series: cs_rules_not_enforced
+    values: '0x60'
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: EnforcementFailing
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: cs_enforcement_expected
+    values: 1x60
+  - series: cs_enforcement_live
+    values: '0x60'
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: EnforcementStopped
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+      exp_annotations:
+        summary: The emergency stop is active, so no rules are being enforced
+        action: Resume from the Firewall page once the cause is fixed.
+- interval: 1m
+  input_series:
+  - series: cs_enforcement_expected
+    values: '0x60'
+  - series: cs_enforcement_live
+    values: '0x60'
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: EnforcementStopped
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: cs_ready
+    values: '0x60'
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: NotReady
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+      exp_annotations:
+        summary: A readiness check is failing
+        action: Open /readyz or the System page to see which one.
+- interval: 1m
+  input_series:
+  - series: cs_ready
+    values: 1x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: NotReady
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: cs_sensors_stale
+    values: 1x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: SensorStopped
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+      exp_annotations:
+        summary: A traffic sensor has stopped reporting, so its traffic may not be analysed
+        action: Check that sensor's service, its network and its API key.
+- interval: 1m
+  input_series:
+  - series: cs_sensors_stale
+    values: '0x60'
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: SensorStopped
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: cs_overload_packets
+    values: 0+10x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: SensorOverloaded
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: A sensor is overloaded, so some packets pass without inspection. Blocks still apply
+        action: This may be a flood. Check the source, or use a faster machine. See NGFW_INLINE_MAX_PPS.
+- interval: 1m
+  input_series:
+  - series: cs_overload_packets
+    values: 500x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: SensorOverloaded
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: cs_audit_healthy
+    values: '0x60'
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: AuditLogFailing
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+      exp_annotations:
+        summary: The audit log cannot be written, or has lost records
+        action: Check the disk. Records wait in memory, and are lost if the service stops.
+- interval: 1m
+  input_series:
+  - series: cs_audit_healthy
+    values: 1x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: AuditLogFailing
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: cs_incomplete_responses
+    values: 1x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: ResponseIncomplete
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: An automated response failed, was only partly done, or was interrupted
+        action: Open Response (SOAR) to see which step failed and what is still active.
+- interval: 1m
+  input_series:
+  - series: cs_incomplete_responses
+    values: '0x60'
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: ResponseIncomplete
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: cs_kernel_repairs
+    values: 0+1x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: KernelRulesChangedOutsideCogniSecure
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: Something else changed CogniSecure's firewall rules, and they were repaired
+        action: Find what changed them. It may be another tool, or an intruder.
+- interval: 1m
+  input_series:
+  - series: cs_kernel_repairs
+    values: 3x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: KernelRulesChangedOutsideCogniSecure
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: cs_flows_total{result="x"}
+    values: 5x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: NoTrafficAnalysed
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: No traffic has been analysed for 15 minutes
+        action: Check the sensor, its interface and its API key.
+- interval: 1m
+  input_series:
+  - series: cs_flows_total{result="x"}
+    values: 0+60x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: NoTrafficAnalysed
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: cs_model_errors
+    values: 0+1x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: ModelErrors
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+      exp_annotations:
+        summary: The AI model is failing. Scan and flood rules still work
+        action: Check the service log.
+- interval: 1m
+  input_series:
+  - series: cs_model_errors
+    values: 4x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: ModelErrors
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: cs_drifted_features
+    values: 3x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: ModelInputDrift
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: Live traffic differs from the model's training data, so its verdicts may be wrong
+        action: Review alerts for false positives. Do not let AI verdicts act on their own.
+- interval: 1m
+  input_series:
+  - series: cs_drifted_features
+    values: 2x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: ModelInputDrift
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: cs_benign_fraction_window
+    values: 0.1x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: UnusuallyFewBenignFlows
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: Most recent traffic is being labelled as attacks
+        action: This may be a real attack, or the model misjudging your network. Check before approving blocks.
+- interval: 1m
+  input_series:
+  - series: cs_benign_fraction_window
+    values: 0.9x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: UnusuallyFewBenignFlows
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: cs_pending_approvals
+    values: 21x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: ApprovalsWaiting
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: More than 20 responses are waiting for approval
+        action: Review them on the Response page.
+- interval: 1m
+  input_series:
+  - series: cs_pending_approvals
+    values: 20x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: ApprovalsWaiting
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: ngfw_requests_shed_total
+    values: 0+60x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: RequestsBeingShed
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: Flows are being refused because the service is overloaded
+        action: Reduce the flow rate or add CPU.
+- interval: 1m
+  input_series:
+  - series: ngfw_requests_shed_total
+    values: 5x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: RequestsBeingShed
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: cs_pipeline_latency_ms_bucket{le="100"}
+    values: 0+1x60
+  - series: cs_pipeline_latency_ms_bucket{le="500"}
+    values: 0+100x60
+  - series: cs_pipeline_latency_ms_bucket{le="+Inf"}
+    values: 0+100x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: SlowAnalysis
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: Analysis takes more than 100 ms per flow (95th percentile)
+        action: Check CPU load.
+- interval: 1m
+  input_series:
+  - series: cs_pipeline_latency_ms_bucket{le="100"}
+    values: 0+100x60
+  - series: cs_pipeline_latency_ms_bucket{le="500"}
+    values: 0+100x60
+  - series: cs_pipeline_latency_ms_bucket{le="+Inf"}
+    values: 0+100x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: SlowAnalysis
+    exp_alerts: []

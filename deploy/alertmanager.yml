@@ -1,0 +1,14 @@
+# Sends alerts to one webhook, such as an on-call tool. Put its full address in ./alert-webhook-url
+# (one line; keep it private). Email, Slack and PagerDuty: see the Alertmanager documentation.
+# scripts/monitoring_lab.sh tests this file with a local receiver. Test yours with a real one.
+route:
+  receiver: webhook
+  group_by: [alertname]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 4h
+receivers:
+  - name: webhook
+    webhook_configs:
+      - url_file: /etc/alertmanager/webhook-url
+        send_resolved: true

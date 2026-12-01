@@ -33,6 +33,11 @@ check "prometheus configuration and alerts" docker run --rm --entrypoint promtoo
   -v "$PWD/deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro" -v "$T/token:/etc/prometheus/token:ro" \
   -v "$PWD/deploy/prometheus-alerts.yml:/etc/prometheus/alerts.yml:ro" prom/prometheus:v3.0.1 \
   check config /etc/prometheus/prometheus.yml
+check "alertmanager configuration" docker run --rm --entrypoint amtool \
+  -v "$PWD/deploy/alertmanager.yml:/a.yml:ro" prom/alertmanager:v0.28.0 check-config /a.yml
+check "every alert fires when it should, and only then" docker run --rm --entrypoint promtool \
+  -v "$PWD/deploy/prometheus-alerts.yml:/t/prometheus-alerts.yml:ro" -v "$PWD/tests/deployment/alert_tests.yml:/t/alert_tests.yml:ro" \
+  prom/prometheus:v3.0.1 test rules /t/alert_tests.yml
 check "envoy example" docker run --rm -v "$PWD/deploy/experimental/envoy-ext-authz.yaml:/e.yaml:ro" \
   envoyproxy/envoy:v1.31-latest envoy --mode validate -c /e.yaml
 if [ ! -e .env ]; then (umask 077; : >.env); made_env=1; fi

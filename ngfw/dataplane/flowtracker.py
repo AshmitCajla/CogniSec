@@ -148,6 +148,7 @@ class FlowTracker:
         key = (p.src, p.dst, p.sport, p.dport, p.proto)
         rkey = (p.dst, p.src, p.dport, p.sport, p.proto)
         is_new = False
+        f: _Flow | None
         if rkey in self._flows:
             f, direction = self._flows[rkey], -1
             self._flows.move_to_end(rkey)

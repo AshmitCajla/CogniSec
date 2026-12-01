@@ -20,12 +20,14 @@ import queue
 import threading
 import urllib.request
 
+from ..outbound import fetch
+
 log = logging.getLogger("ngfw.siem")
 
 
 def _post(url: str, body: bytes, headers: dict) -> None:
     req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json", **headers}, method="POST")
-    urllib.request.urlopen(req, timeout=5).read()
+    fetch(req, 5)
 
 
 class SiemForwarder:

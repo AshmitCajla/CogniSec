@@ -35,3 +35,7 @@ artifacts/dataset_benchmark.json
 
 # lab demo runtime output
 lab/_audit/
+
+# monitoring secrets
+metrics-token
+alert-webhook-url

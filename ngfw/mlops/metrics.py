@@ -34,6 +34,10 @@ DRIFT_REPAIRS = Gauge("cs_kernel_repairs", "Times outside changes to our kernel 
 READY = Gauge("cs_ready", "1 if every readiness check passes")
 MODEL_ERRORS = Gauge("cs_model_errors", "Failed model predictions since start")
 PENDING = Gauge("cs_pending_approvals", "Automated actions waiting for a person")
+STALE_SENSORS = Gauge("cs_sensors_stale", "Sensors that have not reported for 30 seconds")
+UNINSPECTED = Gauge("cs_overload_packets", "Packets that sensors let through uninspected because of overload, since each started")
+INCOMPLETE = Gauge("cs_incomplete_responses", "Recent responses that failed, were partly done or were interrupted")
+AUDIT_HEALTHY = Gauge("cs_audit_healthy", "1 if the audit log can be written and has lost nothing")
 BENIGN_RATE = Gauge("cs_benign_fraction_window", "Fraction of recent flows scored benign")
 
 

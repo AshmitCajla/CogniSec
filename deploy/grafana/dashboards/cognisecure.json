@@ -1,0 +1,363 @@
+{
+ "uid": "cognisecure",
+ "title": "CogniSecure",
+ "schemaVersion": 39,
+ "editable": false,
+ "refresh": "30s",
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "panels": [
+  {
+   "id": 1,
+   "title": "Ready",
+   "type": "stat",
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "cs-prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "cs_ready",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "cs-prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "title": "Enforcement healthy",
+   "type": "stat",
+   "gridPos": {
+    "x": 4,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "cs-prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "cs_enforcement_healthy",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "cs-prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "title": "Enforcement on",
+   "type": "stat",
+   "gridPos": {
+    "x": 8,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "cs-prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "cs_enforcement_live",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "cs-prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "title": "Rules not in the kernel",
+   "type": "stat",
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "cs-prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "cs_rules_not_enforced",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "cs-prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "title": "Waiting for approval",
+   "type": "stat",
+   "gridPos": {
+    "x": 16,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "cs-prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "cs_pending_approvals",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "cs-prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "title": "Sensors not reporting",
+   "type": "stat",
+   "gridPos": {
+    "x": 20,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "cs-prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "cs_sensors_stale",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "cs-prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "title": "Flows per second",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "cs-prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (result) (rate(cs_flows_total[5m]))",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "cs-prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "title": "Detections in 5 minutes",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "cs-prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (label) (increase(cs_detections_total[5m]))",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "cs-prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "title": "Pipeline time per flow, 95th percentile (ms)",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 0,
+    "y": 12,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "cs-prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "histogram_quantile(0.95, sum(rate(cs_pipeline_latency_ms_bucket[5m])) by (le))",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "cs-prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "title": "Active rules",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 12,
+    "y": 12,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "cs-prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "cs_active_rules",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "cs-prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "title": "Model inputs that drifted",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "cs-prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "cs_drifted_features",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "cs-prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "title": "Packets not inspected because of overload",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 12,
+    "y": 20,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "cs-prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "cs_overload_packets",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "cs-prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "title": "Incomplete responses in the last hour",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 0,
+    "y": 28,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "cs-prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "cs_incomplete_responses",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "cs-prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "title": "Model errors",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 12,
+    "y": 28,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "cs-prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "cs_model_errors",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "cs-prometheus"
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -43,7 +43,7 @@ class InlineEngine:
         self.trusted = trusted or (lambda ip: False)
         self.on_event = on_event
         self.icmp: Counter = Counter()              # ICMP packets by source since the last report
-        self._observed = None
+        self._observed: float | None = None
         self._overload: tuple[float, float] | None = None       # (first seen, last seen)
         self._reported: dict[tuple, float] = {}
         self.safety = safety    # SafetyController: shadow mode and guardrails apply inline too
@@ -102,7 +102,8 @@ class InlineEngine:
 
     def _signals(self) -> list[tuple]:
         """Feed handshake news to the rules. Returns the (verdict, source) pairs that tripped."""
-        out, todo = [], self.tracker.signals
+        todo: list[tuple] = self.tracker.signals or []
+        out: list[tuple] = []
         self.tracker.signals = []
         for kind, key, ts in todo:
             src, dst, _, dport, _ = key

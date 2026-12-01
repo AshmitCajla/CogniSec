@@ -178,7 +178,7 @@ class Enforcer:
             mgmt_cidrs = [c for c in os.getenv("NGFW_MGMT_CIDRS", "").split(",") if c.strip()]
         self.mgmt_nets = [parse_network(c, "management network") for c in mgmt_cidrs]
         self.backend = (NftablesBackend(execute, mode, self.mgmt_nets, antispoof=antispoof or
-                                        os.getenv("NGFW_ANTISPOOF", "off")) if backend == "nftables" else None)
+                                        os.getenv("NGFW_ANTISPOOF") or "off") if backend == "nftables" else None)
         self.configured_live = bool(self.backend and execute)
         self.live = self.configured_live
         self.suspended = False      # emergency stop: saved in the store, so it survives restarts
@@ -355,6 +355,8 @@ class Enforcer:
             return None
         # A destination limited to a source cannot affect management unless the source overlaps.
         target = rule.src_net or rule.dst_net
+        if target is None:      # it would match everyone. Rule() refuses this too
+            return "(it would affect every address)"
         for net in self.mgmt_nets:
             if target.version == net.version and target.overlaps(net):
                 return str(net)

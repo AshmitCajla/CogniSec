@@ -19,6 +19,8 @@ import os
 import threading
 import time
 
+from ..outbound import fetch
+
 log = logging.getLogger("ngfw.intel")
 
 
@@ -124,7 +126,7 @@ class ThreatIntel:
                                      data=json.dumps({"returnFormat": "json", "type": ["ip-dst", "domain", "ja3-fingerprint-md5"]}).encode(),
                                      headers={"Authorization": key, "Accept": "application/json",
                                               "Content-Type": "application/json"})
-        data = json.loads(urllib.request.urlopen(req, timeout=15).read())
+        data = json.loads(fetch(req, 15))
         n = 0
         for attr in data.get("response", {}).get("Attribute", []):
             t, v = attr.get("type"), attr.get("value")

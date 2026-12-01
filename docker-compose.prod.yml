@@ -7,7 +7,8 @@
 #   SITE_ADDRESS=ngfw.example.com docker compose -f docker-compose.prod.yml up -d
 #
 # Optional metrics: create ./metrics-token holding NGFW_METRICS_TOKEN from .env (chmod 644, in a
-# private folder), set GRAFANA_PASSWORD, and add `--profile metrics`.
+# private folder), and ./alert-webhook-url holding the address to send alerts to (chmod 644, in
+# the same private folder). Set GRAFANA_PASSWORD, and add `--profile metrics`.
 services:
   api:
     logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
@@ -57,6 +58,20 @@ services:
     mem_limit: 1g
     restart: unless-stopped
 
+  alertmanager:
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+    image: prom/alertmanager:v0.28.0
+    profiles: [metrics]
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--storage.path=/alertmanager", "--cluster.listen-address="]
+    volumes:
+      - ./deploy/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./alert-webhook-url:/etc/alertmanager/webhook-url:ro
+      - alertmanager-data:/alertmanager
+    networks: [internal, edge]      # edge, so that it can reach your webhook
+    cap_drop: [ALL]
+    mem_limit: 256m
+    restart: unless-stopped
+
   grafana:
     logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
     image: grafana/grafana:11.4.0
@@ -77,4 +92,4 @@ services:
 networks:
   internal: { internal: true }
   edge: {}
-volumes: { data: {}, caddy-data: {}, caddy-config: {}, prometheus-data: {}, grafana-data: {} }
+volumes: { data: {}, caddy-data: {}, caddy-config: {}, prometheus-data: {}, alertmanager-data: {}, grafana-data: {} }

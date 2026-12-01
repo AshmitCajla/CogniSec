@@ -327,13 +327,15 @@ class Identity:
         return len(mine)
 
     # -- API keys -----------------------------------------------------------------------
-    def issue_api_key(self, name: str, role: str = "viewer") -> str:
+    def issue_api_key(self, name: str, role: str = "viewer", days: int | None = None) -> str:
+        """``days``: when it stops working. None means never, so revoke it when it is no longer needed."""
         if role not in KEY_ROLES:
             raise AuthError(f"role must be one of {', '.join(KEY_ROLES)}")
         raw = f"csk_{secrets.token_urlsafe(32)}"
         digest = hashlib.sha256(raw.encode()).hexdigest()
         self.store.hset("apikeys", digest[:16], {"id": digest[:16], "name": name[:64], "role": role,
-                                                 "hash": digest, "created": time.time()})
+                                                 "hash": digest, "created": time.time(),
+                                                 "expires": time.time() + days * 86400 if days else None})
         return raw
 
     def api_keys(self) -> list[dict]:
@@ -345,7 +347,8 @@ class Identity:
     def key_principal(self, raw: str) -> Principal | None:
         digest = hashlib.sha256(raw.encode()).hexdigest()
         rec = self.store.hget("apikeys", digest[:16])
-        if rec and hmac.compare_digest(rec["hash"], digest) and rec["role"] in ROLE_RANK:
+        if rec and hmac.compare_digest(rec["hash"], digest) and rec["role"] in ROLE_RANK \
+                and (rec.get("expires") is None or time.time() < rec["expires"]):       # it stays listed as expired
             return Principal(f"key:{rec['name']}", rec["role"], "service")
         return None
 
@@ -448,7 +451,7 @@ def authenticate(conn: HTTPConnection, touch: bool = True) -> Principal | None:
             return _decode_oidc(token)
         except Exception:
             return None
-    if p and touch:
+    if p and touch and p.session:
         _identity.touch(p.session)
     return p
 

@@ -60,6 +60,8 @@ class Lifecycle:
         self.recent: list[dict] = []
 
     def _remember(self, key: str, rec: dict | None) -> None:
+        if self.known is None:
+            raise RuntimeError("the saved states have not been loaded")
         if rec is None:
             self.known.pop(key, None)
         else:
@@ -99,10 +101,11 @@ class Lifecycle:
             elif old.get("expires") != rec["expires"]:      # renewed
                 self._remember(key, {**rec, "state": new})
         for a in approvals:
-            new = FROM_APPROVAL.get(a["status"])
+            decided = FROM_APPROVAL.get(a["status"])
             old = self.known.get(a["id"])
-            if new is None or (old and old["state"] == new):
+            if decided is None or (old and old["state"] == decided):
                 continue
+            new = decided
             rec = {"id": a["id"], "state": old["state"] if old else None, "action": a["action"],
                    "src_ip": (a.get("event") or {}).get("src_ip"), "dst_ip": (a.get("event") or {}).get("dst_ip"),
                    "source": a.get("playbook"), "expires": a["proposed_at"] + APPROVAL_TTL}

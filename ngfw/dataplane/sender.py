@@ -15,6 +15,8 @@ import urllib.error
 import urllib.request
 from collections import Counter, deque
 
+from ..outbound import fetch
+
 log = logging.getLogger("ngfw.sender")
 
 
@@ -66,8 +68,7 @@ class Sender:
         req = urllib.request.Request(url, json.dumps(body).encode(), {
             "Content-Type": "application/json", "X-API-Key": os.getenv("NGFW_API_KEY", "")})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as r:
-                r.read()
+            fetch(req, self.timeout)
             return "sent"
         except urllib.error.HTTPError as e:
             # 401/403 can be fixed while we wait (for example a replaced key); 4xx data errors cannot

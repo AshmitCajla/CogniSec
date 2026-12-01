@@ -29,6 +29,32 @@ groups:
         annotations:
           summary: A readiness check is failing
           action: Open /readyz or the System page to see which one.
+      - alert: SensorStopped
+        expr: cs_sensors_stale > 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: A traffic sensor has stopped reporting, so its traffic may not be analysed
+          action: Check that sensor's service, its network and its API key.
+      - alert: SensorOverloaded
+        expr: changes(cs_overload_packets[5m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: A sensor is overloaded, so some packets pass without inspection. Blocks still apply
+          action: This may be a flood. Check the source, or use a faster machine. See NGFW_INLINE_MAX_PPS.
+      - alert: AuditLogFailing
+        expr: cs_audit_healthy == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: The audit log cannot be written, or has lost records
+          action: Check the disk. Records wait in memory, and are lost if the service stops.
+      - alert: ResponseIncomplete
+        expr: cs_incomplete_responses > 0
+        labels: { severity: warning }
+        annotations:
+          summary: An automated response failed, was only partly done, or was interrupted
+          action: Open Response (SOAR) to see which step failed and what is still active.
       - alert: KernelRulesChangedOutsideCogniSecure
         expr: changes(cs_kernel_repairs[15m]) > 0
         labels: { severity: warning }

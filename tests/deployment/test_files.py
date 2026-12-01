@@ -95,3 +95,28 @@ def test_helm_security_settings():
                  "automountServiceAccountToken: false", "readinessProbe", "livenessProbe", "resources:", "seccompProfile"):
         assert need in t, need
     assert "privileged: true" not in t and "hostNetwork: true" not in t
+
+
+def test_every_alert_has_a_test_where_it_fires_and_one_where_it_does_not():
+    import yaml
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    with open(os.path.join(root, "deploy", "prometheus-alerts.yml")) as f:
+        alerts = {r["alert"] for g in yaml.safe_load(f)["groups"] for r in g["rules"]}
+    with open(os.path.join(root, "tests", "deployment", "alert_tests.yml")) as f:
+        cases = [c for t in yaml.safe_load(f)["tests"] for c in t["alert_rule_test"]]
+    assert len(alerts) >= 16
+    assert {c["alertname"] for c in cases if c["exp_alerts"]} == {c["alertname"] for c in cases if not c["exp_alerts"]} == alerts
+
+
+def test_the_grafana_files_are_complete_and_match_each_other():
+    import json
+
+    import yaml
+    g = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "deploy", "grafana")
+    with open(os.path.join(g, "datasources", "ds.yml")) as f:
+        uid = yaml.safe_load(f)["datasources"][0]["uid"]        # an empty file is valid YAML, but useless
+    with open(os.path.join(g, "dashboards", "cognisecure.json")) as f:
+        panels = json.load(f)["panels"]
+    assert len(panels) >= 14 and {p["datasource"]["uid"] for p in panels} == {uid}
+    with open(os.path.join(g, "dashboards", "provider.yml")) as f:
+        assert yaml.safe_load(f)["providers"]

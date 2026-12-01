@@ -971,6 +971,7 @@ def delete_user(username: str, principal=Depends(require("admin"))) -> dict:
 class KeyIn(BaseModel):
     name: str = Field(min_length=1, max_length=64)
     role: str = Field("collector", max_length=32)
+    expires_days: int | None = Field(None, ge=1, le=3650, description="stops working after this many days")
 
 
 @app.get("/api/v1/auth/apikeys", tags=["auth"])
@@ -980,8 +981,9 @@ def list_keys(principal=Depends(require("admin"))) -> list[dict]:
 
 @app.post("/api/v1/auth/apikeys", tags=["auth"])
 def api_key(k: KeyIn, principal=Depends(require("admin"))) -> dict:
-    raw = _identity().issue_api_key(k.name, k.role)
-    _note(principal.subject, "APIKEY_CREATE", f"{principal.subject} created key {k.name!r} ({k.role})", "medium")
+    raw = _identity().issue_api_key(k.name, k.role, k.expires_days)
+    _note(principal.subject, "APIKEY_CREATE", f"{principal.subject} created key {k.name!r} ({k.role}), "
+          + (f"expiring in {k.expires_days} day(s)" if k.expires_days else "which does not expire"), "medium")
     return {"api_key": raw, "role": k.role, "note": "store this securely; it is shown only once"}
 
 
@@ -1103,6 +1105,12 @@ def metrics():
         m.DRIFT_REPAIRS.set(fw["drift_repairs"])
         m.MODEL_ERRORS.set(n.stats["model_errors"])
         m.PENDING.set(len(n.safety.list_pending()) if n.safety else 0)
+        sensors = n.sensor_status()
+        m.STALE_SENSORS.set(sum(x["stale"] for x in sensors))
+        m.UNINSPECTED.set(sum(x["stats"].get("uninspected_overload", 0) for x in sensors))
+        m.INCOMPLETE.set(sum(r.status in ("failed", "partial", "interrupted") and time.time() - r.started < 3600
+                             for r in list(n.soar.runs)))
+        m.AUDIT_HEALTHY.set(n.audit.status()["healthy"])
         drift = n.drift_report()
         if drift["ready"]:
             m.DRIFTED.set(len(drift["drifted_features"]))

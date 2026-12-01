@@ -11,15 +11,16 @@ import logging
 import os
 import urllib.request
 
+from ..outbound import fetch
+
 log = logging.getLogger("ngfw.connectors")
 
 
 def _post_json(url: str, body: dict, headers: dict | None = None, method: str = "POST") -> dict:
     req = urllib.request.Request(url, data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json", **(headers or {})}, method=method)
-    with urllib.request.urlopen(req, timeout=8) as r:
-        raw = r.read()
-        return json.loads(raw) if raw else {}
+    raw = fetch(req, 8)
+    return json.loads(raw) if raw else {}
 
 
 class Ticketing:

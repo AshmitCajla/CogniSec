@@ -104,7 +104,7 @@ def _extract(path: str, dest: str) -> dict:
                 fd = os.open(os.path.join(dest, m.name), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
                 with os.fdopen(fd, "wb") as out:
                     src = tar.extractfile(m)
-                    while chunk := src.read(1 << 20):
+                    while src and (chunk := src.read(1 << 20)):     # never None: m.isfile() was checked
                         out.write(chunk)
         with open(os.path.join(dest, "MANIFEST.json")) as f:
             manifest = json.load(f)

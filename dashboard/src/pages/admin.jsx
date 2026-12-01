@@ -239,15 +239,17 @@ function Keys() {
     <Card className="span-6" title="API keys" sub="For sensors and integrations. Collector keys can only submit flows.">
       <Load of={keys}>{(rows) => <Table caption="API keys" rows={rows} rowKey={(k) => k.id} empty="No API keys." columns={[
         ['Name', (k) => k.name, (k) => k.name], ['Role', (k) => words(k.role)], ['Created', (k) => when(k.created), (k) => k.created],
+        ['Expires', (k) => (!k.expires ? 'Never' : k.expires * 1000 < Date.now() ? <Badge kind="critical">expired</Badge> : when(k.expires)), (k) => k.expires || Infinity],
         ['', (k) => <button className="ghost" onClick={async () => { if (await ui.run(() => api(`/auth/apikeys/${k.id}`, { method: 'DELETE' }), { done: 'Key revoked.',
           confirm: { title: `Revoke ${k.name}?`, action: 'Revoke', body: 'Anything using this key stops working immediately.' } })) keys.reload() }}>Revoke</button>]]} />}</Load>
       <Form submit="Create key" onSubmit={async (d) => {
-        const out = await ui.run(() => api('/auth/apikeys', { method: 'POST', body: d }))
+        const out = await ui.run(() => api('/auth/apikeys', { method: 'POST', body: { ...d, expires_days: d.expires_days ? Number(d.expires_days) : null } }))
         if (out) { setMade(out.api_key); keys.reload() }
         return out
       }}>
         <Field label="Name"><input name="name" required maxLength={64} /></Field>
-        <Field label="Role"><select name="role"><option value="collector">Collector</option><option value="viewer">Viewer</option><option value="analyst">Analyst</option><option value="admin">Admin</option></select></Field></Form>
+        <Field label="Role"><select name="role"><option value="collector">Collector</option><option value="viewer">Viewer</option><option value="analyst">Analyst</option><option value="admin">Admin</option></select></Field>
+        <Field label="Expires after"><select name="expires_days" defaultValue="365"><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option><option value="">Never</option></select></Field></Form>
       {made && <Modal title="Copy this key now" onClose={() => setMade(null)}><p>It will not be shown again.</p><pre>{made}</pre></Modal>}
     </Card>
   )

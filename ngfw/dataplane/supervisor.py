@@ -100,15 +100,15 @@ def main() -> int:
         else:
             code = 0
     finally:
-        for p in reversed(list(procs.values())):        # the sensor first, then the API
-            if p.poll() is None:
-                p.terminate()
+        for proc in reversed(list(procs.values())):     # the sensor first, then the API
+            if proc.poll() is None:
+                proc.terminate()
         deadline = time.time() + 20
-        for p in procs.values():
+        for proc in procs.values():
             try:
-                p.wait(max(0.1, deadline - time.time()))
+                proc.wait(max(0.1, deadline - time.time()))
             except subprocess.TimeoutExpired:
-                p.kill()
+                proc.kill()
     return code
 
 

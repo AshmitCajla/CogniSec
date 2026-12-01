@@ -303,7 +303,7 @@ class ProtectionEngine:
             return None
         st = self._src.get(src)
         target = st.pending.pop(key, None) if st else None
-        if target is None:
+        if st is None or target is None:
             return None
         dst, port = target
         self._count_port(st, dst, port, -1)
@@ -377,7 +377,8 @@ class ProtectionEngine:
         if isinstance(dns_query, str) and dns_query and port == 53:
             found.append(self._dns(st, dns_query, ts))
         order = {"BLOCK": 0, "RATE_LIMIT": 1, "MONITOR": 2}
-        return min((v for v in found if v), key=lambda v: order[v.action], default=None)
+        verdicts = [v for v in found if v is not None]
+        return min(verdicts, key=lambda v: order[v.action]) if verdicts else None
 
     # -- what sensors see that finished flows cannot show ---------------------------------
     def observed(self, kind: str, count: int, seconds: float, dst: str = "", port: int = 0) -> Verdict | None:
