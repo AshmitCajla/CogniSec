@@ -72,7 +72,7 @@ The exact results are in `RELEASE_MANIFEST.json` inside the ZIP. **The release t
 | Rules (rc2) | 36 earlier lab sessions: **170 of 190** attack runs caught (rc1: 165). Ten new sessions: **52 of 70**. No normal users affected in either, and 0 decisions on 1.16 million real packets |
 | Rules (rc1) | Over 36 lab sessions: normal users wrongly affected 300 → **0** (counted once per session), and attack runs caught 139 → **165** of 190. On 1.16 million real packets, block and limit decisions 6,605 → **0**. **Worse:** Slowloris 4 of 8 → 0, and OpenSSH client 8 of 8 → 7 |
 | **8. Failures** | Real full disk, Redis outage, locked database, low memory and CPU, and sudden kill, plus simulated model and nft failures |
-| **9. Performance** | 30 minutes at 197 flows a second without failures. Up to about 3,450 flows a second. About 12,900 packets a second inline with 100 rules, **without the kernel queue** |
+| **9. Performance** | 30 minutes at 198 flows a second without failures. Up to about 2,500 flows a second (the same as rc1 in a side-by-side test). About 28,800 packets a second inline with 100 rules, **without the kernel queue**. Not gateway results |
 
 ## 10. What is blocked or unfinished
 

@@ -1,6 +1,6 @@
 {
- "version": "2.0.0-rc1",
- "started": "2026-11-30 19:29",
+ "version": "2.0.0-rc2",
+ "started": "2026-12-01 18:00",
  "machine": {
   "platform": "Linux-6.12.76-linuxkit-aarch64-with-glibc2.41",
   "cpus": 8,
@@ -11,56 +11,56 @@
   "file_kb": 851,
   "features_and_scoring_batch1": {
    "n": 40,
-   "p50_ms": 5.39,
-   "p95_ms": 5.53,
-   "p99_ms": 5.59,
-   "ms_per_flow": 5.393
+   "p50_ms": 7.22,
+   "p95_ms": 11.63,
+   "p99_ms": 12.57,
+   "ms_per_flow": 7.22
   },
   "features_and_scoring_batch10": {
    "n": 40,
-   "p50_ms": 5.68,
-   "p95_ms": 5.79,
-   "p99_ms": 5.9,
-   "ms_per_flow": 0.568
+   "p50_ms": 7.4,
+   "p95_ms": 9.76,
+   "p99_ms": 10.42,
+   "ms_per_flow": 0.74
   },
   "features_and_scoring_batch100": {
    "n": 40,
-   "p50_ms": 10.65,
-   "p95_ms": 10.81,
-   "p99_ms": 10.86,
-   "ms_per_flow": 0.106
+   "p50_ms": 14.19,
+   "p95_ms": 17.04,
+   "p99_ms": 17.67,
+   "ms_per_flow": 0.142
   }
  },
  "packet_path": {
-  "parse_packets_per_second": 19524,
+  "parse_packets_per_second": 670741,
   "note": "one process, without the kernel queue. Each packet is parsed and then decided, so use 'combined'.",
   "with_0_rules": {
-   "decide_packets_per_second": 176543,
-   "combined_packets_per_second": 17579
+   "decide_packets_per_second": 127894,
+   "combined_packets_per_second": 107413
   },
   "with_100_rules": {
-   "decide_packets_per_second": 38346,
-   "combined_packets_per_second": 12937
+   "decide_packets_per_second": 30101,
+   "combined_packets_per_second": 28808
   }
  },
  "kernel": {
   "add_and_verify_with_10_rules": {
    "n": 10,
-   "p50_ms": 29.9,
-   "p95_ms": 38.94,
-   "p99_ms": 40.98
+   "p50_ms": 29.86,
+   "p95_ms": 35.45,
+   "p99_ms": 35.65
   },
   "add_and_verify_with_100_rules": {
    "n": 10,
-   "p50_ms": 34.53,
-   "p95_ms": 41.61,
-   "p99_ms": 42.27
+   "p50_ms": 34.19,
+   "p95_ms": 43.73,
+   "p99_ms": 47.07
   },
   "add_and_verify_with_1000_rules": {
    "n": 10,
-   "p50_ms": 66.43,
-   "p95_ms": 73.8,
-   "p99_ms": 74.94
+   "p50_ms": 78.21,
+   "p95_ms": 87.84,
+   "p99_ms": 87.93
   }
  },
  "api": {
@@ -68,323 +68,319 @@
   "protection_rules": "on",
   "ingest_batch1_clients1": {
    "n": 60,
-   "p50_ms": 9.26,
-   "p95_ms": 10.69,
-   "p99_ms": 11.06,
+   "p50_ms": 14.55,
+   "p95_ms": 16.82,
+   "p99_ms": 18.77,
    "refused_or_failed": 0,
-   "flows_per_second": 106
+   "flows_per_second": 69
   },
   "ingest_batch100_clients1": {
    "n": 60,
-   "p50_ms": 27.93,
-   "p95_ms": 28.84,
-   "p99_ms": 50.74,
+   "p50_ms": 38.19,
+   "p95_ms": 47.58,
+   "p99_ms": 51.89,
    "refused_or_failed": 0,
-   "flows_per_second": 3458
+   "flows_per_second": 2539
   },
   "ingest_batch100_clients8": {
    "n": 60,
-   "p50_ms": 237.35,
-   "p95_ms": 296.01,
-   "p99_ms": 299.09,
+   "p50_ms": 308.81,
+   "p95_ms": 383.04,
+   "p99_ms": 405.05,
    "refused_or_failed": 0,
-   "flows_per_second": 3249
+   "flows_per_second": 2433
   },
   "GET /api/v1/summary": {
    "n": 40,
-   "p50_ms": 1.15,
-   "p95_ms": 1.45,
-   "p99_ms": 1.77
+   "p50_ms": 2.04,
+   "p95_ms": 5.07,
+   "p99_ms": 7.54
   },
   "GET /api/v1/hosts": {
    "n": 40,
-   "p50_ms": 7.45,
-   "p95_ms": 7.72,
-   "p99_ms": 40.42
+   "p50_ms": 9.91,
+   "p95_ms": 12.02,
+   "p99_ms": 55.97
   },
   "GET /api/v1/alerts": {
    "n": 40,
-   "p50_ms": 3.23,
-   "p95_ms": 3.39,
-   "p99_ms": 5.72
+   "p50_ms": 5.19,
+   "p95_ms": 7.02,
+   "p99_ms": 8.87
   },
   "GET /api/v1/rules": {
    "n": 40,
-   "p50_ms": 0.95,
-   "p95_ms": 1.06,
-   "p99_ms": 1.08
+   "p50_ms": 1.74,
+   "p95_ms": 2.17,
+   "p99_ms": 2.73
   },
   "GET /api/v1/firewall/states": {
    "n": 40,
-   "p50_ms": 1.0,
-   "p95_ms": 1.13,
-   "p99_ms": 1.21
+   "p50_ms": 1.86,
+   "p95_ms": 2.77,
+   "p99_ms": 4.45
   },
   "memory_mb": {
-   "at_start": 433.9,
-   "after_the_tests_above": 490.2
+   "at_start": 434.0,
+   "after_the_tests_above": 490.9
   },
   "sustained_load": {
    "seconds": 1800,
    "wall_clock_seconds": 1800,
-   "longest_gap_between_batches_s": 0.7,
+   "longest_gap_between_batches_s": 0.8,
    "slept_or_stalled": false,
-   "flows": 354800,
-   "flows_per_second": 197,
+   "flows": 356300,
+   "flows_per_second": 198,
    "failed_batches": 0,
    "batch_latency": {
-    "n": 3548,
-    "p50_ms": 57.79,
-    "p95_ms": 69.2,
-    "p99_ms": 195.23
+    "n": 3563,
+    "p50_ms": 63.28,
+    "p95_ms": 71.32,
+    "p99_ms": 235.81
    },
    "memory_mb_every_30s": [
     [
      0,
-     490.7
+     491.3
     ],
     [
      30,
-     534.8
+     535.3
     ],
     [
      60,
-     577.4
+     578.3
     ],
     [
      90,
-     589.0
+     589.1
     ],
     [
      120,
-     602.7
+     603.3
     ],
     [
      150,
-     614.3
+     615.2
     ],
     [
      180,
-     626.0
+     627.9
     ],
     [
      210,
-     638.7
+     641.4
     ],
     [
-     241,
-     653.1
+     240,
+     654.3
     ],
     [
      270,
-     655.8
+     656.6
     ],
     [
-     300,
-     655.8
+     301,
+     657.0
     ],
     [
      330,
-     656.2
+     657.0
     ],
     [
      360,
-     656.2
+     657.4
     ],
     [
      390,
-     656.2
+     657.4
     ],
     [
      420,
-     656.2
+     657.4
     ],
     [
      450,
-     664.4
+     665.2
     ],
     [
      480,
-     664.4
+     665.2
     ],
     [
      510,
-     664.4
+     665.2
     ],
     [
      540,
-     660.8
+     661.6
     ],
     [
      570,
-     660.8
+     661.6
     ],
     [
      600,
-     660.8
+     661.6
     ],
     [
      630,
-     660.8
+     661.6
     ],
     [
      660,
-     660.8
+     661.6
     ],
     [
      690,
-     660.8
+     661.6
     ],
     [
-     721,
-     660.8
+     720,
+     661.6
     ],
     [
      750,
-     660.8
+     661.6
     ],
     [
      780,
-     660.8
+     661.6
     ],
     [
      810,
-     660.8
+     661.6
     ],
     [
      840,
-     660.8
+     661.6
     ],
     [
      870,
-     660.8
+     661.6
     ],
     [
      900,
-     660.8
+     661.6
     ],
     [
      930,
-     660.8
+     661.6
     ],
     [
      960,
-     660.8
+     661.6
     ],
     [
-     991,
-     660.8
+     990,
+     661.6
     ],
     [
      1020,
-     660.8
+     661.6
     ],
     [
      1050,
-     660.8
+     661.6
     ],
     [
      1080,
-     661.9
+     662.7
     ],
     [
      1110,
-     661.9
+     662.7
     ],
     [
      1140,
-     661.9
+     662.7
     ],
     [
      1170,
-     661.9
+     662.7
     ],
     [
      1200,
-     661.9
+     662.7
     ],
     [
      1230,
-     661.9
+     662.7
     ],
     [
-     1260,
-     661.9
+     1261,
+     662.7
     ],
     [
      1290,
-     661.9
+     662.7
     ],
     [
      1320,
-     661.9
+     662.7
     ],
     [
      1350,
-     661.9
+     662.7
     ],
     [
      1380,
-     661.9
+     662.7
     ],
     [
      1410,
-     661.9
+     662.7
     ],
     [
      1440,
-     661.9
+     662.7
     ],
     [
-     1470,
-     661.9
+     1471,
+     662.7
     ],
     [
      1500,
-     662.5
+     662.7
     ],
     [
      1530,
-     664.0
+     662.7
     ],
     [
      1560,
-     666.1
+     662.7
     ],
     [
      1590,
-     666.1
+     662.7
     ],
     [
      1620,
-     666.1
+     662.7
     ],
     [
      1650,
-     666.1
+     662.7
     ],
     [
      1680,
-     666.1
+     662.7
     ],
     [
      1710,
-     666.1
+     668.7
     ],
     [
      1740,
-     670.0
+     672.3
     ],
     [
      1770,
-     670.0
-    ],
-    [
-     1800,
-     670.0
+     672.3
     ]
    ],
-   "memory_growth_in_second_half_mb": 9.2,
+   "memory_growth_in_second_half_mb": 10.7,
    "model_errors": 0,
    "housekeeping_error": null
   }

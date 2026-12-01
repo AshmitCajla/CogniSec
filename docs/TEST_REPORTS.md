@@ -114,27 +114,38 @@ to recover.
 
 ## 4. Performance
 
-`measurements.json`, from commit `3a54e7a` on the test computer, **while it stayed awake.** Speeds on
-your hardware will differ. After that, the only product code change was to add the model version and
-inputs to audit records. Its effect was not measured.
+`measurements.json` is from commit `2660553` on the test computer. The load test took exactly 1,800 seconds
+of real time, and the computer did not sleep. After that commit, the product code did not change. **Speeds on your
+hardware will differ. These are not gateway results.**
 
 | Measurement | Result |
 |---|---|
-| **30 minutes of steady load** | 354,800 flows at 197 a second. **No failures.** Batches of 100: median 58 ms, 99th percentile 195 ms |
-| Memory during that test | 491 MB at the start, 656 MB at 5 minutes and 670 MB at 30 minutes. **It grew 9 MB in the second half, so growth over days is unknown** |
-| Highest measured speed | 3,458 flows a second with one client, and 3,249 with eight (batches of 100) |
-| One flow at a time | 9 ms, or about 106 a second |
-| Features and AI scoring | 0.11 ms a flow in batches of 100, and 5.4 ms for one flow |
-| Inline parsing and decision, without the kernel queue | About **17,600 packets a second** with no rules, and 12,900 with 100. One core. **Real gateway speed was not measured** |
-| Add a rule and confirm it in the kernel | Median 30 ms with 10 rules, 35 ms with 100, and 66 ms with 1,000 |
-| Most console requests | 1–8 ms |
+| **30 minutes of steady load** | 356,300 flows at 198 a second. **No failures.** Batches of 100: median 63 ms, 99th percentile 236 ms |
+| Memory during that test | 491 MB at the start, 657 MB at 5 minutes and 672 MB at the end. **It grew 10.7 MB in the second half, so growth over days is unknown** |
+| Highest measured speed | 2,539 flows a second with one client, and 2,433 with eight (batches of 100) |
+| One flow at a time | 14.6 ms, or about 69 a second |
+| Inline parsing and decision, **without the kernel queue** | About **107,000 packets a second** with no rules, and 28,800 with 100. One core. **Real gateway speed and packet loss were not measured: BLOCKED** |
+| Add a rule and confirm it in the kernel | Median 30 ms with 10 rules, 34 ms with 100, and 78 ms with 1,000 |
+| Console requests (median) | 2–10 ms. The slowest 1% of device lists took 56 ms or more |
 
-Testing found two slowdowns, which are fixed: with eight clients, only 694 flows a second were handled (now
-3,249). With 100 rules, the combined inline speed was 4,329 packets a second (now 12,937).
+**rc1 and rc2 compared.** These speeds were lower than the ones first published for rc1 (3,458 flows a second), so both
+versions were measured in turn, twice each (`measurements-comparison.json`):
 
-**The Python inline path is too slow for a fast network.** With full-size packets, 12,900 packets a second is
-roughly 155 Mbit/s at best, and small packets carry far less. When NFQUEUE is full, its `bypass` option
-**may not** let the extra packets through, so overload could drop traffic. This was not tested.
+| | rc1 | rc2 |
+|---|---|---|
+| Flows a second, batches of 100, one client | 2,615 and 2,683 | 2,648 and 2,610 |
+| The same, with eight clients | 2,453 and 2,402 | 2,424 and 2,400 |
+| Inline packets a second, no rules | 15,537 and 15,407 | **120,225 and 121,166** |
+| Inline packets a second, 100 rules | 11,018 and 10,957 | **31,665 and 31,746** |
+
+**Flow speed has not changed.** The first rc1 results came from a faster state of the same computer, so do not
+compare results from different days. The inline steps are about 7.8 times faster with no rules and 2.9 times faster with 100,
+mainly because of the new parser.
+
+**By default, only 8,000 packets a second are inspected** (`NGFW_INLINE_MAX_PPS`). This is deliberately far below these results, because
+they leave out the kernel queue and other work. With full-size packets, 8,000 a second is
+roughly 96 Mbit/s of inspected traffic, and small packets carry far less. The rest passes uninspected and raises an alert. Only raise the limit after
+testing on your own hardware.
 
 ## 5. Console
 

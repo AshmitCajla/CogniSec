@@ -1,0 +1,533 @@
+{
+ "note": "rc1 and rc2 measured in turn, twice each, on the same computer (2 December 2026). One process, without the kernel queue.",
+ "runs": [
+  {
+   "version": "2.0.0-rc1",
+   "run": 1,
+   "results": {
+    "version": "2.0.0-rc1",
+    "started": "2026-12-01 18:31",
+    "machine": {
+     "platform": "Linux-6.12.76-linuxkit-aarch64-with-glibc2.41",
+     "cpus": 8,
+     "python": "3.12.16"
+    },
+    "model": {
+     "model": "gradient_boosting",
+     "file_kb": 851,
+     "features_and_scoring_batch1": {
+      "n": 40,
+      "p50_ms": 7.05,
+      "p95_ms": 9.53,
+      "p99_ms": 10.64,
+      "ms_per_flow": 7.052
+     },
+     "features_and_scoring_batch10": {
+      "n": 40,
+      "p50_ms": 7.25,
+      "p95_ms": 9.75,
+      "p99_ms": 11.71,
+      "ms_per_flow": 0.725
+     },
+     "features_and_scoring_batch100": {
+      "n": 40,
+      "p50_ms": 14.22,
+      "p95_ms": 15.77,
+      "p99_ms": 16.1,
+      "ms_per_flow": 0.142
+     }
+    },
+    "packet_path": {
+     "parse_packets_per_second": 17361,
+     "note": "one process, without the kernel queue. Each packet is parsed and then decided, so use 'combined'.",
+     "with_0_rules": {
+      "decide_packets_per_second": 147847,
+      "combined_packets_per_second": 15537
+     },
+     "with_100_rules": {
+      "decide_packets_per_second": 30152,
+      "combined_packets_per_second": 11018
+     }
+    },
+    "kernel": {
+     "add_and_verify_with_10_rules": {
+      "n": 10,
+      "p50_ms": 30.6,
+      "p95_ms": 38.27,
+      "p99_ms": 38.87
+     },
+     "add_and_verify_with_100_rules": {
+      "n": 10,
+      "p50_ms": 34.5,
+      "p95_ms": 42.33,
+      "p99_ms": 43.06
+     },
+     "add_and_verify_with_1000_rules": {
+      "n": 10,
+      "p50_ms": 76.29,
+      "p95_ms": 83.37,
+      "p99_ms": 83.75
+     }
+    },
+    "api": {
+     "model": "2fff253d71c0",
+     "protection_rules": "on",
+     "ingest_batch1_clients1": {
+      "n": 60,
+      "p50_ms": 12.41,
+      "p95_ms": 16.43,
+      "p99_ms": 19.06,
+      "refused_or_failed": 0,
+      "flows_per_second": 77
+     },
+     "ingest_batch100_clients1": {
+      "n": 60,
+      "p50_ms": 36.33,
+      "p95_ms": 43.0,
+      "p99_ms": 74.18,
+      "refused_or_failed": 0,
+      "flows_per_second": 2615
+     },
+     "ingest_batch100_clients8": {
+      "n": 60,
+      "p50_ms": 313.95,
+      "p95_ms": 391.37,
+      "p99_ms": 398.77,
+      "refused_or_failed": 0,
+      "flows_per_second": 2453
+     },
+     "GET /api/v1/summary": {
+      "n": 40,
+      "p50_ms": 2.03,
+      "p95_ms": 2.88,
+      "p99_ms": 3.6
+     },
+     "GET /api/v1/hosts": {
+      "n": 40,
+      "p50_ms": 10.97,
+      "p95_ms": 22.95,
+      "p99_ms": 89.21
+     },
+     "GET /api/v1/alerts": {
+      "n": 40,
+      "p50_ms": 4.68,
+      "p95_ms": 6.7,
+      "p99_ms": 8.51
+     },
+     "GET /api/v1/rules": {
+      "n": 40,
+      "p50_ms": 1.7,
+      "p95_ms": 2.9,
+      "p99_ms": 4.67
+     },
+     "GET /api/v1/firewall/states": {
+      "n": 40,
+      "p50_ms": 1.79,
+      "p95_ms": 2.45,
+      "p99_ms": 3.45
+     },
+     "memory_mb": {
+      "at_start": 433.8,
+      "after_the_tests_above": 490.9
+     }
+    }
+   }
+  },
+  {
+   "version": "2.0.0-rc2",
+   "run": 1,
+   "results": {
+    "version": "2.0.0-rc2",
+    "started": "2026-12-01 18:31",
+    "machine": {
+     "platform": "Linux-6.12.76-linuxkit-aarch64-with-glibc2.41",
+     "cpus": 8,
+     "python": "3.12.16"
+    },
+    "model": {
+     "model": "gradient_boosting",
+     "file_kb": 851,
+     "features_and_scoring_batch1": {
+      "n": 40,
+      "p50_ms": 7.08,
+      "p95_ms": 10.72,
+      "p99_ms": 18.43,
+      "ms_per_flow": 7.078
+     },
+     "features_and_scoring_batch10": {
+      "n": 40,
+      "p50_ms": 7.3,
+      "p95_ms": 10.57,
+      "p99_ms": 13.36,
+      "ms_per_flow": 0.73
+     },
+     "features_and_scoring_batch100": {
+      "n": 40,
+      "p50_ms": 13.97,
+      "p95_ms": 18.19,
+      "p99_ms": 19.78,
+      "ms_per_flow": 0.14
+     }
+    },
+    "packet_path": {
+     "parse_packets_per_second": 684841,
+     "note": "one process, without the kernel queue. Each packet is parsed and then decided, so use 'combined'.",
+     "with_0_rules": {
+      "decide_packets_per_second": 145825,
+      "combined_packets_per_second": 120225
+     },
+     "with_100_rules": {
+      "decide_packets_per_second": 33200,
+      "combined_packets_per_second": 31665
+     }
+    },
+    "kernel": {
+     "add_and_verify_with_10_rules": {
+      "n": 10,
+      "p50_ms": 29.11,
+      "p95_ms": 38.05,
+      "p99_ms": 38.55
+     },
+     "add_and_verify_with_100_rules": {
+      "n": 10,
+      "p50_ms": 40.51,
+      "p95_ms": 42.75,
+      "p99_ms": 42.98
+     },
+     "add_and_verify_with_1000_rules": {
+      "n": 10,
+      "p50_ms": 82.97,
+      "p95_ms": 126.46,
+      "p99_ms": 152.72
+     }
+    },
+    "api": {
+     "model": "2fff253d71c0",
+     "protection_rules": "on",
+     "ingest_batch1_clients1": {
+      "n": 60,
+      "p50_ms": 12.69,
+      "p95_ms": 15.5,
+      "p99_ms": 16.97,
+      "refused_or_failed": 0,
+      "flows_per_second": 77
+     },
+     "ingest_batch100_clients1": {
+      "n": 60,
+      "p50_ms": 36.92,
+      "p95_ms": 42.69,
+      "p99_ms": 47.47,
+      "refused_or_failed": 0,
+      "flows_per_second": 2648
+     },
+     "ingest_batch100_clients8": {
+      "n": 60,
+      "p50_ms": 317.18,
+      "p95_ms": 360.82,
+      "p99_ms": 414.63,
+      "refused_or_failed": 0,
+      "flows_per_second": 2424
+     },
+     "GET /api/v1/summary": {
+      "n": 40,
+      "p50_ms": 2.08,
+      "p95_ms": 3.19,
+      "p99_ms": 3.26
+     },
+     "GET /api/v1/hosts": {
+      "n": 40,
+      "p50_ms": 10.22,
+      "p95_ms": 13.07,
+      "p99_ms": 56.67
+     },
+     "GET /api/v1/alerts": {
+      "n": 40,
+      "p50_ms": 5.27,
+      "p95_ms": 9.12,
+      "p99_ms": 53.66
+     },
+     "GET /api/v1/rules": {
+      "n": 40,
+      "p50_ms": 1.8,
+      "p95_ms": 3.4,
+      "p99_ms": 4.48
+     },
+     "GET /api/v1/firewall/states": {
+      "n": 40,
+      "p50_ms": 1.97,
+      "p95_ms": 3.25,
+      "p99_ms": 4.73
+     },
+     "memory_mb": {
+      "at_start": 435.9,
+      "after_the_tests_above": 492.9
+     }
+    }
+   }
+  },
+  {
+   "version": "2.0.0-rc1",
+   "run": 2,
+   "results": {
+    "version": "2.0.0-rc1",
+    "started": "2026-12-01 18:31",
+    "machine": {
+     "platform": "Linux-6.12.76-linuxkit-aarch64-with-glibc2.41",
+     "cpus": 8,
+     "python": "3.12.16"
+    },
+    "model": {
+     "model": "gradient_boosting",
+     "file_kb": 851,
+     "features_and_scoring_batch1": {
+      "n": 40,
+      "p50_ms": 7.19,
+      "p95_ms": 8.92,
+      "p99_ms": 10.05,
+      "ms_per_flow": 7.19
+     },
+     "features_and_scoring_batch10": {
+      "n": 40,
+      "p50_ms": 7.77,
+      "p95_ms": 10.19,
+      "p99_ms": 11.84,
+      "ms_per_flow": 0.777
+     },
+     "features_and_scoring_batch100": {
+      "n": 40,
+      "p50_ms": 13.82,
+      "p95_ms": 15.93,
+      "p99_ms": 17.41,
+      "ms_per_flow": 0.138
+     }
+    },
+    "packet_path": {
+     "parse_packets_per_second": 17224,
+     "note": "one process, without the kernel queue. Each packet is parsed and then decided, so use 'combined'.",
+     "with_0_rules": {
+      "decide_packets_per_second": 146068,
+      "combined_packets_per_second": 15407
+     },
+     "with_100_rules": {
+      "decide_packets_per_second": 30116,
+      "combined_packets_per_second": 10957
+     }
+    },
+    "kernel": {
+     "add_and_verify_with_10_rules": {
+      "n": 10,
+      "p50_ms": 27.31,
+      "p95_ms": 39.3,
+      "p99_ms": 39.99
+     },
+     "add_and_verify_with_100_rules": {
+      "n": 10,
+      "p50_ms": 29.91,
+      "p95_ms": 42.28,
+      "p99_ms": 42.75
+     },
+     "add_and_verify_with_1000_rules": {
+      "n": 10,
+      "p50_ms": 73.65,
+      "p95_ms": 76.34,
+      "p99_ms": 76.64
+     }
+    },
+    "api": {
+     "model": "2fff253d71c0",
+     "protection_rules": "on",
+     "ingest_batch1_clients1": {
+      "n": 60,
+      "p50_ms": 12.86,
+      "p95_ms": 15.71,
+      "p99_ms": 16.68,
+      "refused_or_failed": 0,
+      "flows_per_second": 76
+     },
+     "ingest_batch100_clients1": {
+      "n": 60,
+      "p50_ms": 36.75,
+      "p95_ms": 39.95,
+      "p99_ms": 44.03,
+      "refused_or_failed": 0,
+      "flows_per_second": 2683
+     },
+     "ingest_batch100_clients8": {
+      "n": 60,
+      "p50_ms": 319.38,
+      "p95_ms": 411.04,
+      "p99_ms": 431.72,
+      "refused_or_failed": 0,
+      "flows_per_second": 2402
+     },
+     "GET /api/v1/summary": {
+      "n": 40,
+      "p50_ms": 2.07,
+      "p95_ms": 2.98,
+      "p99_ms": 3.73
+     },
+     "GET /api/v1/hosts": {
+      "n": 40,
+      "p50_ms": 10.42,
+      "p95_ms": 85.67,
+      "p99_ms": 86.04
+     },
+     "GET /api/v1/alerts": {
+      "n": 40,
+      "p50_ms": 4.89,
+      "p95_ms": 8.2,
+      "p99_ms": 8.97
+     },
+     "GET /api/v1/rules": {
+      "n": 40,
+      "p50_ms": 1.75,
+      "p95_ms": 2.5,
+      "p99_ms": 3.45
+     },
+     "GET /api/v1/firewall/states": {
+      "n": 40,
+      "p50_ms": 1.75,
+      "p95_ms": 2.59,
+      "p99_ms": 3.93
+     },
+     "memory_mb": {
+      "at_start": 435.4,
+      "after_the_tests_above": 492.6
+     }
+    }
+   }
+  },
+  {
+   "version": "2.0.0-rc2",
+   "run": 2,
+   "results": {
+    "version": "2.0.0-rc2",
+    "started": "2026-12-01 18:31",
+    "machine": {
+     "platform": "Linux-6.12.76-linuxkit-aarch64-with-glibc2.41",
+     "cpus": 8,
+     "python": "3.12.16"
+    },
+    "model": {
+     "model": "gradient_boosting",
+     "file_kb": 851,
+     "features_and_scoring_batch1": {
+      "n": 40,
+      "p50_ms": 7.6,
+      "p95_ms": 10.73,
+      "p99_ms": 15.69,
+      "ms_per_flow": 7.604
+     },
+     "features_and_scoring_batch10": {
+      "n": 40,
+      "p50_ms": 7.13,
+      "p95_ms": 8.51,
+      "p99_ms": 9.65,
+      "ms_per_flow": 0.713
+     },
+     "features_and_scoring_batch100": {
+      "n": 40,
+      "p50_ms": 14.11,
+      "p95_ms": 21.7,
+      "p99_ms": 67.02,
+      "ms_per_flow": 0.141
+     }
+    },
+    "packet_path": {
+     "parse_packets_per_second": 688596,
+     "note": "one process, without the kernel queue. Each packet is parsed and then decided, so use 'combined'.",
+     "with_0_rules": {
+      "decide_packets_per_second": 147040,
+      "combined_packets_per_second": 121166
+     },
+     "with_100_rules": {
+      "decide_packets_per_second": 33280,
+      "combined_packets_per_second": 31746
+     }
+    },
+    "kernel": {
+     "add_and_verify_with_10_rules": {
+      "n": 10,
+      "p50_ms": 26.95,
+      "p95_ms": 30.84,
+      "p99_ms": 31.35
+     },
+     "add_and_verify_with_100_rules": {
+      "n": 10,
+      "p50_ms": 32.02,
+      "p95_ms": 38.57,
+      "p99_ms": 39.09
+     },
+     "add_and_verify_with_1000_rules": {
+      "n": 10,
+      "p50_ms": 78.81,
+      "p95_ms": 83.73,
+      "p99_ms": 83.89
+     }
+    },
+    "api": {
+     "model": "2fff253d71c0",
+     "protection_rules": "on",
+     "ingest_batch1_clients1": {
+      "n": 60,
+      "p50_ms": 12.62,
+      "p95_ms": 14.33,
+      "p99_ms": 15.06,
+      "refused_or_failed": 0,
+      "flows_per_second": 79
+     },
+     "ingest_batch100_clients1": {
+      "n": 60,
+      "p50_ms": 36.61,
+      "p95_ms": 40.98,
+      "p99_ms": 71.54,
+      "refused_or_failed": 0,
+      "flows_per_second": 2610
+     },
+     "ingest_batch100_clients8": {
+      "n": 60,
+      "p50_ms": 318.03,
+      "p95_ms": 397.5,
+      "p99_ms": 401.75,
+      "refused_or_failed": 0,
+      "flows_per_second": 2400
+     },
+     "GET /api/v1/summary": {
+      "n": 40,
+      "p50_ms": 2.15,
+      "p95_ms": 3.15,
+      "p99_ms": 7.52
+     },
+     "GET /api/v1/hosts": {
+      "n": 40,
+      "p50_ms": 9.44,
+      "p95_ms": 12.17,
+      "p99_ms": 13.55
+     },
+     "GET /api/v1/alerts": {
+      "n": 40,
+      "p50_ms": 5.18,
+      "p95_ms": 8.88,
+      "p99_ms": 9.19
+     },
+     "GET /api/v1/rules": {
+      "n": 40,
+      "p50_ms": 1.86,
+      "p95_ms": 3.81,
+      "p99_ms": 5.85
+     },
+     "GET /api/v1/firewall/states": {
+      "n": 40,
+      "p50_ms": 1.74,
+      "p95_ms": 2.32,
+      "p99_ms": 3.88
+     },
+     "memory_mb": {
+      "at_start": 434.0,
+      "after_the_tests_above": 491.0
+     }
+    }
+   }
+  }
+ ]
+}
