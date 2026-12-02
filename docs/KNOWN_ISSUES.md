@@ -20,8 +20,8 @@ The first one is fixed and tested on a live gateway. The others are fixed and te
 
 | Problem | Effect | What you can do |
 |---|---|---|
-| The AI misses many new attacks | In round 3, it missed half of the flows from seven new tools, on average, and all flows from three of them | Keep people in control. Use other security tools too |
-| The rules miss Slow POST, floods inside one flow, scans from many sources, and some Slowloris attacks and DNS tunnels | These attacks may not raise an alert | Set timeouts and limits on your servers, and use flood protection before the gateway |
+| The AI misses many new attacks | In round 4, with a shared address, it found 60.1% of the flows of eight new tools, and none from two of them (round 3: 49.1%, three at 0%) | Keep people in control. Use other security tools too |
+| The rules miss floods inside a few kept-alive TCP connections, ACK scans, DNS tunnels that keep one source port, and scans from many sources. A UDP flood inside one flow is seen only when the flow ends | These attacks may not raise an alert. In round 4 the rules caught 25 of 40 runs of eight new tools | Set timeouts and limits on your servers, and use flood protection before the gateway |
 | Inline overload | Packets above `NGFW_INLINE_MAX_PPS` pass without inspection, so a flood can hide other attacks | Watch for `SensorOverloaded`. Test your hardware |
 | Forged addresses | With anti-spoofing off, or on the same network as the gateway, others can still be blocked | Set `NGFW_ANTISPOOF=monitor`, then `drop` if there are no false matches. Protect important addresses |
 | ICMP flood rule | It averages over about 5 seconds and counts only requests. Floods of replies are not detected, because their victims send those too | Use other flood protection |

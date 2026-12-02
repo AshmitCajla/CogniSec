@@ -2,7 +2,7 @@
 
     python -m scripts.ai_round4 build --lab LAB_DIR --ctu20 FILE --ctu27 FILE --data NEW_DATASET_DIR
     python -m scripts.ai_round4 run --data DATASET_DIR --current artifacts/flow_model --out OUT --model NEW_MODEL_DIR
-    python -m scripts.ai_round4 runs --lab R4_LAB_DIR --model MODEL_DIR [--model MODEL_DIR ...] --out FILE
+    python -m scripts.ai_round4 runs --data DATASET_DIR --model MODEL_DIR [--model MODEL_DIR ...] --out FILE
 
 The same procedure as round 3 (choose on select, calibrate, then test once), with round 3's test sessions
 moved to training. ``runs`` adds the run-level measure planned for round 4: for each attack run in the new
@@ -47,51 +47,29 @@ def run(a) -> None:
 
 
 def runs(a) -> None:
-    """Run-level detection by the model on the new sessions: own address, every flow of the run."""
+    """Run-level detection by the model on the new sessions, from the built dataset (with its context
+    inputs), in the view where each attacker has its own address. A run is one tool from one address."""
+    from ngfw.data.capture_dataset import load
     from ngfw.models.flow_engine import FlowEngine
-    from scripts.replay_rules import read
-    from ngfw.dataplane.inline import InlineEngine
-    from ngfw.dataplane.flowtracker import FlowTracker
-    from ngfw.firewall.enforcer import Enforcer
-    from ngfw.firewall.protections import ProtectionConfig, ProtectionEngine
-    from ngfw.data.features import FEATURES
+    data, _ = load(a.data)
+    te = data["test"]
+    keep = (te["view"] == "normal") & (te["y"] != 0)
     engines = {p: FlowEngine.load(p) for p in a.model}
-    out = {"run_alerts_needed": RUN_ALERTS, "models": {p: e.manifest["model_version"] for p, e in engines.items()},
-           "tools": defaultdict(lambda: {"runs": 0, **{p: 0 for p in a.model}})}
-    for mpath in sorted(glob.glob(os.path.join(a.lab, "r4test-*.json"))):
-        with open(mpath) as f:
-            m = json.load(f)
-        flows: list = []
-        eng = InlineEngine(enforcer=Enforcer(), protection=ProtectionEngine(ProtectionConfig()), on_flow=flows.append,
-                           tracker=FlowTracker(idle_timeout_s=15, signals=True))
-        eng._install = lambda v, s: False
-        last = None
-        for p, ts, _ in read(mpath[:-5] + ".pcap"):
-            if p is not None:
-                eng.on_packet(p)
-            if last is None or ts - last >= 2:
-                eng.housekeeping(ts)
-                last = ts
-        eng.housekeeping(last + 1000)
-        by_src = defaultdict(list)
-        for fl in flows:
-            by_src[fl["src_ip"]].append([float(fl["features"].get(k, 0.0)) for k in FEATURES])
-        tools = defaultdict(set)
-        for atk in m["attacks"]:
-            tools[atk["src_ip"]].add(atk["tool"])
-        for src, names in tools.items():
-            if len(names) > 1:
-                continue
-            tool = next(iter(names))
-            out["tools"][tool]["runs"] += 1
-            X = np.array(by_src.get(src) or np.zeros((0, len(FEATURES))))
-            for p, e in engines.items():
-                alerts = int((e.score_matrix(X)[1] >= e.threshold).sum()) if len(X) else 0
-                out["tools"][tool][p] += alerts >= min(RUN_ALERTS, max(1, len(X)))
-    out["tools"] = dict(out["tools"])
+    out = {"run_alerts_needed": RUN_ALERTS, "view": "normal (own address)",
+           "models": {p: e.manifest["model_version"] for p, e in engines.items()}, "runs": []}
+    groups = defaultdict(list)
+    for i in np.flatnonzero(keep):
+        groups[(str(te["capture"][i]), str(te["src"][i]), str(te["tool"][i]))].append(i)
+    for (cap, src, tool), idx in sorted(groups.items()):
+        X = te["X"][idx]
+        row = {"capture": cap, "src": src, "tool": tool, "flows": len(idx)}
+        for p, e in engines.items():
+            alerts = int((e.score_matrix(X)[1] >= e.threshold).sum())
+            row[e.manifest["model_version"]] = {"alerts": alerts, "detected": alerts >= min(RUN_ALERTS, len(idx))}
+        out["runs"].append(row)
     with open(a.out, "w") as f:
         json.dump(out, f, indent=1)
-    print(json.dumps(out, indent=1))
+    print(json.dumps({"runs": len(out["runs"])}))
 
 
 def main() -> None:
@@ -104,7 +82,7 @@ def main() -> None:
     for x in ("--data", "--current", "--out", "--model"):
         r.add_argument(x, required=True)
     k = sub.add_parser("runs")
-    k.add_argument("--lab", required=True)
+    k.add_argument("--data", required=True)
     k.add_argument("--model", action="append", required=True)
     k.add_argument("--out", required=True)
     a = ap.parse_args()

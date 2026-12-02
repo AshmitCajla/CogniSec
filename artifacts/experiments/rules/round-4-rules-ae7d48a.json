@@ -1,0 +1,113 @@
+{
+ "code_version": "2.0.0-rc2",
+ "note": "simulated; nothing was blocked",
+ "captures": {},
+ "lab": {
+  "sessions": 10,
+  "attack_runs_caught": {
+   "ab_http_flood": {
+    "caught": 4,
+    "runs": 4,
+    "rules": {
+     "conn_flood:RATE_LIMIT": 4
+    }
+   },
+   "dns_tunnel_b32": {
+    "caught": 2,
+    "runs": 4,
+    "rules": {
+     "dns_tunnel:MONITOR": 2
+    }
+   },
+   "dns_tunnel_txt": {
+    "caught": 0,
+    "runs": 5,
+    "rules": {}
+   },
+   "hping_syn_flood": {
+    "caught": 4,
+    "runs": 4,
+    "rules": {
+     "syn_flood:BLOCK": 4,
+     "conn_flood:RATE_LIMIT": 4
+    }
+   },
+   "hping_udp_flood": {
+    "caught": 4,
+    "runs": 4,
+    "rules": {
+     "udp_flood:RATE_LIMIT": 4
+    }
+   },
+   "http_keepalive_flood": {
+    "caught": 0,
+    "runs": 5,
+    "rules": {}
+   },
+   "medusa_ssh": {
+    "caught": 4,
+    "runs": 5,
+    "rules": {
+     "bruteforce:BLOCK": 4
+    }
+   },
+   "nmap_ack": {
+    "caught": 0,
+    "runs": 5,
+    "rules": {}
+   },
+   "nmap_slow": {
+    "caught": 4,
+    "runs": 4,
+    "rules": {
+     "slow_scan:MONITOR": 4
+    }
+   },
+   "nmap_syn": {
+    "caught": 5,
+    "runs": 5,
+    "rules": {
+     "slow_scan:MONITOR": 5,
+     "portscan:BLOCK": 5
+    }
+   },
+   "nmap_udp": {
+    "caught": 5,
+    "runs": 5,
+    "rules": {
+     "slow_scan:MONITOR": 5
+    }
+   },
+   "nmap_xmas": {
+    "caught": 5,
+    "runs": 5,
+    "rules": {
+     "stealth_scan:MONITOR": 5
+    }
+   },
+   "py_slow_read": {
+    "caught": 0,
+    "runs": 5,
+    "rules": {}
+   },
+   "py_udp_scan": {
+    "caught": 5,
+    "runs": 5,
+    "rules": {
+     "slow_scan:MONITOR": 5
+    }
+   },
+   "py_udp_spray": {
+    "caught": 5,
+    "runs": 5,
+    "rules": {
+     "udp_flood:RATE_LIMIT": 5,
+     "slow_scan:MONITOR": 5
+    }
+   }
+  },
+  "normal_source_slots": 400,
+  "normal_sources_blocked_or_limited": [],
+  "normal_sources_alerted_only": []
+ }
+}

@@ -1,0 +1,990 @@
+{
+ "run_alerts_needed": 5,
+ "view": "normal (own address)",
+ "models": {
+  "artifacts/flow_model": "2fff253d71c0",
+  "<datasets>/models/round-4-candidate": "8dcefdec2fd1"
+ },
+ "runs": [
+  {
+   "capture": "r4test-01",
+   "src": "10.72.0.11",
+   "tool": "nmap_syn",
+   "flows": 269,
+   "2fff253d71c0": {
+    "alerts": 269,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 268,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-01",
+   "src": "10.72.0.12",
+   "tool": "py_udp_scan",
+   "flows": 69,
+   "2fff253d71c0": {
+    "alerts": 69,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 69,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-01",
+   "src": "10.72.0.13",
+   "tool": "nmap_ack",
+   "flows": 302,
+   "2fff253d71c0": {
+    "alerts": 298,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 301,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-01",
+   "src": "fd72::11",
+   "tool": "nmap_slow",
+   "flows": 30,
+   "2fff253d71c0": {
+    "alerts": 29,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 29,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-01",
+   "src": "fd72::12",
+   "tool": "nmap_udp",
+   "flows": 138,
+   "2fff253d71c0": {
+    "alerts": 138,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 138,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-01",
+   "src": "fd72::13",
+   "tool": "py_udp_spray",
+   "flows": 1753,
+   "2fff253d71c0": {
+    "alerts": 1750,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 1753,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-01",
+   "src": "fd72::14",
+   "tool": "nmap_xmas",
+   "flows": 168,
+   "2fff253d71c0": {
+    "alerts": 160,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 168,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-02",
+   "src": "10.72.0.10",
+   "tool": "medusa_ssh",
+   "flows": 17,
+   "2fff253d71c0": {
+    "alerts": 1,
+    "detected": false
+   },
+   "8dcefdec2fd1": {
+    "alerts": 0,
+    "detected": false
+   }
+  },
+  {
+   "capture": "r4test-02",
+   "src": "10.72.0.11",
+   "tool": "py_slow_read",
+   "flows": 135,
+   "2fff253d71c0": {
+    "alerts": 0,
+    "detected": false
+   },
+   "8dcefdec2fd1": {
+    "alerts": 135,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-02",
+   "src": "10.72.0.12",
+   "tool": "ab_http_flood",
+   "flows": 1865,
+   "2fff253d71c0": {
+    "alerts": 1865,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 1865,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-02",
+   "src": "10.72.0.13",
+   "tool": "hping_udp_flood",
+   "flows": 1015,
+   "2fff253d71c0": {
+    "alerts": 1015,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 1015,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-02",
+   "src": "10.72.0.14",
+   "tool": "dns_tunnel_txt",
+   "flows": 1,
+   "2fff253d71c0": {
+    "alerts": 1,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 1,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-02",
+   "src": "10.72.0.15",
+   "tool": "hping_syn_flood",
+   "flows": 1179,
+   "2fff253d71c0": {
+    "alerts": 1178,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 1179,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-02",
+   "src": "10.72.0.16",
+   "tool": "http_keepalive_flood",
+   "flows": 5,
+   "2fff253d71c0": {
+    "alerts": 0,
+    "detected": false
+   },
+   "8dcefdec2fd1": {
+    "alerts": 0,
+    "detected": false
+   }
+  },
+  {
+   "capture": "r4test-03",
+   "src": "10.72.0.11",
+   "tool": "py_udp_scan",
+   "flows": 125,
+   "2fff253d71c0": {
+    "alerts": 125,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 125,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-03",
+   "src": "10.72.0.12",
+   "tool": "nmap_xmas",
+   "flows": 166,
+   "2fff253d71c0": {
+    "alerts": 157,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 166,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-03",
+   "src": "10.72.0.13",
+   "tool": "nmap_ack",
+   "flows": 200,
+   "2fff253d71c0": {
+    "alerts": 193,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 199,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-03",
+   "src": "fd72::11",
+   "tool": "dns_tunnel_b32",
+   "flows": 62,
+   "2fff253d71c0": {
+    "alerts": 62,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 62,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-03",
+   "src": "fd72::12",
+   "tool": "nmap_udp",
+   "flows": 133,
+   "2fff253d71c0": {
+    "alerts": 133,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 133,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-03",
+   "src": "fd72::13",
+   "tool": "nmap_syn",
+   "flows": 491,
+   "2fff253d71c0": {
+    "alerts": 490,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 490,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-03",
+   "src": "fd72::14",
+   "tool": "py_udp_spray",
+   "flows": 2920,
+   "2fff253d71c0": {
+    "alerts": 2914,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 2920,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-04",
+   "src": "10.72.0.10",
+   "tool": "medusa_ssh",
+   "flows": 17,
+   "2fff253d71c0": {
+    "alerts": 0,
+    "detected": false
+   },
+   "8dcefdec2fd1": {
+    "alerts": 0,
+    "detected": false
+   }
+  },
+  {
+   "capture": "r4test-04",
+   "src": "10.72.0.11",
+   "tool": "nmap_slow",
+   "flows": 34,
+   "2fff253d71c0": {
+    "alerts": 32,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 33,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-04",
+   "src": "10.72.0.12",
+   "tool": "py_slow_read",
+   "flows": 44,
+   "2fff253d71c0": {
+    "alerts": 0,
+    "detected": false
+   },
+   "8dcefdec2fd1": {
+    "alerts": 44,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-04",
+   "src": "10.72.0.13",
+   "tool": "hping_udp_flood",
+   "flows": 1322,
+   "2fff253d71c0": {
+    "alerts": 1322,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 1322,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-04",
+   "src": "10.72.0.14",
+   "tool": "http_keepalive_flood",
+   "flows": 6,
+   "2fff253d71c0": {
+    "alerts": 0,
+    "detected": false
+   },
+   "8dcefdec2fd1": {
+    "alerts": 0,
+    "detected": false
+   }
+  },
+  {
+   "capture": "r4test-04",
+   "src": "10.72.0.15",
+   "tool": "hping_syn_flood",
+   "flows": 1110,
+   "2fff253d71c0": {
+    "alerts": 1110,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 1110,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-04",
+   "src": "10.72.0.16",
+   "tool": "dns_tunnel_txt",
+   "flows": 1,
+   "2fff253d71c0": {
+    "alerts": 1,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 1,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-05",
+   "src": "10.72.0.11",
+   "tool": "dns_tunnel_b32",
+   "flows": 67,
+   "2fff253d71c0": {
+    "alerts": 67,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 67,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-05",
+   "src": "10.72.0.12",
+   "tool": "ab_http_flood",
+   "flows": 2416,
+   "2fff253d71c0": {
+    "alerts": 2416,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 2416,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-05",
+   "src": "10.72.0.13",
+   "tool": "nmap_ack",
+   "flows": 172,
+   "2fff253d71c0": {
+    "alerts": 168,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 172,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-05",
+   "src": "fd72::11",
+   "tool": "nmap_syn",
+   "flows": 231,
+   "2fff253d71c0": {
+    "alerts": 231,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 230,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-05",
+   "src": "fd72::12",
+   "tool": "py_udp_scan",
+   "flows": 111,
+   "2fff253d71c0": {
+    "alerts": 111,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 111,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-05",
+   "src": "fd72::13",
+   "tool": "nmap_xmas",
+   "flows": 115,
+   "2fff253d71c0": {
+    "alerts": 111,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 115,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-05",
+   "src": "fd72::14",
+   "tool": "py_udp_spray",
+   "flows": 2493,
+   "2fff253d71c0": {
+    "alerts": 2487,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 2493,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-06",
+   "src": "10.72.0.10",
+   "tool": "medusa_ssh",
+   "flows": 15,
+   "2fff253d71c0": {
+    "alerts": 1,
+    "detected": false
+   },
+   "8dcefdec2fd1": {
+    "alerts": 0,
+    "detected": false
+   }
+  },
+  {
+   "capture": "r4test-06",
+   "src": "10.72.0.11",
+   "tool": "py_slow_read",
+   "flows": 97,
+   "2fff253d71c0": {
+    "alerts": 0,
+    "detected": false
+   },
+   "8dcefdec2fd1": {
+    "alerts": 97,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-06",
+   "src": "10.72.0.12",
+   "tool": "hping_syn_flood",
+   "flows": 971,
+   "2fff253d71c0": {
+    "alerts": 971,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 971,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-06",
+   "src": "10.72.0.13",
+   "tool": "http_keepalive_flood",
+   "flows": 6,
+   "2fff253d71c0": {
+    "alerts": 0,
+    "detected": false
+   },
+   "8dcefdec2fd1": {
+    "alerts": 0,
+    "detected": false
+   }
+  },
+  {
+   "capture": "r4test-06",
+   "src": "10.72.0.14",
+   "tool": "nmap_slow",
+   "flows": 29,
+   "2fff253d71c0": {
+    "alerts": 28,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 29,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-06",
+   "src": "fd72::11",
+   "tool": "dns_tunnel_txt",
+   "flows": 1,
+   "2fff253d71c0": {
+    "alerts": 1,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 1,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-06",
+   "src": "fd72::12",
+   "tool": "nmap_udp",
+   "flows": 122,
+   "2fff253d71c0": {
+    "alerts": 122,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 122,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-07",
+   "src": "10.72.0.11",
+   "tool": "ab_http_flood",
+   "flows": 2203,
+   "2fff253d71c0": {
+    "alerts": 2201,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 2203,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-07",
+   "src": "10.72.0.12",
+   "tool": "hping_udp_flood",
+   "flows": 952,
+   "2fff253d71c0": {
+    "alerts": 949,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 951,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-07",
+   "src": "10.72.0.13",
+   "tool": "py_udp_spray",
+   "flows": 3856,
+   "2fff253d71c0": {
+    "alerts": 3839,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 3856,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-07",
+   "src": "fd72::11",
+   "tool": "dns_tunnel_b32",
+   "flows": 39,
+   "2fff253d71c0": {
+    "alerts": 39,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 39,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-07",
+   "src": "fd72::12",
+   "tool": "nmap_ack",
+   "flows": 156,
+   "2fff253d71c0": {
+    "alerts": 151,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 155,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-07",
+   "src": "fd72::13",
+   "tool": "py_udp_scan",
+   "flows": 117,
+   "2fff253d71c0": {
+    "alerts": 117,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 117,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-07",
+   "src": "fd72::14",
+   "tool": "nmap_xmas",
+   "flows": 87,
+   "2fff253d71c0": {
+    "alerts": 80,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 87,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-08",
+   "src": "10.72.0.10",
+   "tool": "medusa_ssh",
+   "flows": 16,
+   "2fff253d71c0": {
+    "alerts": 1,
+    "detected": false
+   },
+   "8dcefdec2fd1": {
+    "alerts": 0,
+    "detected": false
+   }
+  },
+  {
+   "capture": "r4test-08",
+   "src": "10.72.0.11",
+   "tool": "nmap_syn",
+   "flows": 117,
+   "2fff253d71c0": {
+    "alerts": 117,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 116,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-08",
+   "src": "10.72.0.12",
+   "tool": "nmap_udp",
+   "flows": 91,
+   "2fff253d71c0": {
+    "alerts": 91,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 91,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-08",
+   "src": "10.72.0.13",
+   "tool": "http_keepalive_flood",
+   "flows": 10,
+   "2fff253d71c0": {
+    "alerts": 0,
+    "detected": false
+   },
+   "8dcefdec2fd1": {
+    "alerts": 0,
+    "detected": false
+   }
+  },
+  {
+   "capture": "r4test-08",
+   "src": "fd72::11",
+   "tool": "dns_tunnel_txt",
+   "flows": 1,
+   "2fff253d71c0": {
+    "alerts": 1,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 1,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-08",
+   "src": "fd72::12",
+   "tool": "nmap_slow",
+   "flows": 22,
+   "2fff253d71c0": {
+    "alerts": 20,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 21,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-08",
+   "src": "fd72::13",
+   "tool": "py_slow_read",
+   "flows": 102,
+   "2fff253d71c0": {
+    "alerts": 0,
+    "detected": false
+   },
+   "8dcefdec2fd1": {
+    "alerts": 102,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-09",
+   "src": "10.72.0.11",
+   "tool": "py_udp_spray",
+   "flows": 2932,
+   "2fff253d71c0": {
+    "alerts": 2920,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 2932,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-09",
+   "src": "10.72.0.12",
+   "tool": "hping_syn_flood",
+   "flows": 1371,
+   "2fff253d71c0": {
+    "alerts": 1371,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 1371,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-09",
+   "src": "10.72.0.13",
+   "tool": "hping_udp_flood",
+   "flows": 977,
+   "2fff253d71c0": {
+    "alerts": 960,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 976,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-09",
+   "src": "10.72.0.14",
+   "tool": "nmap_xmas",
+   "flows": 216,
+   "2fff253d71c0": {
+    "alerts": 211,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 216,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-09",
+   "src": "fd72::11",
+   "tool": "ab_http_flood",
+   "flows": 2464,
+   "2fff253d71c0": {
+    "alerts": 2464,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 2464,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-09",
+   "src": "fd72::12",
+   "tool": "nmap_ack",
+   "flows": 142,
+   "2fff253d71c0": {
+    "alerts": 136,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 140,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-09",
+   "src": "fd72::13",
+   "tool": "py_udp_scan",
+   "flows": 63,
+   "2fff253d71c0": {
+    "alerts": 63,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 63,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-10",
+   "src": "10.72.0.10",
+   "tool": "medusa_ssh",
+   "flows": 11,
+   "2fff253d71c0": {
+    "alerts": 0,
+    "detected": false
+   },
+   "8dcefdec2fd1": {
+    "alerts": 0,
+    "detected": false
+   }
+  },
+  {
+   "capture": "r4test-10",
+   "src": "10.72.0.11",
+   "tool": "dns_tunnel_txt",
+   "flows": 1,
+   "2fff253d71c0": {
+    "alerts": 1,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 1,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-10",
+   "src": "10.72.0.12",
+   "tool": "nmap_syn",
+   "flows": 502,
+   "2fff253d71c0": {
+    "alerts": 501,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 501,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-10",
+   "src": "10.72.0.13",
+   "tool": "py_slow_read",
+   "flows": 95,
+   "2fff253d71c0": {
+    "alerts": 0,
+    "detected": false
+   },
+   "8dcefdec2fd1": {
+    "alerts": 95,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-10",
+   "src": "10.72.0.14",
+   "tool": "nmap_udp",
+   "flows": 86,
+   "2fff253d71c0": {
+    "alerts": 86,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 86,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-10",
+   "src": "fd72::11",
+   "tool": "dns_tunnel_b32",
+   "flows": 43,
+   "2fff253d71c0": {
+    "alerts": 43,
+    "detected": true
+   },
+   "8dcefdec2fd1": {
+    "alerts": 43,
+    "detected": true
+   }
+  },
+  {
+   "capture": "r4test-10",
+   "src": "fd72::12",
+   "tool": "http_keepalive_flood",
+   "flows": 8,
+   "2fff253d71c0": {
+    "alerts": 0,
+    "detected": false
+   },
+   "8dcefdec2fd1": {
+    "alerts": 0,
+    "detected": false
+   }
+  }
+ ]
+}

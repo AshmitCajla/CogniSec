@@ -9,6 +9,67 @@ recognise **denial of service, port scans, brute force and DNS tunnels, and noth
 recognise web attacks, malware, command and control, data theft or lateral movement. The method is in
 [EXPERIMENTAL_METHODOLOGY](EXPERIMENTAL_METHODOLOGY.md), and every result is in `artifacts/experiments/`.
 
+## Round 4: eight more new tools, new rules and a model trained on more tools
+
+**Planned before its test data existed** (commit `ff8eb46`; plan in
+[EXPERIMENTAL_METHODOLOGY](EXPERIMENTAL_METHODOLOGY.md#round-4-planned-before-any-of-its-test-data-was-recorded)).
+Ten new sessions, 0 packets dropped, every tool exited normally. The eight round 4 tools had never been
+recorded for any split. Results: `artifacts/experiments/round-4/` and `artifacts/experiments/rules/round-4-*`.
+
+**Model, flow level** (new tools; "shared" is the attacker sharing an address with a normal user):
+
+| Situation | Shipped (`2fff253d71c0`) | Candidate (`8dcefdec2fd1`, trained with round 3's tools too) |
+|---|---|---|
+| Own address | 62.1% | **74.9%** |
+| Shared address | 60.1% | **64.4%** |
+| No recent activity | 21.3% | **67.8%** |
+| False alarms, shared address | 0.21% | 0.16% |
+| False alarms, no recent activity | **1.10%** | **1.04%** |
+| CTU-Normal-27 false alarms (not unseen) | 3 of 38,303 (0.008%) | 17 of 38,303 (0.044%) |
+| Calibration error, shared address | 1.7% | 1.0% |
+
+| New tool | Shipped, shared | Candidate, shared |
+|---|---|---|
+| nmap Xmas scan | 86.3% | 100% |
+| nmap ACK scan | 95.0% | 99.1% |
+| Python UDP scan | 100% | 100% |
+| UDP spray (random ports) | 99.5% | 98.3% |
+| TXT DNS tunnel | 100% | 100% |
+| Slow read | **0%** | 17.5% (100% with its own address) |
+| **Keep-alive HTTP flood** | **0%** | **0%** |
+| **medusa SSH brute force** | **0%** | **0%** |
+
+**The shipped model was not replaced.** The candidate is better on most measures, but the rule fixed
+before testing needed 5 more points with a shared address (it gained 4.3), and false alarms of at most
+1% in every view (1.04% with no recent activity; the shipped model also exceeds it, at 1.10%). It also
+raised more false alarms on CTU-Normal-27. The candidate is kept outside the repository.
+
+**Rules** (replayed once on the new sessions; the new rules were designed on rounds 1-3):
+
+| | Rules before (`ae7d48a`) | Rules after (`ff8eb46`) |
+|---|---|---|
+| Runs of the 8 new tools caught | 19 of 40 (47.5%) | **25 of 40 (62.5%)** |
+| Runs of known tools caught | 33 of 35 | **35 of 35** |
+| Normal sources alerted, limited or blocked (400) | 0 | **0** |
+
+Newly caught: slow read 0/5 to 5/5 (`slow_request`), medusa 4/5 to 5/5 (`bruteforce_suspect`), base32
+DNS tunnel 2/4 to 4/4. Still missed by the rules: the TXT DNS tunnel (one flow carries every query, and a
+flow reports only its first name), the keep-alive HTTP flood (a flood inside a few connections) and the
+nmap ACK scan (its probes are answered with resets, which the rules do not count as failures).
+
+**Runs caught by rules or model** (the model needs at least 5 alerting flows from the attacker's own
+address): the 8 new tools went from **29 of 40 (72.5%)** with the rules and model before, to **35 of 40
+(87.5%)** with the rules after, with either model. Only the keep-alive HTTP flood was missed by everything.
+Known tools: 35 of 35.
+
+**A correction.** The first run-level count fed the model flows without their eight context inputs, so
+its numbers were wrong and were discarded before anything was reported. The count above uses the
+dataset's real inputs (`scripts/ai_round4.py runs`).
+
+**What this means.** The rules are where the gain came from, and they need no trust in the model. The
+three remaining rule misses were found on these test sessions, so fixing them now would be tuning on
+test data: a fix needs a round 5 to be measured. AI blocking stays off.
+
 ## Round 3: ten new sessions and seven new attack tools
 
 **The latest and hardest test.** The plan, code and rule for replacing the model were committed (`c508d6c`)
