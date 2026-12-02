@@ -77,7 +77,17 @@ after editing it.
 | `NGFW_PROT_BRUTE_FORCE_WINDOW_S` | 30 | The window for sign-in rules, in seconds |
 | `NGFW_PROT_BRUTE_FORCE_MAX_BYTES` | 8000 | The most bytes a session can have and still count as a failed sign-in |
 | `NGFW_PROT_SERVICE_AUTH_COUNT` | 120 | Short sessions to mail, directory, file or database services. Alerts only |
-| `NGFW_PROT_DNS_UNIQUE_NAMES` | 50 | Long random-looking names under one domain, in one window. Alerts only |
+| `NGFW_PROT_DNS_UNIQUE_NAMES` | 30 | Long random-looking names under one domain, in one window. A flow reports only its first name, so this counts flows. Alerts only |
+| `NGFW_PROT_UDP_FLOW_FLOOD_PKTS` | 500 | Packets in one unanswered UDP flow that, at the rate below, count as a flood. Rate-limited |
+| `NGFW_PROT_UDP_FLOW_FLOOD_PPS` | 100 | The packets a second that flow must average |
+| `NGFW_PROT_TARGET_FLOOD_COUNT` | 100 | New TCP connections from one source to one server and port, in one window. Rate-limited. **A client that does not reuse connections to one API can reach this, so raise it or trust the device** |
+| `NGFW_PROT_SLOW_REQUEST_COUNT` | 30 | Long connections from one source to one service, each sending and receiving almost nothing (Slow POST, Slowloris) |
+| `NGFW_PROT_SLOW_REQUEST_WINDOW_S` | 60 | The window for that rule, in seconds |
+| `NGFW_PROT_SLOW_REQUEST_MIN_S` | 10 | How long each such connection must last |
+| `NGFW_PROT_SLOW_REQUEST_MAX_BPS` | 64 | The most bytes a second the client may send on it |
+| `NGFW_PROT_SLOW_REQUEST_ACTION` | MONITOR | `MONITOR` alerts. `BLOCK` also blocks, which can affect long polling by many people behind one address |
+| `NGFW_PROT_BRUTE_SUSPECT_COUNT` | 6 | Short sessions to SSH, RDP, FTP, Telnet or VNC that raise an alert (not a block) |
+| `NGFW_PROT_BRUTE_SUSPECT_WINDOW_S` | 60 | The window for that alert, in seconds |
 | `NGFW_PROT_DNS_WINDOW_S` | 60 | The window for the DNS rule, in seconds |
 | `NGFW_PROT_BLOCK_TTL_S` | 1800 | How long an automatic block lasts, in seconds |
 | `NGFW_PROT_RATE_LIMIT_TTL_S` | 600 | How long an automatic rate limit lasts, in seconds |

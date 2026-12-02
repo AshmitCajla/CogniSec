@@ -155,6 +155,46 @@ winner's results may be slightly optimistic. **AI blocking stays off in either c
 *after* the earlier sessions were studied. The FIN-scan rule was also added after a trial run of `nmap_fin` showed
 that nothing detected it, **so its result on that tool is a regression check, not a test of an unseen attack.**
 
+## Round 4 (planned before any of its test data was recorded)
+
+**Why.** After round 3, rules were added for what it showed they missed: a UDP flood inside one flow,
+many connections to one server, slow requests (Slow POST, Slowloris), a lower alert tier for password
+guessing, and a lower DNS-tunnel count. Their numbers were chosen on rounds 1-3, **which are all
+studied now**, so their scores there are development results only. Round 4 measures them, and a
+model trained on more tools, on eight tools that have never been recorded.
+
+**Data**
+
+| Split | Sessions | Attack tools allowed |
+|---|---|---|
+| `train` | `train-*`, round 1 `test-*`, round 3 `r3test-*`, CTU-Normal-20 (normal only) | The 9 known tools, `nping_syn_flood`, `slowloris`, and round 3's seven new tools |
+| `select` | `select-*`, round 2 `r2test-*` | Those, and `py_random_scan`, `py_conn_flood`, `ssh_client_bruteforce`, `dns_tunnel_hex` |
+| `calibrate` | `calibrate-*` | The 9 known tools |
+| `test` | **Ten new sessions** (`r4test-*`, seeds 44001-44010), recorded after this plan is committed | 3 known tools each, and four of **eight tools never recorded for any split**: `nmap_xmas`, `nmap_ack`, `py_udp_scan`, `py_udp_spray`, `http_keepalive_flood`, `py_slow_read`, `medusa_ssh`, `dns_tunnel_txt`. Each new tool runs in five sessions |
+| `external_test` | CTU-Normal-27 (normal only, **not unseen**) | None |
+
+- Two short trial sessions (`r4trial-*`) only check that each new tool runs (exit code and packets).
+  They are never scored, and no rule or model is run on them.
+- Normal activity is as in round 3, including idle connections and bursts of short SSH commands.
+- The plan, tools and code are fixed by the commit that adds this section. A failed or dropping session
+  is recorded again with the same seed before anything is scored.
+
+**Model.** Exactly round 3's procedure (`scripts/ai_round4.py`, which runs round 3's code with these
+splits): the same three model kinds, choice on `select`, calibration and threshold on `calibrate`, then
+one test of the chosen model and the shipped one (`2fff253d71c0`) on the same data. The model is
+replaced only if all four of round 3's conditions hold, with the eight round 4 tools as the new tools.
+
+**Rules.** The rules in the commit that adds this section are replayed once on the new sessions
+(`scripts/replay_rules.py`), with no change afterwards. Reported: attack runs caught by each rule, and
+every normal source that any rule alerted on, rate-limited or blocked.
+
+**Run-level result.** For each attack run (one tool from its own address): caught by the rules (any
+decision on that source), caught by the model (at least 5 of its flows alert, or all of them if it has
+fewer), and caught by either. Flow-level results stay the main AI measure.
+
+**Reported whatever they show,** including any tool at 0% and any normal source affected. AI blocking
+stays off (`NGFW_ML_ENFORCE=0`) whatever the result.
+
 ## Requirements before the AI may block by itself
 
 **All** must be met. Missing evidence means "no".

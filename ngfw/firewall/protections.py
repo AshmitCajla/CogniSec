@@ -16,6 +16,13 @@ connections is normal (one web page can contact 30 servers); having them fail is
   application that waits on slow replies, can look the same
 * ``ICMP_FLOOD`` - a very high rate of ICMP from one source
 * ``DNS_TUNNEL`` - many different long, random-looking names under one domain. Alerts only
+* ``UDP_FLOW_FLOOD`` - one UDP flow with a very high packet rate and no answer (a flood that keeps its
+  ports, so ``UDP_FLOOD``, which counts flows, does not see it)
+* ``TARGET_FLOOD`` - very many new TCP connections from one source to one server and port
+* ``SLOW_REQUEST`` - many long connections from one source to one service that send almost nothing
+  and get almost nothing back (Slow POST, Slowloris). Alerts only, unless configured otherwise
+* ``BRUTEFORCE_SUSPECT`` - fewer short login sessions than ``BRUTEFORCE`` needs, over a longer time.
+  Alerts only
 
 **Slow scans.** This is a cumulative-sum variant of Threshold Random Walk (Jung et al., IEEE S&P
 2004). Each target (host, port and protocol) counts once, on first contact: a failure (for UDP, no
@@ -24,7 +31,8 @@ Because of the changes, the paper's error guarantees do not apply here.
 
 **Known limits.** Slowloris spread over many sources, or with few connections from each, is not caught.
 Nor is a slow request that gets part of its reply. A scan split over many sources, or one that mixes in as many successful *new*
-targets as failures, is not caught. Nor is a flood inside a single long flow. Memory is bounded, so
+targets as failures, is not caught. A UDP flood inside one flow is seen only when the flow ends, and a
+TCP flood inside a few kept-alive connections is not seen. Memory is bounded, so
 a flood of spoofed sources can push out older ones. NAT makes many users look like one source.
 
 State is per source and in memory. ``check`` takes finished flows (the API). ``attempt`` and
@@ -84,8 +92,23 @@ class ProtectionConfig:
     service_auth_ports: frozenset = _ports(25, 110, 143, 389, 445, 636, 1433, 3306, 5432, 6379)
     service_auth_count: int = 120
     # DNS tunnelling: distinct long names under one parent domain
-    dns_unique_names: int = 50
+    dns_unique_names: int = 30             # a flow reports only its first name, so this counts flows
     dns_window_s: float = 60.0
+    # one UDP flow: packets and packets a second, with no answer
+    udp_flow_flood_pkts: int = 500
+    udp_flow_flood_pps: float = 100.0
+    # new TCP connections from one source to one server and port
+    target_flood_count: int = 100
+    # long, nearly silent connections to one service: each at least slow_request_min_s long, the client
+    # sending under slow_request_max_bps bytes a second and the server under 4 KiB in all
+    slow_request_count: int = 30
+    slow_request_window_s: float = 60.0
+    slow_request_min_s: float = 10.0
+    slow_request_max_bps: float = 64.0
+    slow_request_action: str = "MONITOR"   # MONITOR or BLOCK
+    # short login sessions, alert only
+    brute_suspect_count: int = 6
+    brute_suspect_window_s: float = 60.0
     # enforcement
     block_ttl_s: int = 1800
     rate_limit_ttl_s: int = 600
@@ -114,7 +137,8 @@ class ProtectionConfig:
             setattr(c, f.name, n)
         c.slow_scan_action = e.get("NGFW_PROT_SLOW_SCAN_ACTION", c.slow_scan_action).upper()
         c.slowloris_action = e.get("NGFW_PROT_SLOWLORIS_ACTION", c.slowloris_action).upper()
-        for name in ("slow_scan_action", "slowloris_action"):
+        c.slow_request_action = e.get("NGFW_PROT_SLOW_REQUEST_ACTION", c.slow_request_action).upper()
+        for name in ("slow_scan_action", "slowloris_action", "slow_request_action"):
             if getattr(c, name) not in ("MONITOR", "BLOCK"):
                 raise ValueError(f"NGFW_PROT_{name.upper()} must be MONITOR or BLOCK")
         return c
@@ -129,6 +153,9 @@ class _SrcState:
     service: deque                                # (ts, port)
     dns: deque                                    # (ts, parent domain, name)
     pending: dict = field(default_factory=dict)   # open handshakes: key -> (dst, port)
+    targets: dict = field(default_factory=dict)   # (dst, port) -> deque of new-connection times
+    slow: dict = field(default_factory=dict)      # (dst, port) -> deque of slow-connection end times
+    suspect: deque = field(default_factory=deque) # ts of short login sessions, for the alert tier
     ports: dict = field(default_factory=dict)     # dst -> Counter of ports being probed or pending
     last: float = 0.0
 
@@ -162,7 +189,8 @@ class ProtectionEngine:
         self._slow: "OrderedDict[str, _Slow]" = OrderedDict()
         self.stats = {"PORTSCAN": 0, "SLOW_SCAN": 0, "SYN_FLOOD": 0, "CONN_FLOOD": 0, "UDP_FLOOD": 0,
                       "BRUTEFORCE": 0, "AUTH_CHURN": 0, "DNS_TUNNEL": 0, "SLOWLORIS": 0, "ICMP_FLOOD": 0,
-                      "STEALTH_SCAN": 0}
+                      "STEALTH_SCAN": 0, "UDP_FLOW_FLOOD": 0, "TARGET_FLOOD": 0, "SLOW_REQUEST": 0,
+                      "BRUTEFORCE_SUSPECT": 0}
 
     # -- state ---------------------------------------------------------------------------
     def _state(self, src: str, ts: float) -> _SrcState:
@@ -220,13 +248,48 @@ class ProtectionEngine:
                                      f"SYN flood: {half} uncompleted handshakes in {cfg.window_s:.0f}s")
         return None
 
-    def _conn_flood(self, st: _SrcState, ts: float) -> Verdict | None:
+    def _conn_flood(self, st: _SrcState, ts: float, dst: str = "", port: int = 0) -> Verdict | None:
+        cfg = self.cfg
         st.conns.append(ts)
-        self._prune(st.conns, ts - self.cfg.window_s)
-        if len(st.conns) >= self.cfg.conn_flood_count:
+        self._prune(st.conns, ts - cfg.window_s)
+        if len(st.conns) >= cfg.conn_flood_count:
             return self._verdict("CONN_FLOOD", "RATE_LIMIT", "DOS",
-                                 f"connection flood: {len(st.conns)} conns in {self.cfg.window_s:.0f}s")
+                                 f"connection flood: {len(st.conns)} conns in {cfg.window_s:.0f}s")
+        if not dst:
+            return None
+        # Browsing spreads connections over many servers; a flood hammers one.
+        dq = st.targets.get((dst, port))
+        if dq is None:
+            if len(st.targets) >= cfg.max_targets:
+                for k in [k for k, q in st.targets.items() if not q or q[-1] < ts - cfg.window_s]:
+                    del st.targets[k]
+                if len(st.targets) >= cfg.max_targets:
+                    st.targets.pop(next(iter(st.targets)))
+            dq = st.targets[(dst, port)] = deque(maxlen=cfg.max_window)
+        dq.append(ts)
+        self._prune(dq, ts - cfg.window_s)
+        if len(dq) >= cfg.target_flood_count:
+            dq.clear()
+            return self._verdict("TARGET_FLOOD", "RATE_LIMIT", "DOS",
+                                 f"connection flood: {cfg.target_flood_count} new connections to {dst} port {port} "
+                                 f"in {cfg.window_s:.0f}s")
         return None
+
+    def _slow_request(self, st: _SrcState, dst: str, port: int, ts: float) -> Verdict | None:
+        cfg = self.cfg
+        dq = st.slow.get((dst, port))
+        if dq is None:
+            if len(st.slow) >= cfg.max_targets:
+                st.slow.pop(next(iter(st.slow)))
+            dq = st.slow[(dst, port)] = deque(maxlen=cfg.max_window)
+        dq.append(ts)
+        self._prune(dq, ts - cfg.slow_request_window_s)
+        if len(dq) < cfg.slow_request_count:
+            return None
+        dq.clear()
+        return self._verdict("SLOW_REQUEST", cfg.slow_request_action, "DOS",
+                             f"slow requests: {cfg.slow_request_count} long connections to {dst} port {port} that "
+                             f"sent and received almost nothing, in {cfg.slow_request_window_s:.0f}s")
 
     def _slow_scan(self, src: str, dst: str, port: int, failed: bool, ts: float, udp: bool = False) -> Verdict | None:
         cfg = self.cfg
@@ -284,7 +347,7 @@ class ProtectionEngine:
         if key not in st.pending:
             st.pending[key] = (dst, port)
             self._count_port(st, dst, port, 1)
-        v = self._conn_flood(st, ts)
+        v = self._conn_flood(st, ts, dst, port)
         # No ordinary client has this many *different ports of one host* unresolved at once, so a
         # fast vertical scan is stopped without waiting. Many hosts at once is normal browsing.
         # Outstanding probes expire here, even if no new one has been recorded since.
@@ -339,6 +402,11 @@ class ProtectionEngine:
             # Multicast and broadcast are never answered, and that is normal
             if not dst.startswith(("224.", "239.", "255.", "ff")) and not dst.endswith(".255"):
                 found.append(self._slow_scan(src, dst, port, unanswered, ts, udp=True))
+            if unanswered and _num(feats, "fwd_pkts") >= cfg.udp_flow_flood_pkts \
+                    and _num(feats, "pkts_per_s") >= cfg.udp_flow_flood_pps:
+                found.append(self._verdict("UDP_FLOW_FLOOD", "RATE_LIMIT", "DDOS",
+                                           f"UDP flood in one flow: {_num(feats, 'fwd_pkts'):.0f} packets at "
+                                           f"{_num(feats, 'pkts_per_s'):.0f} a second to port {port}, no answer"))
             if unanswered:
                 st.udp.append(ts)
                 self._prune(st.udp, ts - cfg.window_s)
@@ -355,9 +423,21 @@ class ProtectionEngine:
             if probe or half_open:
                 self._add_probe(st, ts, dst, port, half_open)
                 found.append(self._scan_or_flood(st))
-            flood = self._conn_flood(st, ts)
+            flood = self._conn_flood(st, ts, dst, port)
             # a session that never opened is not a login attempt
             if not (half_open or probe):
+                secs = _num(feats, "duration_ms") / 1000.0
+                if secs >= cfg.slow_request_min_s and _num(feats, "fwd_data_bytes") / secs < cfg.slow_request_max_bps \
+                        and _num(feats, "bwd_data_bytes") < 4096 and _num(feats, "fwd_data_bytes") > 0:
+                    found.append(self._slow_request(st, dst, port, ts))
+                if port in cfg.auth_ports and bytes_ <= cfg.brute_force_max_bytes:
+                    st.suspect.append(ts)
+                    self._prune(st.suspect, ts - cfg.brute_suspect_window_s)
+                    if len(st.suspect) >= cfg.brute_suspect_count:
+                        st.suspect.clear()
+                        found.append(self._verdict("BRUTEFORCE_SUSPECT", "MONITOR", "BRUTEFORCE",
+                                                   f"possible password guessing: {cfg.brute_suspect_count} short "
+                                                   f"login sessions in {cfg.brute_suspect_window_s:.0f}s"))
                 for ports, dq, count, stat, action, what in (
                         (cfg.auth_ports, st.auth, cfg.brute_force_count, "BRUTEFORCE", "BLOCK", "brute force"),
                         (cfg.service_auth_ports, st.service, cfg.service_auth_count, "AUTH_CHURN", "MONITOR",
@@ -399,7 +479,8 @@ class ProtectionEngine:
     def housekeeping(self, now: float | None = None) -> int:
         """Drop sources whose windows have fully aged out. Returns number pruned."""
         now = time.time() if now is None else now
-        cutoff = now - max(self.cfg.window_s, self.cfg.brute_force_window_s, self.cfg.dns_window_s)
+        cutoff = now - max(self.cfg.window_s, self.cfg.brute_force_window_s, self.cfg.dns_window_s,
+                           self.cfg.slow_request_window_s, self.cfg.brute_suspect_window_s)
         dead = [s for s, st in self._src.items() if st.last < cutoff and not st.pending]
         for s in dead:
             del self._src[s]

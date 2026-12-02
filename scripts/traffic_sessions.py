@@ -1,6 +1,6 @@
 """Record every lab session for the dataset: a fixed plan, so it can be repeated.
 
-    python3 scripts/traffic_sessions.py OUT_DIR [--parallel 3] [--round2 | --round3]
+    python3 scripts/traffic_sessions.py OUT_DIR [--parallel 3] [--round2 | --round3 | --trial4 | --round4]
 
 Uses only the standard library. Needs Docker. Existing sessions are kept, so it can be resumed.
 """
@@ -60,12 +60,37 @@ def plan_round3() -> list[tuple[str, str, int, int, list[str]]]:
     return out
 
 
+NEW_IN_ROUND_4 = ["nmap_xmas", "nmap_ack", "py_udp_scan", "py_udp_spray", "http_keepalive_flood", "py_slow_read",
+                  "medusa_ssh", "dns_tunnel_txt"]
+# Tools that cannot choose their source share the first attacker address, so they never meet in a session.
+_SHARED_SOURCE = {"nmap_connect", "hydra_ssh", "medusa_ssh"}
+
+
+def plan_round4() -> list[tuple[str, str, int, int, list[str]]]:
+    """Ten new test sessions. Each has three known tools and four of the eight new ones (each new tool 5 times)."""
+    rng, out = random.Random(40404), []
+    known = [k for k in KNOWN if k not in _SHARED_SOURCE]
+    for i in range(10):
+        new = [NEW_IN_ROUND_4[(i * 4 + j) % 8] for j in range(4)]
+        attacks = [known[(i * 3 + j) % len(known)] for j in range(3)] + new
+        rng.shuffle(attacks)
+        out.append((f"r4test-{i + 1:02d}", "test", 44001 + i, 70, attacks))
+    return out
+
+
+def plan_trial4() -> list[tuple[str, str, int, int, list[str]]]:
+    """Two short trial sessions that only check that each new tool runs. Discarded, never scored."""
+    return [(f"r4trial-{i + 1:02d}", "test", 49001 + i, 50, NEW_IN_ROUND_4[i * 4:(i + 1) * 4]) for i in range(2)]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
     ap.add_argument("--parallel", type=int, default=3)
     ap.add_argument("--round2", action="store_true", help="record only the new round 2 test sessions")
     ap.add_argument("--round3", action="store_true", help="record only the new round 3 test sessions")
+    ap.add_argument("--round4", action="store_true", help="record only the new round 4 test sessions")
+    ap.add_argument("--trial4", action="store_true", help="record the two round 4 trial sessions (never scored)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
 
@@ -81,7 +106,8 @@ def main() -> int:
     subprocess.run(["docker", "build", "-q", "-t", "cstest-traffic", os.path.join(ROOT, "lab", "traffic")], check=True)
     failed = 0
     with cf.ThreadPoolExecutor(a.parallel) as ex:
-        for sid, code, text in ex.map(run, plan_round3() if a.round3 else plan_round2() if a.round2 else plan()):
+        for sid, code, text in ex.map(run, plan_trial4() if a.trial4 else plan_round4() if a.round4 else
+                                           plan_round3() if a.round3 else plan_round2() if a.round2 else plan()):
             failed += code != 0
             print(f"{sid}: {'FAILED ' + text if code else 'kept' if text == 'kept' else 'recorded'}", flush=True)
     dropped = []

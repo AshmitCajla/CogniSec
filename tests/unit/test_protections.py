@@ -129,3 +129,63 @@ def test_flowin_rejects_oversized_input():
     with pytest.raises(ValidationError):
         FlowIn(src_ip="1.2.3.4", dst_ip="5.6.7.8", dst_port=443,
                features={str(i): 1.0 for i in range(MAX_FEATURES + 1)})         # too many features
+
+
+# -- rules added after round 3 (designed on studied sessions; see EXPERIMENTAL_METHODOLOGY round 4) --
+
+def _tcp(fwd_data, bwd_data, secs, pkts=10):
+    return {"proto_tcp": 1, "proto_udp": 0, "fwd_pkts": pkts, "bwd_pkts": pkts, "fwd_bytes": fwd_data + 40 * pkts,
+            "bwd_bytes": bwd_data + 40 * pkts, "fwd_data_bytes": fwd_data, "bwd_data_bytes": bwd_data,
+            "duration_ms": secs * 1000, "syn_cnt": 1, "ack_cnt": pkts}
+
+
+def test_a_udp_flood_inside_one_flow_is_rate_limited_and_a_busy_answered_stream_is_not():
+    e = ProtectionEngine()
+    one_way = {"proto_udp": 1, "proto_tcp": 0, "fwd_pkts": 1043, "bwd_pkts": 0, "pkts_per_s": 449}
+    v = e.check("10.0.0.7", "10.0.0.1", 8016, one_way, ts=1.0, outcome="one_way")
+    assert (v.action, v.detector) == ("RATE_LIMIT", "udp_flow_flood")
+    answered = {**one_way, "bwd_pkts": 900}
+    assert e.check("10.0.0.8", "10.0.0.1", 5004, answered, ts=2.0, outcome="answered") is None
+    slow = {**one_way, "pkts_per_s": 20}
+    assert e.check("10.0.0.9", "10.0.0.1", 514, slow, ts=3.0, outcome="one_way") is None
+
+
+def test_many_connections_to_one_server_are_a_flood_but_browsing_many_servers_is_not():
+    e = ProtectionEngine()
+    v = None
+    for i in range(100):
+        v = e.check("10.0.0.7", "10.0.0.1", 80, _tcp(98, 852, 0.005), ts=10 + i * 0.05, outcome="established") or v
+    assert v is not None and (v.action, v.detector) == ("RATE_LIMIT", "target_flood")
+    e = ProtectionEngine()
+    assert all(e.check("10.0.0.8", f"10.0.1.{i % 200}", 443, _tcp(500, 9000, 0.3), ts=10 + i * 0.05,
+                       outcome="established") is None for i in range(300))
+
+
+def test_slow_requests_raise_an_alert_and_a_few_long_polls_do_not():
+    e = ProtectionEngine()
+    verdicts = [e.check("10.0.0.7", "10.0.0.1", 80, _tcp(160, 149, 14), ts=100 + i * 0.1, outcome="established")
+                for i in range(30)]
+    assert [v.detector for v in verdicts if v] == ["slow_request"] and verdicts[-1].action == "MONITOR"
+    e = ProtectionEngine()
+    assert all(e.check("10.0.0.8", "10.0.0.1", 8080, _tcp(160, 149, 14), ts=100 + i, outcome="established") is None
+               for i in range(24))
+    # a long download is not slow: the server sent plenty
+    e = ProtectionEngine()
+    assert all(e.check("10.0.0.9", "10.0.0.1", 80, _tcp(160, 900_000, 30), ts=100 + i, outcome="established") is None
+               for i in range(40))
+
+
+def test_a_few_short_ssh_sessions_raise_an_alert_before_the_brute_force_block():
+    e = ProtectionEngine()
+    vs = [e.check("10.0.0.7", "10.0.0.1", 22, _tcp(1700, 2100, 0.6), ts=200 + i * 8, outcome="established")
+          for i in range(6)]
+    assert vs[-1] is not None and (vs[-1].action, vs[-1].detector) == ("MONITOR", "bruteforce_suspect")
+    assert all(v is None for v in vs[:-1])
+
+
+def test_the_new_actions_are_configurable_and_checked():
+    assert ProtectionConfig.from_env({"NGFW_PROT_SLOW_REQUEST_ACTION": "block"}).slow_request_action == "BLOCK"
+    with pytest.raises(ValueError):
+        ProtectionConfig.from_env({"NGFW_PROT_SLOW_REQUEST_ACTION": "drop"})
+    with pytest.raises(ValueError):
+        ProtectionConfig.from_env({"NGFW_PROT_TARGET_FLOOD_COUNT": "0"})

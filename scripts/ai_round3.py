@@ -82,7 +82,7 @@ def replacement(new: dict, old: dict) -> dict:
     return {"checks": {k: bool(v) for k, v in checks.items()}, "replace": bool(all(checks.values()))}
 
 
-def run(a) -> None:
+def run(a, test_prefix: str = "r3test-", round_no: int = 3) -> None:
     for p in (a.out, a.model):
         if os.path.exists(p):
             sys.exit(f"{p} already exists: results and models are never overwritten")
@@ -94,8 +94,8 @@ def run(a) -> None:
     for split, tools in ALLOWED.items():
         seen = set(data[split]["tool"][data[split]["y"] != 0].tolist())
         assert seen <= tools and not seen & new_tools, (split, seen)
-    assert all(c.startswith("r3test-") for c in te["capture"])
-    res: dict = {"round": 3, "dataset_id": manifest["dataset_id"], "feature_version": VERSION, "splits": manifest["splits"],
+    assert all(c.startswith(test_prefix) for c in te["capture"])
+    res: dict = {"round": round_no, "dataset_id": manifest["dataset_id"], "feature_version": VERSION, "splits": manifest["splits"],
                  "train_tools": sorted(ALLOWED["train"]), "select_only_tools": SELECT_ONLY, "new_test_tools": sorted(new_tools),
                  "training_flows_after_cap": {ATTACK_CLASSES[k]: n for k, n in sorted(Counter(tr["y"].tolist()).items())}}
 
@@ -154,7 +154,7 @@ def run(a) -> None:
                        key=lambda kv: -kv[1])[:10]) for k in ("test", "ctu27")}
 
     r = res["chosen_model"]["results"]
-    metrics = {"round": 3, "dataset_id": manifest["dataset_id"], "feature_version": VERSION,
+    metrics = {"round": round_no, "dataset_id": manifest["dataset_id"], "feature_version": VERSION,
                "selection": {"chosen": chosen, "best": best}, "calibration": res["calibration"],
                "test": r["test/normal"], "test_mixed": r["test/mixed"], "test_cold": r["test/cold"],
                "external_test": r["external_test/normal"], "external_test_cold": r["external_test/cold"]}
