@@ -140,3 +140,26 @@ def test_old_undo_records_without_an_approval_id_still_match_by_incident():
     store.hset("soar_undo", "old", {"id": "old", "incident": "flow-1", "rule_ids": [], "user": None, "ts": 0})
     assert safety.rollback("flow-1", Enforcer(store=store))["status"] == "nothing_active"
     assert safety.rollback("appr-x", Enforcer(store=store))["status"] == "not_found"
+
+
+def test_a_merged_proposal_shows_the_newest_evidence_and_never_changes_the_decision(tmp_path):
+    """A later detection on the same source is merged into the pending question, and the analyst
+    sees it (how often, the newest event), instead of only the first, possibly stale, reason."""
+    for store in (MemoryStore(), SQLiteStore(str(tmp_path / "s.db"))):
+        safety = SafetyController("supervised", Guardrails(), store)
+        safety.gate_rule("BLOCK", [ATT], event={"label": "DOS", "src_ip": ATT, "dst_ip": "1.0.0.1"})
+        [first] = safety.list_pending()
+        assert (first["repeats"], first["latest_event"]) == (0, None)
+        safety.gate_rule("BLOCK", [ATT], event={"label": "PORTSCAN", "src_ip": ATT, "dst_ip": "10.88.0.2",
+                                                "rationale": "port scan: 66 ports", "secret": "x"})
+        [pa] = safety.list_pending()
+        assert pa["id"] == first["id"] and pa["event"]["dst_ip"] == "1.0.0.1"      # the request is the same
+        assert pa["repeats"] == 1 and pa["last_seen"] >= pa["proposed_at"]
+        latest = pa["latest_event"]
+        assert (latest["label"], latest["src_ip"], latest["dst_ip"]) == ("PORTSCAN", ATT, "10.88.0.2")
+        assert set(latest) <= set(SafetyController.EVENT_KEYS) and "secret" not in latest  # only known fields
+        # a decision made meanwhile is never overwritten by a later merge
+        assert safety.reject(pa["id"], "analyst") is not None
+        safety.gate_rule("BLOCK", [ATT], event={"label": "PORTSCAN", "src_ip": ATT})
+        decided = {p["id"]: p["status"] for p in safety.all_approvals()}
+        assert decided[pa["id"]] == "rejected"

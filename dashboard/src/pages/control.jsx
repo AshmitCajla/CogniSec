@@ -370,10 +370,11 @@ export function Response() {
         <Load of={approvals}>{(rows) => <Table caption="Pending approvals" rows={rows} rowKey={(p) => p.id} empty="Nothing is waiting for approval." columns={[
           ['Action', (p) => words(p.action)], ['Because of', (p) => words(p.event.label)], ['Source', (p) => <code>{p.event.src_ip}</code>], ['Destination', (p) => <code>{p.event.dst_ip}</code>],
           ['Confidence', (p) => pct(p.event.confidence, 0)], ['Requested', (p) => when(p.proposed_at)],
+          ['Seen again', (p) => p.repeats ? <span title="Later detections of the same response for this source are merged into this request for an hour.">{p.repeats}× · latest {when(p.last_seen)}: {words(p.latest_event?.label || '')} → <code>{p.latest_event?.dst_ip || '—'}</code></span> : '—'],
           ['', (p) => <div className="actions">
             <button onClick={async () => { await ui.run(() => api(`/approvals/${p.id}/approve`, { method: 'POST' }), {
               done: (r) => (r.outcome === 'ok' ? `Done: ${r.result}` : r.status === 'executed' ? [`${words(r.outcome)}: ${r.result}`, 'warning'] : [`Failed: ${r.result}`, 'critical']),
-              confirm: { title: `${words(p.action)}?`, action: 'Approve', body: `Responds to ${words(p.event.label).toLowerCase()} between ${p.event.src_ip} and ${p.event.dst_ip}. This may interrupt legitimate traffic.` } }); approvals.reload() }}>Approve</button>
+              confirm: { title: `${words(p.action)}?`, action: 'Approve', body: `Responds to ${words(p.event.label).toLowerCase()} between ${p.event.src_ip} and ${p.event.dst_ip}${p.repeats ? `, seen ${p.repeats} more time(s) since, most recently ${words(p.latest_event?.label || '').toLowerCase()} towards ${p.latest_event?.dst_ip || 'an unknown address'}` : ''}. This may interrupt legitimate traffic.` } }); approvals.reload() }}>Approve</button>
             <button className="ghost" onClick={async () => { await ui.run(() => api(`/approvals/${p.id}/reject`, { method: 'POST' }), { done: 'Rejected. Nothing was changed.' }); approvals.reload() }}>Reject</button></div>]]} />}</Load>
       </Card>}
       <ResponseLifecycle limit={50} />

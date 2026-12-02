@@ -9,7 +9,7 @@
 Safety:
   * The destination must be inside CS_LAB_TARGETS (default 10.88.0.0/24, the private target's
     network). Anything else, including every public address, is refused before a packet is sent.
-  * Each scenario is rate-capped and stops after at most 60 seconds. One process, no children.
+  * Each scenario is rate-capped and stops after at most 60 seconds. One process (burst uses threads), no children.
   * It prints the scenario and destination first and a JSON summary with exact counts last.
 """
 import argparse
@@ -20,6 +20,7 @@ import os
 import socket
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 MAX_SECONDS = 60
 CAPS = {"normal": 10.0, "burst": 50.0, "scan": 100.0}
@@ -55,8 +56,11 @@ def request(dst: str, port: int, raw: bytes, timeout: float) -> tuple[bool, str]
             data = b""
             while chunk := s.recv(4096):
                 data += chunk
+        took = time.monotonic() - t0
+        if not data.startswith(b"HTTP/"):
+            return False, f"answer without an HTTP status line ({len(data)} bytes) in {took:.3f}s"
         code = data[9:12].decode(errors="replace")
-        return code == "200", f"HTTP {code or '?'} in {time.monotonic() - t0:.3f}s"
+        return code == "200", f"HTTP {code} in {took:.3f}s"
     except socket.timeout:
         return False, f"no answer within {timeout:.1f}s (dropped)"
     except OSError as e:
@@ -101,15 +105,21 @@ def main() -> int:
         print(f"# scenario={a.scenario} dst={a.dst}:{a.port} count={a.count} rate={rate}/s limit={limit}s", flush=True)
         sent = good = 0
         kinds = {"GET": 0, "POST": 0}
-        for _ in pace(rate):
-            if sent >= a.count or time.monotonic() > end:
-                break
-            kind = "POST" if a.scenario == "normal" and sent % 4 == 3 else "GET"
-            ok, _ = request(a.dst, a.port, (post if kind == "POST" else get)(a.dst, a.port), 2.0)
-            sent += 1
-            good += ok
-            kinds[kind] += 1
-        summary(scenario=a.scenario, dst=f"{a.dst}:{a.port}", requests=sent, succeeded=good, failed=sent - good, **kinds)
+        # Requests start at the paced rate whatever the round trip is, on a few threads (one process).
+        started_at = time.monotonic()
+        with ThreadPoolExecutor(max_workers=min(32, max(1, int(rate * 2)))) as pool:
+            futures = []
+            for _ in pace(rate):
+                if sent >= a.count or time.monotonic() > end:
+                    break
+                kind = "POST" if a.scenario == "normal" and sent % 4 == 3 else "GET"
+                futures.append(pool.submit(request, a.dst, a.port, (post if kind == "POST" else get)(a.dst, a.port), 2.0))
+                sent += 1
+                kinds[kind] += 1
+            good = sum(f.result()[0] for f in futures)
+        took = time.monotonic() - started_at
+        summary(scenario=a.scenario, dst=f"{a.dst}:{a.port}", requests=sent, succeeded=good, failed=sent - good,
+                seconds=round(took, 2), achieved_rate=round(sent / took, 1) if took else None, **kinds)
         return 0 if sent and good == sent else 1
 
     if a.scenario == "malformed":

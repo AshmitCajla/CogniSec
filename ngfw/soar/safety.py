@@ -146,6 +146,7 @@ class SafetyController:
         self.guardrails = guardrails or Guardrails()
         self.store = store
         self.pending: dict[str, PendingAction] = {}
+        self.repeats: dict[str, dict] = {}   # approval id -> later proposals it absorbed (see _note_repeat)
         self.rollback_log: deque = deque(maxlen=1000)
         self.blocked_by_guardrail: deque = deque(maxlen=500)
         self.lock = threading.RLock()
@@ -201,6 +202,7 @@ class SafetyController:
                 if rec.get("status") == "pending" and rec.get("action") == action \
                         and self._target(action, rec.get("params", {}), rec.get("event", {})) == target \
                         and time.time() - rec.get("proposed_at", 0) < 3600:
+                    self._note_repeat(rec["id"], playbook, event)
                     return PendingAction(**rec)
         for old in list(self.pending.values()):
             if old.status == "pending" and old.action == action \
@@ -208,6 +210,7 @@ class SafetyController:
                     and time.time() - old.proposed_at < 3600:
                 current = self._get(old.id)
                 if current is not None and current.status == "pending":
+                    self._note_repeat(old.id, playbook, event)
                     return old
         if len(self.pending) > 5000:
             self.pending = {k: v for k, v in self.pending.items() if v.status == "pending"}
@@ -286,8 +289,32 @@ class SafetyController:
     def reject(self, action_id: str, approver: str) -> PendingAction | None:
         return self._decide_once(action_id, "rejected", approver)
 
+    # A pending question absorbs later proposals of the same action on the same target for an hour, so
+    # analysts are not flooded. What absorbed it is kept apart from the request itself (so it can never
+    # overwrite a decision made meanwhile) and shown with it: how often, when last, and the newest event.
+    EVENT_KEYS = ("label", "src_ip", "dst_ip", "dst_port", "proto", "confidence", "rationale", "ts", "flow_id",
+                  "source", "detector")
+
+    def _note_repeat(self, action_id: str, playbook: str, event: dict) -> None:
+        prev = (self.store.hget("approval_repeats", action_id) if self.store else self.repeats.get(action_id)) or {}
+        rec = {"repeats": int(prev.get("repeats", 0)) + 1, "last_seen": time.time(), "latest_playbook": playbook,
+               "latest_event": {k: event.get(k) for k in self.EVENT_KEYS if event.get(k) is not None}}
+        self.repeats[action_id] = rec
+        if self.store:
+            self.store.hset("approval_repeats", action_id, rec, ttl=86400)
+
     def all_approvals(self) -> list[dict]:
-        return self.store.hvals("approvals") if self.store else [p.to_dict() for p in self.pending.values()]
+        recs = self.store.hvals("approvals") if self.store else [p.to_dict() for p in self.pending.values()]
+        reps = {}
+        if self.store:
+            for r in recs:
+                if r.get("status") == "pending":
+                    rep = self.store.hget("approval_repeats", r["id"])
+                    if rep:
+                        reps[r["id"]] = rep
+        else:
+            reps = self.repeats
+        return [{**r, "repeats": 0, "last_seen": None, "latest_event": None, **reps.get(r["id"], {})} for r in recs]
 
     def list_pending(self) -> list[dict]:
         return [p for p in self.all_approvals() if p.get("status") == "pending"]

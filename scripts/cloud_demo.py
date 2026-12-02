@@ -282,8 +282,12 @@ def attack(vm, a):
     def fresh():
         # Only a request raised by this scan: newer than the scan, from this Mac, about the lab target.
         # Requests are merged per action and source for an hour, so an older one would hide this scan.
-        mine = [p for p in s.get("/approvals") if p["event"].get("src_ip") == MAC_IP
-                and p.get("proposed_at", 0) >= started - 5 and p["event"].get("dst_ip") in (TARGET, None, "")]
+        def about_scan(p):
+            if p.get("proposed_at", 0) >= started - 5:
+                return p["event"].get("dst_ip") in (TARGET, None, "")
+            le = p.get("latest_event") or {}      # an older request that absorbed this scan (newer servers)
+            return (p.get("last_seen") or 0) >= started - 5 and le.get("dst_ip") in (TARGET, None, "")
+        mine = [p for p in s.get("/approvals") if p["event"].get("src_ip") == MAC_IP and about_scan(p)]
         return next((p for p in mine if p["action"] == "block_source"), mine[0] if mine else None)
     stale = [p["id"] for p in s.get("/approvals") if p["event"].get("src_ip") == MAC_IP and p.get("proposed_at", 0) < started - 5]
     pa = wait(fresh, 40)
