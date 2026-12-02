@@ -1,0 +1,210 @@
+{
+  "generated": "2026-12-02T10:32:51+0530",
+  "selftest": "scripts/cloud-gateway-selftest.sh: Ubuntu 24.04 container with Oracle's iptables rules, real WireGuard tunnel to a client namespace, CogniSecure (commit 4e597e5 of demo/tonight-live-prototype, built with git archive as cognisecure/ngfw:cloud-selftest) on a real Linux kernel inside Docker Desktop. Not a cloud VM, not a physical client.",
+  "cloud": "not deployed: waiting for the Oracle account and VM",
+  "results": [
+    {
+      "id": "A1",
+      "test": "HTTP GET to the private target",
+      "selftest": "PASS",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "20/20 over WireGuard; target logged 20 requests from 10.66.0.2"
+    },
+    {
+      "id": "A2",
+      "test": "HTTP POST to the private target",
+      "selftest": "PASS",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "5 of the 20 requests were POST /echo"
+    },
+    {
+      "id": "A3",
+      "test": "Repeated normal requests",
+      "selftest": "PASS",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "20 requests at 4/s, no failure"
+    },
+    {
+      "id": "A4",
+      "test": "DNS lookup through the tunnel",
+      "selftest": "NOT RUN",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "in cloud-demo.sh normal; the self-test has no DNS check"
+    },
+    {
+      "id": "A5",
+      "test": "HTTPS to a legitimate public site",
+      "selftest": "PASS",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "HTTP 200 from www.wikipedia.org through NAT on the simulated WAN"
+    },
+    {
+      "id": "B1",
+      "test": "Small port scan of the private target",
+      "selftest": "PASS",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "200 connect attempts, 200 refused; detected as PORTSCAN"
+    },
+    {
+      "id": "B2",
+      "test": "Controlled connection attempts",
+      "selftest": "PASS",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "probe before, during and after the block"
+    },
+    {
+      "id": "B3",
+      "test": "Unusual connection patterns (other than scans)",
+      "selftest": "NOT IMPLEMENTED",
+      "cloud": "NOT IMPLEMENTED",
+      "note": "no separate scenario"
+    },
+    {
+      "id": "C1",
+      "test": "Bounded SYN-rate simulation",
+      "selftest": "NOT IMPLEMENTED",
+      "cloud": "NOT IMPLEMENTED",
+      "note": "needs raw sockets; the generator deliberately has none"
+    },
+    {
+      "id": "C2",
+      "test": "Bounded HTTP request rate",
+      "selftest": "NOT RUN",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "trafficgen 'burst' exists (max 50/s); not run yet. No detector is expected to fire on 50/s HTTP"
+    },
+    {
+      "id": "C3",
+      "test": "Repeated connection attempts",
+      "selftest": "PASS",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "covered by B1"
+    },
+    {
+      "id": "C4",
+      "test": "Malformed HTTP requests",
+      "selftest": "NOT RUN",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "trafficgen 'malformed' exists; not run yet"
+    },
+    {
+      "id": "D1",
+      "test": "Detection from real traffic",
+      "selftest": "PASS",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "approval request 0.3-0.4 s after the scan began (2 runs)"
+    },
+    {
+      "id": "D2",
+      "test": "Approval requested, nothing blocked before it",
+      "selftest": "PASS",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "no kernel rule; client still connected"
+    },
+    {
+      "id": "D3",
+      "test": "Human-approved nftables block installed",
+      "selftest": "PASS",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "ip saddr 10.66.0.2 counter drop comment r-..."
+    },
+    {
+      "id": "D4",
+      "test": "Kernel counter rises on the blocked request",
+      "selftest": "PASS",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "+2 packets"
+    },
+    {
+      "id": "D5",
+      "test": "Target does not receive blocked requests",
+      "selftest": "PASS",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "target log: 0 requests from 10.66.0.2 while blocked"
+    },
+    {
+      "id": "D6",
+      "test": "Console still reachable by the blocked client",
+      "selftest": "PASS",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "HTTP 200 on 10.66.0.1:8443 while blocked (stand-in listener); in both runs on 4e597e5"
+    },
+    {
+      "id": "D7",
+      "test": "Undo by approval id removes the rule",
+      "selftest": "PASS",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "earlier runs on the working tree: 1 undone, 1 not_found (undo record keyed by flow id when the AI path created the approval). Fixed in 4e597e5; 2 consecutive runs on that commit: undone, rule removed from the kernel, client reconnected"
+    },
+    {
+      "id": "D8",
+      "test": "Normal service resumes after undo",
+      "selftest": "PASS",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "run 1 and the console check: HTTP 200 again, target logged it; also both runs on 4e597e5"
+    },
+    {
+      "id": "D9",
+      "test": "Audit chain and sequence",
+      "selftest": "PASS",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "run 1: keyed chain valid; detection, APPROVAL_APPROVE, SOAR_ROLLBACK present; also both runs on 4e597e5"
+    },
+    {
+      "id": "E1",
+      "test": "Mac physically connected, egress through the VM",
+      "selftest": "BLOCKED BY ENVIRONMENT",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "needs the Oracle VM (your account)"
+    },
+    {
+      "id": "E2",
+      "test": "Phone connected as a separate peer",
+      "selftest": "BLOCKED BY ENVIRONMENT",
+      "cloud": "BLOCKED BY ENVIRONMENT",
+      "note": "pending"
+    }
+  ],
+  "cloud_run": {
+    "date": "2026-12-02",
+    "provider": "Azure for Students",
+    "region": "eastasia",
+    "size": "Standard_B2ats_v2 (1 GB, x86_64)",
+    "os": "Ubuntu 24.04.5, kernel 7.0.0-1020-azure",
+    "source": "4e597e5 (prebuilt amd64 image)",
+    "client": "physical Mac, WireGuard over UDP 443",
+    "verify": "PASS (no check failed)",
+    "results": {
+      "A1": "PASS",
+      "A2": "PASS",
+      "A3": "PASS",
+      "A4": "PASS",
+      "A5": "PASS",
+      "B1": "PASS",
+      "B2": "PASS",
+      "C2": "NOT RUN",
+      "C3": "PASS",
+      "C4": "NOT RUN",
+      "D1": "PASS",
+      "D2": "PASS",
+      "D3": "PASS",
+      "D4": "PASS",
+      "D5": "PASS",
+      "D6": "NOT RUN",
+      "D7": "PASS",
+      "D8": "PASS",
+      "D9": "PASS",
+      "E1": "PASS",
+      "E2": "PENDING"
+    },
+    "approval": "appr-b1f226b7",
+    "rule": "r-b3c29050",
+    "kernel_counter_delta": 38,
+    "audit_records": 603,
+    "notes": [
+      "AI false positives on ordinary browsing (none enforced)",
+      "Mac Wi-Fi blocks UDP 51820",
+      "tunnel excludes 160.79.104.0/23 and the VM address"
+    ]
+  }
+}

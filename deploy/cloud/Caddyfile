@@ -1,0 +1,14 @@
+# Console for the cloud gateway: HTTPS on the WireGuard address only, so only VPN clients reach it.
+# Caddy's own certificate authority signs it; the browser warns once (or trust the root it prints).
+{
+	admin off
+	default_bind 10.66.0.1
+}
+
+https://10.66.0.1:8443 {
+	tls internal
+	@internal path /authz /authz/* /metrics
+	respond @internal 404
+	header -Server
+	reverse_proxy 127.0.0.1:8000
+}

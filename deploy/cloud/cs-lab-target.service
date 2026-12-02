@@ -1,0 +1,13 @@
+[Unit]
+Description=CogniSecure private test target (http://10.88.0.2:8080, namespace cslab)
+Requires=cs-lab-netns.service
+After=cs-lab-netns.service
+
+[Service]
+ExecStart=/usr/sbin/ip netns exec cslab /usr/bin/setpriv --reuid=nobody --regid=nogroup --clear-groups --no-new-privs /usr/bin/python3 /opt/cognisecure-cloud/target.py --port 8080
+Restart=on-failure
+RestartSec=2
+# Every request is one JSON line: journalctl -u cs-lab-target
+
+[Install]
+WantedBy=multi-user.target

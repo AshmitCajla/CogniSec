@@ -1,0 +1,153 @@
+"""Bounded test traffic for the CogniSecure cloud lab. Runs on a VPN client (the Mac) or the gateway.
+
+  python3 trafficgen.py probe  --dst 10.88.0.2                    one GET /health; exit 0 if it worked
+  python3 trafficgen.py normal --dst 10.88.0.2 --count 20 --rate 2   GET and POST requests
+  python3 trafficgen.py burst  --dst 10.88.0.2 --count 150 --rate 30 a bounded HTTP request rate
+  python3 trafficgen.py scan   --dst 10.88.0.2 --ports 1-200 --rate 40
+  python3 trafficgen.py malformed --dst 10.88.0.2                 five malformed HTTP requests
+
+Safety:
+  * The destination must be inside CS_LAB_TARGETS (default 10.88.0.0/24, the private target's
+    network). Anything else, including every public address, is refused before a packet is sent.
+  * Each scenario is rate-capped and stops after at most 60 seconds. One process, no children.
+  * It prints the scenario and destination first and a JSON summary with exact counts last.
+"""
+import argparse
+import errno
+import ipaddress
+import json
+import os
+import socket
+import sys
+import time
+
+MAX_SECONDS = 60
+CAPS = {"normal": 10.0, "burst": 50.0, "scan": 100.0}
+
+
+def allowed(dst: str) -> None:
+    nets = [ipaddress.ip_network(n.strip()) for n in os.getenv("CS_LAB_TARGETS", "10.88.0.0/24").split(",") if n.strip()]
+    try:
+        ip = ipaddress.ip_address(dst)
+    except ValueError:
+        sys.exit(f"REFUSED: {dst!r} is not an IP address (names are not resolved)")
+    if ip.is_global or not any(ip in n for n in nets):
+        sys.stderr.write(f"REFUSED: {dst} is not inside the lab ({', '.join(map(str, nets))}). Nothing was sent.\n")
+        sys.exit(2)
+
+
+def pace(rate: float):
+    gap, nxt = 1.0 / rate, time.monotonic()
+    while True:
+        nxt += gap
+        yield
+        d = nxt - time.monotonic()
+        if d > 0:
+            time.sleep(d)
+
+
+def request(dst: str, port: int, raw: bytes, timeout: float) -> tuple[bool, str]:
+    t0 = time.monotonic()
+    try:
+        with socket.create_connection((dst, port), timeout=timeout) as s:
+            s.settimeout(timeout)
+            s.sendall(raw)
+            data = b""
+            while chunk := s.recv(4096):
+                data += chunk
+        code = data[9:12].decode(errors="replace")
+        return code == "200", f"HTTP {code or '?'} in {time.monotonic() - t0:.3f}s"
+    except socket.timeout:
+        return False, f"no answer within {timeout:.1f}s (dropped)"
+    except OSError as e:
+        return False, f"{errno.errorcode.get(e.errno, type(e).__name__)}: {e.strerror or e}"
+
+
+def get(dst, port, path="/health"):
+    return f"GET {path} HTTP/1.0\r\nHost: {dst}\r\nUser-Agent: cs-lab\r\n\r\n".encode()
+
+
+def post(dst, port, body=b"name=lab&amount=42"):
+    return (f"POST /echo HTTP/1.0\r\nHost: {dst}\r\nContent-Type: application/x-www-form-urlencoded\r\n"
+            f"Content-Length: {len(body)}\r\n\r\n").encode() + body
+
+
+def summary(**kw) -> None:
+    print(json.dumps(kw), flush=True)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("scenario", choices=["probe", "normal", "burst", "scan", "malformed"])
+    ap.add_argument("--dst", default="10.88.0.2")
+    ap.add_argument("--port", type=int, default=8080)
+    ap.add_argument("--ports", default="1-200")
+    ap.add_argument("--count", type=int, default=10)
+    ap.add_argument("--rate", type=float, default=5.0)
+    ap.add_argument("--seconds", type=float, default=30.0)
+    ap.add_argument("--timeout", type=float, default=3.0)
+    a = ap.parse_args()
+    allowed(a.dst)
+    limit = min(a.seconds, MAX_SECONDS)
+    end = time.monotonic() + limit
+
+    if a.scenario == "probe":
+        ok, detail = request(a.dst, a.port, get(a.dst, a.port), a.timeout)
+        summary(scenario="probe", dst=f"{a.dst}:{a.port}", ok=ok, detail=detail)
+        return 0 if ok else 1
+
+    if a.scenario in ("normal", "burst"):
+        rate = min(a.rate, CAPS[a.scenario])
+        print(f"# scenario={a.scenario} dst={a.dst}:{a.port} count={a.count} rate={rate}/s limit={limit}s", flush=True)
+        sent = good = 0
+        kinds = {"GET": 0, "POST": 0}
+        for _ in pace(rate):
+            if sent >= a.count or time.monotonic() > end:
+                break
+            kind = "POST" if a.scenario == "normal" and sent % 4 == 3 else "GET"
+            ok, _ = request(a.dst, a.port, (post if kind == "POST" else get)(a.dst, a.port), 2.0)
+            sent += 1
+            good += ok
+            kinds[kind] += 1
+        summary(scenario=a.scenario, dst=f"{a.dst}:{a.port}", requests=sent, succeeded=good, failed=sent - good, **kinds)
+        return 0 if sent and good == sent else 1
+
+    if a.scenario == "malformed":
+        cases = [b"GET\r\n\r\n", b"BREW / HTCPCP/1.0\r\n\r\n", b"GET / HTTP/1.1\r\nHost: " + b"a" * 5000 + b"\r\n\r\n",
+                 b"\x00\x01\x02\x03garbage\r\n\r\n", b"POST /echo HTTP/1.0\r\nContent-Length: -5\r\n\r\n"]
+        print(f"# scenario=malformed dst={a.dst}:{a.port} requests={len(cases)}", flush=True)
+        results = [request(a.dst, a.port, c, 2.0)[1] for c in cases]
+        after, detail = request(a.dst, a.port, get(a.dst, a.port), 2.0)
+        summary(scenario="malformed", dst=f"{a.dst}:{a.port}", results=results, service_ok_after=after)
+        return 0 if after else 1
+
+    # scan: one TCP connection attempt per port, as nmap -sT does
+    lo, _, hi = a.ports.partition("-")
+    ports = list(range(int(lo), int(hi or lo) + 1))
+    if not ports or ports[0] < 1 or ports[-1] > 65535 or len(ports) > 2000:
+        sys.exit("REFUSED: ports must be a range inside 1-65535 of at most 2000 ports")
+    rate = min(a.rate, CAPS["scan"])
+    print(f"# scenario=scan dst={a.dst} ports={a.ports} ({len(ports)}) rate={rate}/s limit={limit}s", flush=True)
+    c = {"attempts": 0, "open": 0, "refused": 0, "no_answer": 0, "other": 0}
+    it = iter(ports)
+    for _ in pace(rate):
+        port = next(it, None)
+        if port is None or time.monotonic() > end:
+            break
+        s = socket.socket()
+        s.settimeout(0.4)
+        try:
+            err = s.connect_ex((a.dst, port))
+        except OSError as e:
+            err = e.errno or -1
+        finally:
+            s.close()
+        c["attempts"] += 1
+        c["open" if err == 0 else "refused" if err == errno.ECONNREFUSED
+          else "no_answer" if err in (errno.EAGAIN, errno.ETIMEDOUT, errno.EINPROGRESS, errno.EWOULDBLOCK) else "other"] += 1
+    summary(scenario="scan", dst=a.dst, **c)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,13 @@
+[Unit]
+Description=CogniSecure private lab network (namespace cslab, 10.88.0.0/24)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/cognisecure-cloud/lab-netns.sh up
+ExecStop=/opt/cognisecure-cloud/lab-netns.sh down
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,40 @@
+# CogniSecure on the cloud gateway. Installed by deploy/cloud/gateway-install.sh; do not start it by hand
+# before the installer has created /var/lib/cognisecure/cs.env with `ngfw.cli setup`.
+#
+# Host networking on purpose: the inline inspector (NFQUEUE) and the block rules (nftables table
+# "inet cognisecure") must act on the VM's own forwarding path: wg0 -> WAN and wg0 -> cs-lab0.
+# The API listens on 127.0.0.1 only. The console is Caddy on the VPN address 10.66.0.1:8443 only.
+name: cscloud
+services:
+  cognisecure:
+    image: cognisecure/ngfw:cloud
+    container_name: cs-cloud-gateway
+    network_mode: host
+    user: "0:0"                     # nftables and NFQUEUE need root, with only NET_ADMIN
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    command: ["python", "-m", "ngfw.cli", "run", "--env", "/var/lib/cognisecure/cs.env"]
+    volumes: ["/var/lib/cognisecure:/var/lib/cognisecure"]
+    pids_limit: 512
+    mem_limit: 3g
+    stop_grace_period: 30s
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+  console:
+    image: caddy:2.8-alpine
+    container_name: cs-cloud-console
+    network_mode: host
+    depends_on: { cognisecure: { condition: service_healthy } }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "/var/lib/cognisecure-caddy:/data"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]     # the Caddy binary carries this file capability
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp", "/config"]
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "5m", max-file: "2" } }

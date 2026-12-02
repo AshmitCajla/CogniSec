@@ -1,0 +1,13 @@
+[Unit]
+Description=CogniSecure cloud gateway: NAT and forwarding policy (nftables table inet cs_gateway)
+After=network-online.target docker.service wg-quick@wg0.service cs-lab-netns.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/cognisecure-cloud/gateway-firewall.sh up
+ExecStop=/opt/cognisecure-cloud/gateway-firewall.sh down
+
+[Install]
+WantedBy=multi-user.target
