@@ -195,7 +195,7 @@
       "D8": "PASS",
       "D9": "PASS",
       "E1": "PASS",
-      "E2": "PENDING"
+      "E2": "PASS"
     },
     "approval": "appr-b1f226b7",
     "rule": "r-b3c29050",
@@ -205,6 +205,12 @@
       "AI false positives on ordinary browsing (none enforced)",
       "Mac Wi-Fi blocks UDP 51820",
       "tunnel excludes 160.79.104.0/23 and the VM address"
-    ]
+    ],
+    "phone": {
+      "date": "2026-12-03",
+      "peer": "10.66.0.3",
+      "transport": "UDP 443",
+      "target_requests_logged": 18
+    }
   }
 }

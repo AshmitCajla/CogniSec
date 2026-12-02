@@ -1,7 +1,7 @@
 # Cloud gateway test report
 
 **Status: deployed and demonstrated on a real cloud VM with the physical Mac (2 December 2026).**
-The phone has not been tested yet (E2 is PENDING). The "Cloud" column below is from the Azure run; see
+The phone was then connected as its own peer (E2). The "Cloud" column below is from the Azure run; see
 "Azure run" for the details and what differed from the plan. Isolated-lab prototype, not production.
 
 What has been tested is the whole design on a **real Linux kernel with a real WireGuard tunnel**,
@@ -47,7 +47,7 @@ below used the uncommitted working tree. Machine-readable results:
 | D8 | Normal service resumes after undo | PASS | PASS | run 1 and the console check: HTTP 200 again, target logged it |
 | D9 | Audit chain and sequence | PASS | PASS | run 1: keyed chain valid; detection, APPROVAL_APPROVE, SOAR_ROLLBACK present |
 | E1 | Mac physically connected, egress through the VM | BLOCKED BY ENVIRONMENT | PASS | Azure VM; Mac on its Wi-Fi, WireGuard over UDP 443; egress <vm-public-ip> |
-| E2 | Phone connected as a separate peer | BLOCKED BY ENVIRONMENT | PENDING | peer configured on the VM; the phone has not connected |
+| E2 | Phone connected as a separate peer | BLOCKED BY ENVIRONMENT | PASS | phone as peer 10.66.0.3 over UDP 443 (QR); opened the target and saw the VM as its public address; the target logged 18 requests from 10.66.0.3 |
 
 ## Azure run (real VM, physical Mac)
 
@@ -95,6 +95,13 @@ PASS  audit chain valid and keyed (603 records); detection, approval and undo ar
 
 Evidence JSON on the Mac: `~/CogniSecure-cloud/results/cloud-demo-20261202-235645.json` (not in the
 repository).
+
+**Phone (3 December 2026).** The phone imported the phone peer by QR code, with the endpoint port
+changed to 443 when the code was shown (the file on the VM keeps 51820). With its tunnel on, it opened
+`http://10.88.0.2:8080` (the lab target's test page) and `https://checkip.amazonaws.com` showed the VM's
+address. On the VM: peer 10.66.0.3 with a handshake 77 s earlier and traffic both ways, and the target's
+log had 18 requests from 10.66.0.3. The phone's own results are as you reported them; the VM side was
+read directly.
 
 **Found on the real network.**
 
@@ -184,7 +191,7 @@ ALL PASSED
 
 ## Not run yet
 
-* The phone (E2), and the console-while-blocked check (D6) on the real VM.
+* The console-while-blocked check (D6) and blocking one peer while the other keeps working, on the real VM.
 * DNS, HTTP burst and malformed-request scenarios (the scripts exist; they run in `cloud-demo.sh normal`
   or by hand).
 * A reboot of the VM, and `uninstall.sh` as a whole.
