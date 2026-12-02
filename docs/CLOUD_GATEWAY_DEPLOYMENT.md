@@ -5,7 +5,7 @@ connect with a full IPv4 tunnel, and a private test target sits behind the gatew
 
 ```
 Mac 10.66.0.2 ─┐                         Oracle Cloud VM (Ubuntu 24.04, arm64)
-               ├─ WireGuard (udp 51820) ─ wg0 10.66.0.1
+               ├─ WireGuard (udp 51820, also 443/53) ─ wg0 10.66.0.1
 phone 10.66.0.3┘                              │  forward hook:
                                               │    prio -10  inet cognisecure  forward    (approved blocks: drop)
                                               │    prio   0  inet cognisecure  cs_inspect (NFQUEUE -> CogniSecure)
@@ -48,14 +48,16 @@ From `ngfw.cli setup --mode gateway --dataplane nfqueue --automation supervised 
 
 ## Steps
 
-1. **You:** create the Oracle account and the VM, and open UDP 51820
-   ([runbook](CLOUD_GATEWAY_RUNBOOK.md), step 1).
+1. **You:** create the VM (Oracle, or Azure for Students without a card) and open UDP 51820, 443 and
+   53 ([runbook](CLOUD_GATEWAY_RUNBOOK.md), step 1).
 2. **Deploy from the Mac:**
    ```bash
    scripts/cloud-deploy.sh ubuntu@<public-ip> -i ~/.ssh/cognisecure_oci
    ```
    It refuses to deploy a commit without the `supervised` mode. On first install it asks for the
-   console administrator's password.
+   console administrator's password. For a VM with less than about 3 GB of memory, build the image on
+   the Mac and copy it (`docker buildx build --platform linux/amd64 --load -t <tag> <git archive of the
+   commit>`, then `--prebuilt <tag>`); the installer adds a 2 GB swap file on small VMs.
 3. **Verify on the VM:**
    ```bash
    ssh -i ~/.ssh/cognisecure_oci ubuntu@<public-ip> sudo bash /opt/cognisecure-cloud/cloud-gateway-verify.sh
@@ -81,3 +83,4 @@ From `ngfw.cli setup --mode gateway --dataplane nfqueue --automation supervised 
   verify script does that (`wg show`).
 * Ampere A1 is arm64. The image has been built and tested on arm64, but never on Oracle.
 * One VM, so no failover.
+* Tested on Azure (x86_64, 1 GB). Not yet on Oracle Ampere (arm64).

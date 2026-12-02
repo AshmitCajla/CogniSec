@@ -2,6 +2,28 @@
 
 ## 1. Create the free VM (you)
 
+**No credit card?** Use **Azure for Students** (1a) instead of Oracle (1b).
+
+### 1a. Azure for Students (no card; verified with your college email)
+
+1. <https://azure.microsoft.com/free/students/> → sign up with the college email.
+2. **Virtual machines → Create → Azure virtual machine** (not the "Free services" form, which may
+   create the VM without a public IP). Ubuntu Server 24.04, SSH public key `~/.ssh/cognisecure_oci.pub`,
+   inbound SSH only. Pick a region the subscription allows (a policy error names it otherwise).
+   A 1 GB size works with `--prebuilt` (section 2); 4 GB builds on the VM.
+3. In Cloud Shell (Bash), give it a public IP if it has none, and open WireGuard on 51820, 443 and 53:
+   ```bash
+   G=<resource-group>; VM=<vm-name>
+   NIC_ID=$(az vm show -g $G -n $VM --query "networkProfile.networkInterfaces[0].id" -o tsv)
+   NSG=$(az network nic show --ids $NIC_ID --query "networkSecurityGroup.id" -o tsv); NSG=${NSG##*/}
+   az network nsg rule create -g $G --nsg-name $NSG -n wireguard --priority 1110 --direction Inbound --access Allow --protocol Udp --destination-port-ranges 51820 443 53 -o none
+   az vm show -d -g $G -n $VM --query publicIps -o tsv
+   ```
+4. The user name is `azureuser`. **Stop** the VM when not in use, to save the credit.
+
+### 1b. Oracle Cloud Always Free (needs a card for verification)
+
+
 1. Open <https://signup.cloud.oracle.com>. Sign up with your name, email, phone and a card. The card
    only verifies your identity: stay on the **Always Free** account, and **do not upgrade to Pay As
    You Go**. Choose a home region close to you, for example **India South (Hyderabad)** or **India West
@@ -20,7 +42,8 @@
    * Click **Create**. If it says "Out of capacity", try another availability domain or later. Do not
      choose a paid shape.
 4. Open the WireGuard port: **Instance → Subnet → Security list (Default) → Add Ingress Rules**:
-   source `0.0.0.0/0`, **UDP**, destination port **51820**. Do not open 8080 or 8443.
+   source `0.0.0.0/0`, **UDP**, destination port **51820** (also 443 and 53, for networks that block
+   51820). Do not open 8080 or 8443.
 5. **Send me** the public IPv4 address shown on the instance page (it is not committed anywhere).
    I will then check `ssh -i ~/.ssh/cognisecure_oci ubuntu@<ip>` and deploy.
 
@@ -35,6 +58,17 @@ image on the VM takes about 10 to 20 minutes. The Mac's WireGuard file is saved 
 `~/CogniSecure-cloud/cognisecure-mac.conf` (mode 600).
 
 ## 3. Connect the Mac (you)
+
+If your Wi-Fi blocks UDP 51820 (handshake never completes), or the VM is in a region where a service
+you need (for example Claude) is unavailable, make a variant first:
+
+```bash
+scripts/cloud-client-conf.py ~/CogniSecure-cloud/cognisecure-mac.conf --port 443 \
+    --exclude 160.79.104.0/23 --exclude-endpoint -o ~/CogniSecure-cloud/cs-gw2.conf
+```
+
+and import that file instead. Only one tunnel can be active at a time.
+
 
 1. Install **WireGuard** from the Mac App Store (by WireGuard Development Team).
 2. Open it → **Import Tunnel(s) from File…** → `~/CogniSecure-cloud/cognisecure-mac.conf`. macOS
@@ -93,7 +127,7 @@ On the Mac: `sudo tcpdump -ni utun<N> host 10.88.0.2`. The number comes from
 On the VM, show the QR code only when you are ready to scan it:
 
 ```bash
-ssh -t -i ~/.ssh/cognisecure_oci ubuntu@<ip> 'sudo qrencode -t ansiutf8 < /root/cognisecure-clients/phone.conf'
+ssh -t -i ~/.ssh/cognisecure_oci ubuntu@<ip> "sudo sed 's/:51820\$/:443/' /root/cognisecure-clients/phone.conf | qrencode -t ansiutf8"
 ```
 
 In the WireGuard app on the phone: **+ → Create from QR code**, then activate it. Clear the terminal
@@ -110,7 +144,9 @@ because only the Mac's address is blocked.
 
 | Symptom | Check |
 |---|---|
-| No handshake | UDP 51820 in the Oracle security list; `sudo wg show` on the VM; the endpoint IP in the file |
+| No handshake | UDP 51820 (or 443/53) in the cloud firewall; `sudo wg show` on the VM; `sudo tcpdump -ni eth0 udp port 51820 or udp port 443` on the VM while you activate. Nothing arriving: your network blocks the port, use `--port 443` |
+| Tunnel active but nothing works, after excluding ranges | Exclude the gateway itself too (`--exclude-endpoint`) |
+| "No new approval request" after the attack | Older pending AI proposals for the same device absorb new ones for an hour: reject them (Response → Approvals) and run `attack` again |
 | Handshake but no internet | `cloud-gateway-verify.sh`: forwarding, `cs_gateway`, NAT counter |
 | Target unreachable | `systemctl status cs-lab-target`; `ip -n cslab addr` |
 | Console unreachable | VPN active? `docker ps` on the VM; Caddy logs: `docker logs cs-cloud-console` |

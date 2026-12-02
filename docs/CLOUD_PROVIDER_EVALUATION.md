@@ -41,7 +41,23 @@ These steps need you, not me:
   not present it as one. The working fallback is the isolated Docker lab (`make live-up`), which uses
   a real Linux kernel inside Docker Desktop's VM but no physical client.
 
+## What was used: Azure for Students
+
+The owner had no credit card, so Oracle (which verifies with a card) was not possible. **Azure for
+Students** needs no card: $100 of credit for 12 months, verified with a college email. It gives a real
+VM with root and its own kernel. Findings from using it:
+
+* The subscription allows only some regions (a policy error otherwise). The VM ran in East Asia.
+* The "Free services" creation form made a 1 GB VM (`Standard_B2ats_v2`) without a public IP. A public
+  IP was added in Cloud Shell (about $3-4 a month from the credit). 1 GB cannot build the image, so it
+  is built on the Mac and copied (`cloud-deploy.sh --prebuilt`), with 2 GB of swap.
+* Claude is not available from East Asia, so the Mac's tunnel excludes Anthropic's range.
+* GratisVPS-style "free VPS" sites were rejected: unverifiable, reports of ad-gated or never-activated
+  servers, and usually containers that cannot load WireGuard or NFQUEUE.
+
 ## Sources
+
+* Azure for Students: <https://azure.microsoft.com/free/students/> and its FAQ
 
 * [Oracle: Always Free resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm)
 * [InfoQ: Oracle Cloud free tier limits (July 2026)](https://infoq.com/news/2026/07/oracle-cloud-free-tier-limits/)

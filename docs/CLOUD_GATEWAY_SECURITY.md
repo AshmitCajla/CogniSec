@@ -6,6 +6,7 @@
 |---|---|---|
 | 22/tcp | SSH | Key only (Oracle's default image). The installer does not change sshd |
 | 51820/udp | WireGuard | Only peers with a configured key and preshared key get any traffic through |
+| 443/udp, 53/udp | WireGuard (same service) | Redirected to 51820 by `gateway-firewall.sh`, for networks that block 51820. Nothing else listens on them. Set `WG_ALT_PORTS=""` in `gateway.conf` to turn them off |
 
 Nothing else is opened. The console is bound to `10.66.0.1:8443` and accepted only on `wg0`. The API
 listens on `127.0.0.1:8000`. The target has no listener in the VM's own namespace, and the forward
@@ -52,5 +53,13 @@ The only public requests are ordinary ones: an HTTPS page and DNS in `normal`, a
 * **Shared address.** A block is on a VPN address. Everything that client does through the tunnel is
   blocked until the undo.
 * **IPv6 is not tunnelled** (see the deployment guide).
+* **The AI flags ordinary traffic.** On the real gateway it proposed "DOS" for DNS and web traffic and
+  "PORTSCAN" for Apple push servers, several times an hour per device. With `NGFW_ML_ENFORCE=0` and
+  `supervised` none of it is enforced, but every proposal is an analyst question, and a pending one
+  absorbs later proposals for the same source for an hour (the request shows them under "Seen again").
+  Reject what you do not want before a demonstration.
+* **Split tunnel by choice.** Client files made with `cloud-client-conf.py --exclude` keep the named
+  ranges (for example Anthropic's, if the VM is in a region where Claude is unavailable) and the
+  gateway's own address out of the tunnel. That traffic is not inspected.
 * **No independent security test** of this deployment has been done.
 * **Oracle can reclaim** idle Always Free VMs, and can change the free limits.
