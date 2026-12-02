@@ -1,0 +1,143 @@
+# CogniSecure live demonstration lab. Start it with `make live-up` (see docs/TONIGHT_LIVE_DEMO.md).
+#
+#   client 10.66.1.20 ─┐                                   ┌─ target 10.66.2.10:8080 (HTTP)
+#                      ├─ clients (no NAT) ─── gateway ─── servers (no NAT)
+#   attacker 10.66.1.66┘       10.66.1.2   CogniSecure   10.66.2.2
+#                                          inline NFQUEUE
+#                                               │ 10.66.9.2 (mgmt only)
+#                                       console: https://localhost:8443
+#
+# Isolation:
+#  - "clients" and "servers" have no way out: Docker's NAT to the outside is off for them, and each
+#    node's default route is removed at start, so packets can only reach the lab's own subnets.
+#    (Docker's "internal" networks cannot be used: they drop routed traffic between two subnets,
+#    which is exactly what a gateway carries.) The nodes have no NET_ADMIN, so they cannot add a route.
+#  - Nothing uses host networking. Only the gateway has NET_ADMIN, which it needs for nftables and
+#    NFQUEUE inside its own network namespace. The host's firewall is never touched.
+#  - The API listens on the gateway's loopback only. The console is reached through Caddy, published
+#    to 127.0.0.1 on this computer. A separate nftables table (node/mgmt-guard.nft, installed in the
+#    gateway's namespace by "mgmt-guard") drops console and API connections from every lab node.
+#  - Each route is set by a one-shot container that has NET_ADMIN only for that command.
+name: cslive
+
+x-node: &node
+  image: ${CS_IMAGE:-cognisecure/ngfw:live-demo}
+  user: "1000:1000"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp"]
+  volumes: ["./node:/lab:ro"]
+  entrypoint: ["tini", "--"]
+  healthcheck: { disable: true }
+  pids_limit: 128
+  mem_limit: 256m
+  logging: { driver: json-file, options: { max-size: "5m", max-file: "2" } }
+
+x-route: &route
+  image: ${CS_IMAGE:-cognisecure/ngfw:live-demo}
+  user: "0:0"
+  cap_drop: [ALL]
+  cap_add: [NET_ADMIN]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  entrypoint: ["sh", "-ec"]
+  healthcheck: { disable: true }
+  restart: "no"
+
+services:
+  gateway:
+    image: ${CS_IMAGE:-cognisecure/ngfw:live-demo}
+    container_name: cslive-gateway
+    user: "0:0"                      # nftables and NFQUEUE need root in this namespace, with only NET_ADMIN
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    sysctls: { net.ipv4.ip_forward: 1 }      # only inside this container
+    command: ["python", "-m", "ngfw.cli", "run", "--env", "/var/lib/cognisecure/cs.env"]
+    volumes: ["data:/var/lib/cognisecure"]
+    ports: ["127.0.0.1:${CS_CONSOLE_PORT:-8443}:8443"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=4)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    networks:
+      mgmt: { ipv4_address: 10.66.9.2, gw_priority: 100 }   # the gateway's own default route
+      clients: { ipv4_address: 10.66.1.2 }
+      servers: { ipv4_address: 10.66.2.2 }
+    pids_limit: 512
+    mem_limit: 3g
+    stop_grace_period: 30s
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+
+  console:                           # HTTPS for the console, on the management address only
+    image: caddy:2.8-alpine
+    container_name: cslive-console
+    network_mode: "service:gateway"
+    depends_on: { mgmt-guard: { condition: service_completed_successfully } }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]      # the Caddy binary carries this file capability
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp", "/config"]
+    mem_limit: 128m
+    logging: { driver: json-file, options: { max-size: "5m", max-file: "2" } }
+
+  mgmt-guard:                        # the console only for this computer: see node/mgmt-guard.nft
+    <<: *route
+    network_mode: "service:gateway"
+    volumes: ["./node:/lab:ro"]
+    command: ["nft add table inet cslive_mgmt; nft delete table inet cslive_mgmt; nft -f /lab/mgmt-guard.nft"]
+    depends_on: { gateway: { condition: service_healthy } }
+
+  target:                            # the protected web application
+    <<: *node
+    container_name: cslive-target
+    command: ["python", "/lab/target.py", "--port", "8080"]
+    networks: { servers: { ipv4_address: 10.66.2.10 } }
+
+  client:                            # an ordinary user of the application
+    <<: *node
+    container_name: cslive-client
+    command: ["sleep", "infinity"]
+    networks: { clients: { ipv4_address: 10.66.1.20 } }
+
+  attacker:                          # the controlled test client. ICMP without raw sockets:
+    <<: *node
+    container_name: cslive-attacker
+    command: ["sleep", "infinity"]
+    sysctls: { net.ipv4.ping_group_range: "1000 1000" }
+    networks: { clients: { ipv4_address: 10.66.1.66 } }
+
+  target-route:
+    <<: *route
+    network_mode: "service:target"
+    command: ["ip route del default 2>/dev/null || true; ip route replace 10.66.1.0/24 via 10.66.2.2"]
+    depends_on: [target, gateway]
+  client-route:
+    <<: *route
+    network_mode: "service:client"
+    command: ["ip route del default 2>/dev/null || true; ip route replace 10.66.2.0/24 via 10.66.1.2"]
+    depends_on: [client, gateway]
+  attacker-route:
+    <<: *route
+    network_mode: "service:attacker"
+    command: ["ip route del default 2>/dev/null || true; ip route replace 10.66.2.0/24 via 10.66.1.2"]
+    depends_on: [attacker, gateway]
+
+volumes: { data: {}, caddy: {} }
+
+networks:
+  mgmt:                              # management only: the console's published port
+    ipam: { config: [{ subnet: 10.66.9.0/24, gateway: 10.66.9.1 }] }
+  clients:
+    driver_opts: { com.docker.network.bridge.enable_ip_masquerade: "false" }
+    ipam: { config: [{ subnet: 10.66.1.0/24, gateway: 10.66.1.1 }] }
+  servers:
+    driver_opts: { com.docker.network.bridge.enable_ip_masquerade: "false" }
+    ipam: { config: [{ subnet: 10.66.2.0/24, gateway: 10.66.2.1 }] }

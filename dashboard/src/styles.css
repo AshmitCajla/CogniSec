@@ -127,3 +127,9 @@ dialog::backdrop { background: #0009; }
 /* two-step sign-in */
 .codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .4rem; padding: 0; list-style: none; }
 .secret { overflow-wrap: anywhere; user-select: all; }
+
+/* response lifecycle: each step a response has really reached */
+.chain { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.chain .step { font-size: 12px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.chain .step.done { color: var(--text); border-color: var(--good); }
+.chain .step.now { background: var(--raised); font-weight: 600; outline: 2px solid var(--accent); outline-offset: -1px; }

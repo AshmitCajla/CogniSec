@@ -28,6 +28,7 @@ from collections import Counter
 
 from ..firewall.enforcer import Enforcer, Rule, RuleError
 from ..firewall.protections import ProtectionConfig, ProtectionEngine
+from ..soar.safety import AWAITING
 from .flowtracker import FlowTracker, Packet
 
 log = logging.getLogger("ngfw.inline")
@@ -56,7 +57,7 @@ class InlineEngine:
         self.rate_limit_drop_prob = rate_limit_drop_prob
         self._rng = rng or random.Random()
         self.stats = {"packets": 0, "accepted": 0, "dropped": 0, "rule_drops": 0, "protection_drops": 0,
-                      "flows_emitted": 0, "suppressed": 0, "callback_errors": 0, "events_skipped": 0}
+                      "flows_emitted": 0, "suppressed": 0, "awaiting_approval": 0, "callback_errors": 0, "events_skipped": 0}
 
     def _rate_drop(self) -> bool:
         return self._rng.random() < self.rate_limit_drop_prob
@@ -70,10 +71,12 @@ class InlineEngine:
             rule = Rule(v.action, src_ip=src, reason=v.reason, source="protection-inline",
                         ttl_seconds=v.ttl_seconds)
             if self.safety is not None:
-                ok, why = self.safety.gate_rule(rule.action, [rule.src_ip])
+                ok, why = self.safety.gate_rule(rule.action, [rule.src_ip], event={
+                    "label": v.label, "src_ip": src, "detector": v.detector, "reason": v.reason})
                 if not ok:
-                    self.stats["suppressed"] += 1
-                    self._decision(v, src, "suppressed", detail=why)
+                    waiting = why.startswith(AWAITING)
+                    self.stats["awaiting_approval" if waiting else "suppressed"] += 1
+                    self._decision(v, src, "awaiting_approval" if waiting else "suppressed", detail=why)
                     return False
             rule = self.fw.add(rule)
         except RuleError as e:       # for example a management address

@@ -290,8 +290,61 @@ export function Model() {
   )
 }
 
+
+/* -------------------------------------------------------------------- response lifecycle */
+const CHAIN = ['Detected', 'Awaiting approval', 'Approved', 'Enforced', 'Removed', 'Recovered']
+
+/** Where an approval request really is, from the approval, the firewall's rules and the device list. */
+export function lifecycle(p, rules, hosts) {
+  const src = p.event?.src_ip
+  const rule = rules.find((r) => r.src_ip === src && (r.source || '').startsWith(`soar:${p.playbook}`))
+  const host = hosts.find((h) => h.ip === src)
+  if (p.status === 'pending') return { stage: 'Awaiting approval', reached: 2 }
+  if (p.status === 'rejected') return { stage: 'Rejected', reached: 2 }
+  if (p.status === 'failed') return { stage: 'Failed', reached: 3, rule }
+  if (p.status === 'approved') return { stage: 'Approved', reached: 3 }
+  if (p.undone_at) {
+    const back = host && host.last_seen > p.undone_at
+    return { stage: back ? 'Recovered' : 'Removed', reached: back ? 6 : 5 }
+  }
+  if (!rule) return { stage: 'Expired', reached: 4 }
+  return rule.enforcement === 'enforced' ? { stage: 'Enforced', reached: 4, rule } : { stage: 'Failed', reached: 3, rule }
+}
+
+export function ResponseLifecycle({ limit = 8 }) {
+  const can = useCan()
+  const ui = useUi()
+  const list = useApi(can('analyst') ? `/approvals?decided=true&limit=${limit}` : null, 3000)
+  const rules = useApi('/rules', 3000)
+  const hosts = useApi('/hosts', 5000)
+  if (!can('analyst')) return null
+  const reload = () => { list.reload(); rules.reload(); hosts.reload() }
+  return (
+    <Card className="span-12" title="Incident response" sub="Every response, from detection to recovery. Enforced means the rule was read back from the kernel; Recovered means traffic from the source was seen passing again after the undo. AI-origin requests are advisory: they never act until a person approves.">
+      <Load of={list}>{(rows) => <Table caption="Incident response" rows={rows} rowKey={(p) => p.id} empty="No responses yet. Detections that need one appear here and wait for approval." columns={[
+        ['Requested', (p) => when(p.proposed_at), (p) => p.proposed_at],
+        ['Source', (p) => <code>{p.event.src_ip}</code>],
+        ['Detection', (p) => <span>{words(p.event.label)} {p.event.origin === 'ai_recommendation' ? <Badge kind="neutral">AI · advisory</Badge> : <Badge kind="warning">rule: {words(p.event.detector || 'detector')}</Badge>}</span>],
+        ['Response', (p) => words(p.action)],
+        ['Progress', (p) => { const l = lifecycle(p, rules.data || [], hosts.data || []); return <span className="chain">{CHAIN.map((c, i) => <span key={c} className={`step ${i < l.reached ? 'done' : ''} ${c === l.stage ? 'now' : ''}`}>{c}</span>)}</span> }],
+        ['Now', (p) => <Stage value={lifecycle(p, rules.data || [], hosts.data || []).stage} />],
+        ['Kernel rule', (p) => { const r = lifecycle(p, rules.data || [], hosts.data || []).rule; return r ? <code>{r.rule_id}</code> : '—' }],
+        ['By', (p) => p.approver || '—'],
+        ['', (p) => <div className="actions">
+          {p.status === 'pending' && <button onClick={async () => { await ui.run(() => api(`/approvals/${p.id}/approve`, { method: 'POST' }), {
+            done: (r) => (r.outcome === 'ok' ? `Enforced: ${r.result}` : [`Not enforced: ${r.result}`, 'critical']),
+            confirm: { title: `${words(p.action)} ${p.event.src_ip}?`, action: 'Approve', body: `Blocks ${p.event.src_ip} at the gateway because of ${words(p.event.label).toLowerCase()}. ${p.event.reason || ''}` } }); reload() }}>Approve</button>}
+          {p.status === 'pending' && <button className="ghost" onClick={async () => { await ui.run(() => api(`/approvals/${p.id}/reject`, { method: 'POST' }), { done: 'Rejected. Nothing was changed.' }); reload() }}>Reject</button>}
+          {p.status === 'executed' && !p.undone_at && <button className="ghost" onClick={async () => { await ui.run(() => api(`/soar/rollback/${encodeURIComponent(p.id)}`, { method: 'POST' }), {
+            done: (x) => (Object.keys(x.failed).length ? [`${x.rules_removed} removed, but ${Object.keys(x.failed).join(', ')} could NOT be removed`, 'critical'] : x.rules_removed ? `${x.rules_removed} rule removed. The kernel confirmed it.` : ['No active rule remained from this response.', 'warning']),
+            confirm: { title: `Undo the block on ${p.event.src_ip}?`, action: 'Undo', body: 'Removes the firewall rule this response created, once the kernel confirms it.' } }); reload() }}>Undo</button>}
+        </div>]]} />}</Load>
+    </Card>
+  )
+}
+
 /* ------------------------------------------------------------------------------- response */
-const MODES = { shadow: 'Records decisions. Never acts.', assisted: 'Acts on lower-impact steps. Asks before disruptive playbook steps.', autonomous: 'Acts on every step the guardrails allow.' }
+const MODES = { shadow: 'Records decisions. Never acts.', supervised: 'Every block or limit, from a rule or the AI, waits for a person.', assisted: 'Acts on lower-impact steps. Asks before disruptive playbook steps.', autonomous: 'Acts on every step the guardrails allow.' }
 
 export function Response() {
   const can = useCan()
@@ -304,7 +357,7 @@ export function Response() {
   const [open, setOpen] = useState(null)
   return (
     <div className="grid">
-      <Card className="span-12" title="Automation level" sub="Guardrails apply in every mode. Scan and flood protections act without approval except in shadow mode.">
+      <Card className="span-12" title="Automation level" sub="Guardrails apply in every mode. Scan and flood protections act without approval in assisted and autonomous mode; supervised mode sends them to the approval queue; shadow mode only records them.">
         <Load of={summary}>{(s) => <><p className="notice">{s.ml_enforcement
           ? 'AI verdicts can act on their own, within the mode below.'
           : 'AI verdicts are recommendations. Their disruptive steps wait for your approval in every mode, because the model has not been validated on this network.'}</p><div className="choices">{Object.entries(MODES).map(([mode, text]) => (
@@ -323,6 +376,7 @@ export function Response() {
               confirm: { title: `${words(p.action)}?`, action: 'Approve', body: `Responds to ${words(p.event.label).toLowerCase()} between ${p.event.src_ip} and ${p.event.dst_ip}. This may interrupt legitimate traffic.` } }); approvals.reload() }}>Approve</button>
             <button className="ghost" onClick={async () => { await ui.run(() => api(`/approvals/${p.id}/reject`, { method: 'POST' }), { done: 'Rejected. Nothing was changed.' }); approvals.reload() }}>Reject</button></div>]]} />}</Load>
       </Card>}
+      <ResponseLifecycle limit={50} />
       <Card className="span-12" title="Response history" sub="Responses that change something are kept for 30 days; suggestions, until a restart. Failed firewall rules are retried automatically.">
         <Load of={runs}>{(rows) => <Table caption="Playbook runs" rows={rows} rowKey={(r) => r.run_id} onRow={setOpen} empty="No playbooks have run." columns={[
           ['Playbook', (r) => r.name], ['Trigger', (r) => words(r.trigger.label)], ['Source', (r) => <code>{r.trigger.src_ip}</code>],

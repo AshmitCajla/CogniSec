@@ -243,9 +243,10 @@ class SOAREngine:
         return getattr(self, f"_a_{action}")(event, pb, **{k: v for k, v in params.items()
                                                            if k != "min_confidence"})
 
-    def _record_undo(self, event: dict, incident: str) -> None:
+    def _record_undo(self, event: dict, incident: str, approval: str | None = None) -> None:
         if self._run_rules or self._revoked:
-            self.safety.record_rollback(incident, self._run_rules, event.get("user") if self._revoked else None)
+            self.safety.record_rollback(incident, self._run_rules, event.get("user") if self._revoked else None,
+                                        approval=approval)
 
     def execute_approved(self, pa) -> None:
         """Run an approved action once, recording its real outcome and how to undo it."""
@@ -258,7 +259,8 @@ class SOAREngine:
                 status, detail = self._attempt(pa.action, pa.event, pb, pa.params)
             pa.result, pa.outcome = detail, status
             pa.status = "executed" if status in (DONE, SIMULATED, NOTHING) else "failed"
-            self._record_undo(pa.event, pa.event.get("flow_id") or pa.id)
+            # filed under the flow and the approval, so an undo by either finds it
+            self._record_undo(pa.event, pa.event.get("flow_id") or pa.id, approval=pa.id)
             self.safety.save(pa)
             self.resolve(pa.id, status, f"approved by {pa.approver}: {detail}")
 

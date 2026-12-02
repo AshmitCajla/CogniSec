@@ -1,0 +1,14 @@
+# Live lab only: the console and API are for the Docker host (this computer), never for lab nodes.
+# Installed in the gateway's own network namespace by the one-shot "mgmt-guard" container. It is a
+# separate table, so it never touches CogniSecure's own table (inet cognisecure).
+# Docker Desktop delivers the published console port through a lab bridge, from that bridge's own
+# address (.1), which is the Docker host. Lab nodes have no NET_ADMIN or NET_RAW, so they cannot
+# use those addresses.
+table inet cslive_mgmt {
+	chain input {
+		type filter hook input priority -5; policy accept;
+		iif "lo" accept
+		ip saddr { 10.66.9.1, 10.66.1.1, 10.66.2.1 } tcp dport 8443 accept
+		meta l4proto { tcp, udp } th dport { 80, 443, 2019, 8000, 8443 } counter drop comment "management only from the Docker host"
+	}
+}

@@ -9,8 +9,9 @@ firewall caused. This module adds the controls a real deployment needs before it
 * **Approval queue** - destructive actions (isolate host, revoke sessions, block internal
   host) can be set to require a human analyst's approval; until approved they are proposed,
   not executed. Non-destructive actions (rate-limit, block external scanner) auto-execute.
-* **Mode** - ``shadow`` (decide and log, never enforce), ``assisted`` (auto-execute safe
-  actions, queue destructive ones), ``autonomous`` (auto-execute all within guardrails).
+* **Mode** - ``shadow`` (decide and log, never enforce), ``supervised`` (every block or rate
+  limit, from a rule or the AI, waits for an analyst), ``assisted`` (auto-execute safe actions,
+  queue destructive ones), ``autonomous`` (auto-execute all within guardrails).
 * **Rollback** - every executed action records how to undo it; one call reverts an incident.
 """
 from __future__ import annotations
@@ -31,6 +32,11 @@ DESTRUCTIVE = {"isolate_internal_host", "revoke_user_sessions", "block_destinati
 
 # Playbook steps that change nothing on the network or for a user.
 HARMLESS = {"open_ticket", "notify", "add_watchlist", "capture_forensics"}
+
+# What gate_rule() says when it has queued a rule for an analyst instead of installing it.
+AWAITING = "awaiting analyst approval"
+# The playbook step that carries out a detector's rule once an analyst approves it.
+RULE_STEP = {"BLOCK": "block_source", "RATE_LIMIT": "rate_limit_source"}
 
 
 @dataclass
@@ -63,14 +69,18 @@ class Guardrails:
         kw = {"protected_cidrs": items("NGFW_PROTECTED_CIDRS")} if os.getenv("NGFW_PROTECTED_CIDRS") else {}
         return cls(allowlist_ips=items("NGFW_ALLOWLIST_IPS"), **kw)
 
-    def check_rule(self, action: str, targets: list[str]) -> tuple[bool, str]:
-        """Guardrails for rules created outside a playbook (protections, policy, intel, ...)."""
+    def check_rule(self, action: str, targets: list[str], budget: bool = True) -> tuple[bool, str]:
+        """Guardrails for rules created outside a playbook (protections, policy, intel, ...).
+
+        ``budget=False`` checks everything except the blocks-per-minute cap: a proposal that waits
+        for a person blocks nothing, so it must not use up the cap for real blocks.
+        """
         for ip in targets:
             if ip in self.allowlist_ips:
                 return False, f"{ip} is allow-listed; refusing automated {action}"
             if self._protected(ip):
                 return False, f"{ip} is a protected asset; refusing automated {action}"
-        if action in ("BLOCK", "ISOLATE"):
+        if action in ("BLOCK", "ISOLATE") and budget:
             return self._block_budget()
         return True, "ok"
 
@@ -115,13 +125,15 @@ class PendingAction:
     approver: str | None = None
     result: str | None = None
     outcome: str | None = None      # what the step really did (see playbooks.py)
+    undone_at: float | None = None  # when an analyst undid it, and what the undo really did
+    undo_status: str | None = None
 
     def to_dict(self):
         return asdict(self)
 
 
 class SafetyController:
-    MODES = ("shadow", "assisted", "autonomous")
+    MODES = ("shadow", "supervised", "assisted", "autonomous")
 
     def __init__(self, mode: str = "assisted", guardrails: Guardrails | None = None, store=None,
                  ml_trusted: bool = True):
@@ -138,24 +150,73 @@ class SafetyController:
         self.blocked_by_guardrail: deque = deque(maxlen=500)
         self.lock = threading.RLock()
 
-    def gate_rule(self, action: str, targets: list[str], ml: bool = False) -> tuple[bool, str]:
+    def gate_rule(self, action: str, targets: list[str], ml: bool = False,
+                  event: dict | None = None) -> tuple[bool, str]:
         """Decide whether a rule created outside a playbook may be installed.
 
         Every automated rule passes through here or :meth:`decide`, so ``shadow`` really means
-        nothing is enforced, and no detector can bypass the guardrails.
+        nothing is enforced, and no detector can bypass the guardrails. In ``supervised`` mode an
+        allowed rule is not installed: it is queued for an analyst, and the reason starts with
+        :data:`AWAITING`. ``event`` (its ``label`` and ``src_ip``) says which response to propose.
         """
         with self.lock:
             if self.mode == "shadow":
                 return False, "shadow mode: decision recorded, not enforced"
-            if ml and not self.ml_trusted:
+            if ml and not self.ml_trusted and self.mode != "supervised":
                 return False, "recommendation only: the AI model has not been validated on this network"
             hit = next((ip for ip in targets if action != "MONITOR" and self.trusted(ip)), None)
             ok, why = ((False, f"{hit} is a trusted device; refusing automated {action}") if hit
-                       else self.guardrails.check_rule(action, targets))
+                       else self.guardrails.check_rule(action, targets, budget=self.mode != "supervised"))
             if not ok:
                 self.blocked_by_guardrail.append({"action": action, "target": ", ".join(targets), "reason": why,
                                                   "ts": time.time()})
-            return ok, why
+                return ok, why
+            if self.mode != "supervised" or action == "MONITOR":
+                return ok, why
+            pa = self._propose_rule(action, event or {}, ml)
+            if pa is None:
+                return False, f"supervised mode: no response can be proposed for this {action}, so nothing was done"
+            return False, f"{AWAITING} ({pa.id})"
+
+    def _propose_rule(self, action: str, event: dict, ml: bool) -> PendingAction | None:
+        """Queue the shipped playbook step that would carry out this rule. None if there is none."""
+        from .playbooks import PLAYBOOK_BY_LABEL       # playbooks imports this module
+        step_name = RULE_STEP.get(action)
+        pb = PLAYBOOK_BY_LABEL.get(event.get("label", ""))
+        step = next((s for s in pb.steps if s.action == step_name), None) if pb else None
+        if step is None or not event.get("src_ip"):
+            return None
+        ev = {"flow_id": None, "label": event["label"], "src_ip": event["src_ip"], "dst_ip": event.get("dst_ip"),
+              "user": event.get("user"), "confidence": event.get("confidence", 1.0),
+              "detector": event.get("detector") or ("ai" if ml else "rule"), "reason": event.get("reason"),
+              "origin": "ai_recommendation" if ml else "detection"}
+        params = {k: v for k, v in step.params.items() if k != "min_confidence"}
+        return self._queue(pb.pb_id, step.action, params, ev)
+
+    def _queue(self, playbook: str, action: str, params: dict, event: dict) -> PendingAction:
+        """One pending question per action and target, shared by every process using the store."""
+        target = self._target(action, params, event)
+        if self.store:              # the data plane and the API are separate processes
+            for rec in self.store.hvals("approvals"):
+                if rec.get("status") == "pending" and rec.get("action") == action \
+                        and self._target(action, rec.get("params", {}), rec.get("event", {})) == target \
+                        and time.time() - rec.get("proposed_at", 0) < 3600:
+                    return PendingAction(**rec)
+        for old in list(self.pending.values()):
+            if old.status == "pending" and old.action == action \
+                    and self._target(action, old.params, old.event) == target \
+                    and time.time() - old.proposed_at < 3600:
+                current = self._get(old.id)
+                if current is not None and current.status == "pending":
+                    return old
+        if len(self.pending) > 5000:
+            self.pending = {k: v for k, v in self.pending.items() if v.status == "pending"}
+        pa = PendingAction(id=f"appr-{uuid.uuid4().hex[:8]}", playbook=playbook, action=action, params=params,
+                           event=event, proposed_at=time.time())
+        self.pending[pa.id] = pa
+        if self.store:
+            self.store.hset("approvals", pa.id, pa.to_dict(), ttl=86400)
+        return pa
 
     def decide(self, action: str, params: dict, event: dict) -> tuple[str, PendingAction | None]:
         """Returns (disposition, pending?) where disposition is execute | queue | skip."""
@@ -172,24 +233,12 @@ class SafetyController:
         if not ok:
             self.blocked_by_guardrail.append({"action": action, "target": target, "reason": why, "ts": time.time()})
             return "skip", None
-        if (self.mode == "assisted" and action in DESTRUCTIVE) or (not self.ml_trusted and action not in HARMLESS):
-            for old in self.pending.values():       # one question per action and target
-                if old.status == "pending" and old.action == action \
-                        and self._target(action, old.params, old.event) == target \
-                        and time.time() - old.proposed_at < 3600:
-                    current = self._get(old.id)
-                    if current is not None and current.status == "pending":
-                        return "queue", old
-            if len(self.pending) > 5000:
-                self.pending = {k: v for k, v in self.pending.items() if v.status == "pending"}
-            pa = PendingAction(id=f"appr-{uuid.uuid4().hex[:8]}", playbook=event.get("playbook_id", "?"),
-                               action=action, params=params, event={k: event.get(k) for k in
-                               ("flow_id", "label", "src_ip", "dst_ip", "user", "confidence")},
-                               proposed_at=time.time())
-            self.pending[pa.id] = pa
-            if self.store:
-                self.store.hset("approvals", pa.id, pa.to_dict(), ttl=86400)
-            return "queue", pa
+        if (self.mode == "assisted" and action in DESTRUCTIVE) or (not self.ml_trusted and action not in HARMLESS) \
+                or (self.mode == "supervised" and action not in HARMLESS):
+            with self.lock:
+                return "queue", self._queue(event.get("playbook_id", "?"), action, params,
+                                            {k: event.get(k) for k in
+                                             ("flow_id", "label", "src_ip", "dst_ip", "user", "confidence")})
         return "execute", None
 
     def _target(self, action: str, params: dict, event: dict) -> str | None:
@@ -243,9 +292,12 @@ class SafetyController:
     def list_pending(self) -> list[dict]:
         return [p for p in self.all_approvals() if p.get("status") == "pending"]
 
-    def record_rollback(self, incident: str, rule_ids: list[str], revoked_user: str | None) -> None:
+    def record_rollback(self, incident: str, rule_ids: list[str], revoked_user: str | None,
+                        approval: str | None = None) -> None:
+        """``approval``: the approval that made these changes, so undo by its id works whichever event
+        (a flow, or a detector's rule) the approval was created from."""
         rec = {"id": uuid.uuid4().hex, "incident": incident, "rule_ids": list(rule_ids), "user": revoked_user,
-               "ts": time.time()}
+               "ts": time.time(), "approval": approval}
         self.rollback_log.append(rec)
         if self.store:          # so a response can still be undone after a restart
             self.store.hset("soar_undo", rec["id"], rec, ttl=30 * 86400)
@@ -254,7 +306,7 @@ class SafetyController:
         """Remove the rules that a response made. Says what could not be undone, or never can be."""
         undone, gone, failed, users = 0, 0, {}, set()
         entries = [e for e in (self.store.hvals("soar_undo") if self.store else list(self.rollback_log))
-                   if e["incident"] == incident]
+                   if e["incident"] == incident or e.get("approval") == incident]
         for entry in entries:
             if entry["user"]:
                 users.add(entry["user"])

@@ -329,7 +329,7 @@ class InlineDecision(BaseModel):
     label: Literal["PORTSCAN", "DDOS", "DOS", "BRUTEFORCE", "DNS_TUNNEL"]
     detector: str = Field(pattern=r"^[a-z_]{1,32}$")
     reason: str = Field(max_length=500)
-    enforcement: Literal["enforced", "simulated", "failed", "suppressed", "alert_only"]
+    enforcement: Literal["enforced", "simulated", "failed", "suppressed", "alert_only", "awaiting_approval"]
     rule_id: str | None = Field(None, pattern=r"^r-[0-9a-f]{8,32}$")
     detail: str | None = Field(None, max_length=300)
 
@@ -997,8 +997,15 @@ def delete_key(key_id: str, principal=Depends(require("admin"))) -> dict:
 
 # ------------------------------------------------------------------ approvals (safe automation)
 @app.get("/api/v1/approvals", tags=["safety"])
-def approvals(principal=Depends(require("analyst"))) -> list[dict]:
-    return ngfw().safety.list_pending() if ngfw().safety else []
+def approvals(decided: bool = False, limit: int = Query(50, ge=1, le=500),
+              principal=Depends(require("analyst"))) -> list[dict]:
+    """Pending requests, or with ``decided`` every request of the last day, newest first."""
+    s = ngfw().safety
+    if not s:
+        return []
+    if not decided:
+        return s.list_pending()
+    return sorted(s.all_approvals(), key=lambda p: p.get("proposed_at", 0), reverse=True)[:limit]
 
 
 @app.post("/api/v1/approvals/{action_id}/approve", tags=["safety"])
@@ -1041,6 +1048,10 @@ def set_mode(mode: str, principal=Depends(require("admin"))) -> dict:
 def rollback(incident: str, principal=Depends(require("analyst"))) -> dict:
     n = ngfw()
     out = n.safety.rollback(incident, n.fw)
+    pa = n.safety.lookup(incident)
+    if pa is not None and out["status"] != "not_found":     # an approved response: show that it was undone
+        pa.undone_at, pa.undo_status = time.time(), out["status"]
+        n.safety.save(pa)
     n.record_admin(principal.subject, "SOAR_ROLLBACK",
                    f"{principal.subject} rolled back {incident}: {out['status'].replace('_', ' ')}, "
                    f"{out['rules_removed']} rule(s) removed, {len(out['failed'])} failed",

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, bytes, num, pct, useApi, when, words } from '../api'
 import { Bars, Heatmap, ThreatTimeline, Topology } from '../charts'
 import { Badge, Card, Field, Form, KeyValues, Load, Modal, STAGES, Stage, Status, Table, Tile, alertStage, useCan, useUi } from '../ui'
+import { ResponseLifecycle } from './control'
 
 /* ------------------------------------------------------------------------------ overview */
 export function enforcementState(fw) {
@@ -15,7 +16,16 @@ export function Overview({ stream }) {
   const status = useApi('/system/status', 5000)
   const timeline = useApi('/timeline?minutes=30', 10000)
   const open = useApi('/alerts?severity=critical&status=new&limit=1000', 15000)
-  const recent = stream.events.filter((e) => e.type !== 'flow' || !['BENIGN', 'RULE_MATCH'].includes(e.label)).slice(0, 12)
+  const can = useCan()
+  const sensors = useApi('/sensors', 3000)
+  const audit = useApi(can('analyst') ? '/audit?limit=8' : null, 5000)
+  // One row per distinct finding: a scan of 200 ports is reported once per port, so repeats are merged.
+  const seen = new Set()
+  const recent = stream.events.filter((e) => e.type !== 'flow' || !['BENIGN', 'RULE_MATCH'].includes(e.label)).filter((e) => {
+    const k = e.type === 'flow' ? [e.label, e.src_ip, e.dst_ip, e.detector, e.enforcement].join('|') : `${e.seq}`
+    if (seen.has(k)) return false
+    seen.add(k); return true
+  }).slice(0, 12)
   return (
     <>
       <Load of={status}>{(st) => {
@@ -44,7 +54,24 @@ export function Overview({ stream }) {
           <Tile label={s.enforcement.live ? 'Blocks and limits applied' : 'Blocks and limits simulated'} value={num(s.blocked + s.rate_limited)}
             sub={`${num(s.suppressed)} held back, ${num(s.enforcement_failures)} failed`} />
         </div>)}</Load>
+      <div className="tiles">
+        <Load of={sensors}>{(list) => {
+          const stale = list.filter((x) => x.stale).length
+          const st = list.reduce((a, x) => { for (const [k, v] of Object.entries(x.stats || {})) a[k] = (a[k] || 0) + v; return a }, {})
+          const over = st.uninspected_overload || 0
+          return <Tile label="Network sensors" value={!list.length ? 'None reporting' : stale ? `${stale} of ${list.length} stale` : `${list.length} reporting`}
+            kind={!list.length || stale ? 'critical' : over ? 'warning' : 'good'}
+            sub={list.length ? `${num(st.packets)} packets inspected, ${num(st.flows_sent)} flows${over ? `, ${num(over)} passed uninspected (overload)` : ''}` : 'No packets are being inspected'} />
+        }}</Load>
+        <Load of={summary}>{(s) => <>
+          <Tile label="Automation" value={words(s.safety_mode)} kind={s.safety_mode === 'autonomous' ? 'warning' : 'good'}
+            sub={s.ml_enforcement ? 'AI verdicts can act within the guardrails' : 'AI is advisory: it never blocks by itself'} />
+          <Tile label="Waiting for approval" value={num(s.pending_approvals)} kind={s.pending_approvals ? 'warning' : undefined}
+            sub={s.pending_approvals ? 'Nothing is blocked until a person approves' : 'No response is waiting'} />
+        </>}</Load>
+      </div>
       <div className="grid">
+        <ResponseLifecycle />
         <Card className="span-8" title="Threats per minute" sub="Last 30 minutes"><Load of={timeline}>{(d) => <ThreatTimeline data={d} />}</Load></Card>
         <Card className="span-4" title="Threats by type" sub="Since the service started">
           <Load of={summary}>{(s) => <Bars items={Object.entries(s.class_counts).filter(([k]) => k !== 'BENIGN')
@@ -55,9 +82,18 @@ export function Overview({ stream }) {
             ['Time', (e) => when(e.ts)],
             ['Event', (e) => words(e.label || e.name || e.action || e.decision || e.type)],
             ['Severity', (e) => <Status value={e.severity} />],
+            ['Source → destination', (e) => (e.src_ip ? <code>{e.src_ip} → {e.dst_ip || 'many'}{e.dst_port ? `:${e.dst_port}` : ''}</code> : '—')],
+            ['Origin', (e) => (e.type !== 'flow' ? words(e.type) : e.detector ? `Rule: ${words(e.detector)}` : e.label === 'UNINSPECTED' ? 'Sensor' : <Badge kind="neutral">AI · advisory</Badge>)],
+            ['Stage', (e) => (e.type === 'flow' && e.enforcement ? <Stage value={alertStage(e.enforcement)} /> : '—')],
             ['Details', (e) => <span className="clip">{e.rationale || e.reason || e.reasons?.at(-1) || `${e.src_ip || ''} → ${e.dst_ip || e.resource || ''}`}</span>],
           ]} />
         </Card>
+        {can('analyst') && <Card className="span-12" title="Recent audit activity" sub="From the tamper-evident audit log">
+          <Load of={audit}>{(rows) => <Table caption="Recent audit activity" rows={rows} rowKey={(r) => r.hash || `${r.ts}${r.action}`} empty="No audit records yet." columns={[
+            ['Time', (r) => when(r.ts)], ['Record', (r) => words(r.type === 'flow' ? r.label : r.action || r.label || r.type)],
+            ['Outcome', (r) => (r.enforcement ? <Status value={r.enforcement} /> : '—')], ['By', (r) => r.by || r.src_ip || '—'],
+            ['Details', (r) => <span className="clip">{r.rationale || r.reason || ''}</span>]]} />}</Load>
+        </Card>}
       </div>
     </>
   )

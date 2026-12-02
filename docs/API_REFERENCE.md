@@ -137,7 +137,7 @@ Live events: WebSocket `/ws/events` (viewer role, same origin).
 
 | Method and path | Role | Purpose |
 |---|---|---|
-| `GET /api/v1/approvals` | analyst | Approvals |
+| `GET /api/v1/approvals` | analyst | Pending requests, or with ``decided`` every request of the last day, newest first. |
 | `POST /api/v1/approvals/{action_id}/approve` | analyst | Approve |
 | `POST /api/v1/approvals/{action_id}/reject` | analyst | Reject |
 | `POST /api/v1/safety/mode` | admin | Set mode |

@@ -39,3 +39,6 @@ lab/_audit/
 # monitoring secrets
 metrics-token
 alert-webhook-url
+
+# live-demo lab: this terminal's session token, the console CA and demo state
+lab/live/.private/

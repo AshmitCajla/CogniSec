@@ -21,6 +21,7 @@ from ..data.schema import ATTACK_CLASSES, SEQ_CHANNELS, SEQ_LEN
 from ..integrations.siem import SiemForwarder
 from ..rl.agent import CRITICALITY, DQNAgent, make_state
 from ..soar.playbooks import SOAREngine
+from ..soar.safety import AWAITING
 from ..xai.explain import explain
 from ..zerotrust.pdp import PolicyDecisionPoint
 from ..zerotrust.ueba import UEBA
@@ -160,7 +161,7 @@ class NGFW:
         with self.process_lock:
             return {"configured": True, **self.drift.evaluate()}
 
-    def _auto_rule(self, ml: bool = False, **kw) -> dict:
+    def _auto_rule(self, ml: bool = False, label: str | None = None, **kw) -> dict:
         """The only way the pipeline may create a rule. Returns what really happened.
 
         ``enforcement`` is enforced | simulated | failed | suppressed; only the first two count
@@ -170,8 +171,13 @@ class NGFW:
             rule = Rule(**kw)
             if self.safety is not None:
                 # destination-only rules act on the destination; otherwise the source is affected
-                ok, why = self.safety.gate_rule(rule.action, [rule.src_ip or rule.dst_ip], ml=ml)
+                ok, why = self.safety.gate_rule(rule.action, [rule.src_ip or rule.dst_ip], ml=ml, event={
+                    "label": label, "src_ip": rule.src_ip, "dst_ip": rule.dst_ip, "reason": rule.reason,
+                    "detector": rule.source})
                 if not ok:
+                    if why.startswith(AWAITING):
+                        self.stats["awaiting_approval"] += 1
+                        return {"enforcement": "awaiting_approval", "enforcement_detail": why}
                     self.stats["suppressed"] += 1
                     return {"enforcement": "suppressed", "enforcement_detail": why}
             rule = self.fw.add(rule)
@@ -300,7 +306,7 @@ class NGFW:
             if i in prot:
                 v = prot[i]
                 outcome = ({"enforcement": "alert_only"} if v.action == "MONITOR" else
-                           self._auto_rule(action=v.action, src_ip=src, reason=v.reason, source="protection",
+                           self._auto_rule(action=v.action, label=v.label, src_ip=src, reason=v.reason, source="protection",
                                            ttl_seconds=v.ttl_seconds))
                 self.stats["threats"] += 1
                 if outcome["enforcement"] in ("enforced", "simulated"):
@@ -406,7 +412,7 @@ class NGFW:
                     else:
                         ev["enforcement"] = ("awaiting_approval" if "awaiting_approval" in states else "suppressed")
                 else:
-                    ev.update(self._auto_rule(ml=True, action="BLOCK", src_ip=src, dst_ip=dst,
+                    ev.update(self._auto_rule(ml=True, label=det.label, action="BLOCK", src_ip=src, dst_ip=dst,
                                               reason=f"{det.label} (policy)",
                                               source="rl", ttl_seconds=1800))
             elif action == "BLOCK":  # segmentation / threat-intel enforcement
@@ -414,7 +420,7 @@ class NGFW:
                 ev.update(self._auto_rule(action="BLOCK", src_ip=src, dst_ip=dst, reason=reason, ttl_seconds=3600,
                                           source="intel" if ev.get("threat_intel") else "segmentation"))
             elif action == "RATE_LIMIT":
-                ev.update(self._auto_rule(ml=True, action="RATE_LIMIT", src_ip=src, reason=f"{det.label} (policy)",
+                ev.update(self._auto_rule(ml=True, label=det.label, action="RATE_LIMIT", src_ip=src, reason=f"{det.label} (policy)",
                                           source="rl", ttl_seconds=600))
             elif action == "MONITOR":
                 self.stats["monitored"] += 1
@@ -477,7 +483,7 @@ class NGFW:
             self._observed_at = {k: t for k, t in self._observed_at.items() if now - t < 60}
         self._observed_at[key] = now
         outcome = ({"enforcement": "alert_only"} if v.action == "MONITOR" else
-                   self._auto_rule(action=v.action, src_ip=src, reason=v.reason, source="protection",
+                   self._auto_rule(action=v.action, label=v.label, src_ip=src, reason=v.reason, source="protection",
                                    ttl_seconds=v.ttl_seconds))
         ev = {"type": "flow", "flow_id": f"sensor-{time.time_ns():x}", "ts": now, "src_ip": src,
               "dst_ip": o.get("dst_ip"), "dst_port": o.get("dst_port") or 0, "user": "-", "bytes": 0.0, "sensor": sensor,

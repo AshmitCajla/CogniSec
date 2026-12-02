@@ -1,0 +1,14 @@
+# HTTPS for the live-demo console. Caddy's own certificate authority signs the certificate, so the
+# browser warns once. Lab nodes cannot reach it: see node/mgmt-guard.nft.
+{
+	admin off
+	auto_https disable_redirects
+}
+
+https://localhost:8443, https://127.0.0.1:8443 {
+	tls internal
+	@internal path /authz /authz/* /metrics
+	respond @internal 404
+	header -Server
+	reverse_proxy 127.0.0.1:8000
+}

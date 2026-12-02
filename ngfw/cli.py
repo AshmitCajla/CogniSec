@@ -394,7 +394,7 @@ def cmd_validate(a) -> int:
             check_networks(os.getenv(name, ""), name)
         except SetupError as e:
             problems.append(str(e))
-    for name, allowed in (("NGFW_MODE", ("shadow", "assisted", "autonomous")), ("NGFW_BACKEND", ("dryrun", "nftables")),
+    for name, allowed in (("NGFW_MODE", ("shadow", "supervised", "assisted", "autonomous")), ("NGFW_BACKEND", ("dryrun", "nftables")),
                           ("NGFW_FW_MODE", ("host", "forward")), ("NGFW_SEGMENTATION", ("monitor", "enforce")),
                           ("NGFW_STATE", ("memory", "sqlite", "redis")), ("NGFW_ENV", ("dev", "prod"))):
         v = os.getenv(name)
@@ -614,7 +614,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--interface", help="network interface to monitor")
     p.add_argument("--dataplane", choices=["capture", "nfqueue"],
                    help="capture (passive, the default with --interface) or nfqueue (inline)")
-    p.add_argument("--automation", choices=["shadow", "assisted", "autonomous"])
+    p.add_argument("--automation", choices=["shadow", "supervised", "assisted", "autonomous"])
     p.add_argument("--admin", help="administrator name")
     p.add_argument("--password-stdin", action="store_true", help="read the password from standard input")
     p.add_argument("--no-user", action="store_true", help="create the administrator later")

@@ -2,7 +2,8 @@
 PY ?= python3
 IMAGE ?= cognisecure/ngfw:2.0.0-rc2
 .DEFAULT_GOAL := help
-.PHONY: help install ui setup doctor run image demo-up demo-down test test-local security-test enforcement-test \
+.PHONY: help install ui setup doctor run image demo-up demo-down live-up live-health live-login live-normal \
+  live-attack live-status live-approve live-verify-block live-undo live-verify-recovery live-audit live-e2e live-down live-clean test test-local security-test enforcement-test \
   e2e-test failure-test frontend-test performance-test deployment-test monitoring-test inventory release-check ai-dataset ai-benchmark lint audit \
   measure sbom release train rl federated zeroday adversarial benchmark onnx dataset dataset-bench verify brutal demo \
   fl-net worker loadtest dev
@@ -27,6 +28,38 @@ demo-up: image    ## start the demo (create a user first: see README)
 	docker compose up -d
 demo-down:        ## stop the demo (its data is kept)
 	docker compose down
+
+# ---- live lab: real packets, real detection, human approval, real kernel enforcement, undo.
+# Isolated Docker networks only. Runbook: docs/TONIGHT_LIVE_DEMO.md. (demo-up above is the simulated demo.)
+LIVE = $(PY) scripts/live_demo.py
+live-up:          ## LIVE LAB: build, configure on first start, start, wait for health
+	$(LIVE) up
+live-health:      ## LIVE LAB: health, isolation and sensor checks
+	$(LIVE) health
+live-login:       ## LIVE LAB: sign this terminal in (password + authenticator code)
+	$(LIVE) login
+live-normal:      ## LIVE LAB: ordinary HTTP traffic from the client; the sensor reports it
+	$(LIVE) normal
+live-attack:      ## LIVE LAB: bounded TCP scan from the attacker; waits for the detection and approval request
+	$(LIVE) attack
+live-status:      ## LIVE LAB: detections, approvals, API rules and kernel rules
+	$(LIVE) status
+live-approve:     ## LIVE LAB: approve the response, then verify the kernel rule and connectivity
+	$(LIVE) approve
+live-verify-block: ## LIVE LAB: kernel readback, attacker blocked, client unaffected
+	$(LIVE) verify-block
+live-undo:        ## LIVE LAB: undo the approved response, then verify recovery
+	$(LIVE) undo
+live-verify-recovery: ## LIVE LAB: kernel rule gone, attacker and client both connect
+	$(LIVE) verify-recovery
+live-audit:       ## LIVE LAB: verify the audit chain and show the sequence
+	$(LIVE) audit --require-undo
+live-e2e:         ## LIVE LAB: the whole sequence, automated, with a JSON summary (OUT=folder outside the repo)
+	$(PY) scripts/demo_e2e.py $(if $(OUT),--out "$(OUT)",)
+live-down:        ## LIVE LAB: stop (data kept)
+	$(LIVE) down
+live-clean:       ## LIVE LAB: remove containers, networks, volumes and this terminal's session
+	$(LIVE) clean
 
 # ---- test. Build the image first (make image). Every target uses scripts/run_tests.py, which fails if
 # tests did not run, too few ran, or an unapproved test was skipped. Exit code 3 means BLOCKED BY

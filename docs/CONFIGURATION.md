@@ -55,7 +55,7 @@ after editing it.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `NGFW_MODE` | assisted (setup: shadow) | Automation level at first start. The console's choice is saved and wins after that |
+| `NGFW_MODE` | assisted (setup: shadow) | Automation level at first start: shadow, supervised, assisted or autonomous. The console's choice is saved and wins after that |
 | `NGFW_ML_ENFORCE` | 0 | `1` lets AI verdicts act without approval. **Only after measuring false positives on your own traffic** |
 | `NGFW_PROTECTIONS` | 1 | `0` turns off scan, flood and brute-force rules |
 | `NGFW_PROT_SCAN_DISTINCT_PORTS` | 15 | Ports that failed or got no data, in one window, that count as a scan |

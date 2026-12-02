@@ -58,8 +58,15 @@ cannot act on them without approval.
 | Level | Scan and flood rules, threat intelligence, segmentation | AI verdicts (`NGFW_ML_ENFORCE=0`) |
 |---|---|---|
 | Shadow | Recorded only | Recorded only |
+| Supervised | **Wait in the approval queue.** Nothing is blocked until a person approves it | Wait in the approval queue, marked as AI recommendations |
 | Assisted | Act within guardrails | Disruptive steps wait for approval, or are only recommended |
 | Autonomous | Act within guardrails | **The same as assisted** |
+
+Supervised mode proposes the shipped playbook step that would carry out the rule (for a port scan,
+*Block source* in PB-02). Approving it installs the rule and reads it back from the kernel. Undo
+(**Response > Incident response**, or `POST /api/v1/soar/rollback/{approval id}`) removes only that rule.
+The same attacker gets one request at a time, across the API and the inline sensor. Requests do not
+count towards the limit of automatic blocks a minute.
 
 While `NGFW_ML_ENFORCE=0`, AI verdicts also cannot raise anyone's behaviour risk, so they cannot end access
 sessions.

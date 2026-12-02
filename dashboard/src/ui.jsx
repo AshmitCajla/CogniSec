@@ -111,15 +111,16 @@ const KIND = {
 export const kindOf = (v) => KIND[v] || 'neutral'
 export const Status = ({ value }) => (value ? <Badge kind={kindOf(value)}>{value.replace(/_/g, ' ').toLowerCase()}</Badge> : '—')
 
-/** The seven stages of a response, plus the states in which nothing was enforced. */
+/** The stages of a response, plus the states in which nothing was enforced. */
 export const STAGES = {
   Detected: ['warning', 'Something suspicious was seen. Nothing was changed.'],
   Recommended: ['warning', 'A response was suggested. It waits for a person.'],
+  'Awaiting approval': ['warning', 'It is in the approval queue. Nothing is blocked until a person approves it.'],
   Approved: ['neutral', 'A person approved it. This does not mean that it is in the firewall.'],
   Enforced: ['good', 'A readback confirmed that the rule is in the kernel.'],
   Failed: ['critical', 'It was requested but not confirmed. Treat the traffic as not blocked.'],
   Expired: ['neutral', 'Its time ran out, so it no longer applies.'],
-  Recovered: ['good', 'It had failed or been stopped, and is now confirmed in the kernel.'],
+  Recovered: ['good', 'It had failed or been stopped, and is now confirmed in the kernel. For an undone response: traffic from the source was seen passing again.'],
   Simulated: ['neutral', 'Recorded only. Real traffic is not affected.'],
   Stopped: ['critical', 'The emergency stop is on, so it is not applied.'],
   Removed: ['neutral', 'A person, or an undo, removed it.'],
