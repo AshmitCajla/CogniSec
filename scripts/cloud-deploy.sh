@@ -7,6 +7,8 @@
 #                  safety mode, so that blocks wait for a human.
 #   --worktree     deploy this checkout as it is, including uncommitted files (for testing; the
 #                  test report then says so).
+#   --out DIR      save the Mac's WireGuard file there instead of ~/CogniSecure-cloud (the offline
+#                  gateway uses ~/CogniSecure-local, so the Azure files are not touched).
 #   --prebuilt TAG copy a local Docker image (built for the VM's architecture from the same source)
 #                  instead of building on the VM. For small VMs (1 GB) that cannot build it.
 #
@@ -17,7 +19,7 @@
 # printed or written into this repository.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-HOST="" KEY=() REF=HEAD WORKTREE=0 ADMIN=admin REBUILD="" PREBUILT=""
+OUT="$HOME/CogniSecure-cloud" HOST="" KEY=() REF=HEAD WORKTREE=0 ADMIN=admin REBUILD="" PREBUILT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -i) KEY=(-i "$2"); shift 2 ;;
@@ -26,6 +28,7 @@ while [ $# -gt 0 ]; do
     --admin) ADMIN=$2; shift 2 ;;
     --rebuild) REBUILD=--rebuild; shift ;;
     --prebuilt) PREBUILT=$2; shift 2 ;;
+    --out) OUT=$2; shift 2 ;;
     -*) echo "unknown option $1" >&2; exit 2 ;;
     *) HOST=$1; shift ;;
   esac
@@ -34,7 +37,6 @@ done
 IP=${HOST#*@}
 [[ "$IP" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "give the VM as user@<public IPv4>" >&2; exit 2; }
 SSH=(ssh "${KEY[@]}" -o ConnectTimeout=15 -o ServerAliveInterval=20 "$HOST")
-OUT="$HOME/CogniSecure-cloud"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
 echo "== source"
