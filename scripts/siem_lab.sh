@@ -42,7 +42,7 @@ for t in "${targets[@]}"; do
       sleep 5
     done
     [ "$h" = healthy ] || { echo "Splunk did not become healthy"; docker logs cs-siem-splunk 2>&1 | tail -30; exit 1; }
-    docker exec cs-siem-splunk cat /opt/splunk/etc/auth/cacert.pem > "$WORK/splunk-ca.pem"
+    docker cp cs-siem-splunk:/opt/splunk/etc/auth/cacert.pem "$WORK/splunk-ca.pem" >/dev/null
     curl -fsS "http://127.0.0.1:8088/services/collector/health" && echo
     SIEM_LIVE=1 SPLUNK_HEC_URL=http://127.0.0.1:8088 SPLUNK_HEC_TOKEN="$token" SPLUNK_PASSWORD="$pass" \
       SPLUNK_API_URL=https://127.0.0.1:8089 SPLUNK_API_CA="$WORK/splunk-ca.pem" \

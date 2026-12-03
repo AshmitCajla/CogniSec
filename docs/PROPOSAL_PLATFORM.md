@@ -51,7 +51,7 @@ contrast whatever the console theme, CSS transitions, no sound, and no motion wh
   come from the test environment, which has no kernel (simulation); on the live lab gateway the same view
   shows the kernel rule and the rising packet counter.
 
-## 2. SIEM connectors (code done; Splunk and Elasticsearch live runs NOT yet done)
+## 2. SIEM connectors (Splunk and Elasticsearch verified live; Sentinel mock only)
 
 `ngfw/integrations/siem.py`, settings in [CONFIGURATION.md](CONFIGURATION.md#integrations-off-unless-set):
 batched Splunk HEC, Elasticsearch `_bulk` with ECS fields, and Microsoft Sentinel through the Azure Monitor
@@ -67,22 +67,40 @@ certificates checked; `SIEM_CA_FILE` can only add a CA).
   file and never prints the secret. `python -m scripts.sentinel_live_check <file>` then sends a marked alert
   and audit event through the product's connector and prints the KQL that should find them.
   `deploy/sentinel/azure-teardown.sh` removes everything. The check script was run against a local mock.
-- **Elasticsearch:** the live test was attempted with the cached x86-64 Elasticsearch 8.17.0 image. Its
-  JVM exited because the emulated environment does not expose the required seccomp support. The ingest
-  assertions were never reached. A subsequent ARM64 image pull failed with a Docker storage I/O error
-  while the host had about 1.5 GiB free.
-- **Splunk:** real HEC ingestion is pending. The previous image download timed out and the image is
-  absent from the local cache.
+- **Elasticsearch: PASSED against a real Elasticsearch 8.17.0** (Docker, security on, TLS, an API key that may
+  only write and read `cognisecure-*`): `scripts/siem_lab.sh elastic` starts the product, sends a port scan and
+  a rule change, then finds 25 alerts and the audit event in the index. The real server found three bugs that
+  the mock tests had missed, all fixed:
+  1. Events of different types used the same field name with different shapes (`playbook` as a name, then
+     as an object), so Elasticsearch refused some events. Documents now keep the whole event in ECS
+     `event.original` and copy only fixed-type fields under `cognisecure.*`.
+  2. When some events of a batch were refused, the whole batch was retried and counted as failed. Now
+     accepted events count as sent, refused ones are not resent, and only events the server was too busy for
+     (429 or 5xx) are retried.
+  3. The forwarder's `queued` count missed the batch being sent, and the API did not wait for the queue on
+     shutdown, so the last events could be lost. Both fixed.
+  The CA that Elasticsearch generates has no key-usage extension, which Python 3.13 rejects. The product
+  keeps strict certificate checks; the lab gives Elasticsearch a proper CA instead.
+- **Splunk: PASSED against a real Splunk Enterprise 9.4** (Docker, free trial licence, amd64 image under
+  emulation): `scripts/siem_lab.sh splunk` sends through the HTTP Event Collector, then finds 25 alerts and
+  the audit event with Splunk's search API. HEC listens on plain HTTP in the lab only, because Splunk's
+  default certificate names no host; use HTTPS with a proper certificate in production.
 
 ## 3. Kubernetes local smoke test
 
 - Chart now has optional Redis (`redis.enabled`): password from the Secret, append-only, no eviction,
   NetworkPolicy so only CogniSecure can reach it. `helm lint` passes.
-- **Passed on kind (run by a parallel session; not yet re-checked by this one):** Helm installed the cached ARM64 `platform-dev` build and `redis:7-alpine`.
-  The in-pod smoke test passed 9/9 checks. The rule and keyed audit chain survived restart.
-  The listed collector reached the API, an unlisted namespace was denied, Redis access was restricted,
-  and the API's outbound connectivity check was denied. The stock image loader lacked a manifest layer,
-  so the two cached ARM64 images were imported into the node before running the checks.
+- **PASSED on kind, re-checked with the current code** (`IMAGE=cognisecure/ngfw:k8s-<commit>
+  REDIS_IMAGE=redis:7-alpine scripts/k8s_smoke.sh`; the image is the current source layered on the
+  `platform-dev` build, whose dependencies are the same). Helm installed the API, console and Redis;
+  the in-pod smoke test passed 9/9 against the cluster's Redis; an administrator was created with the CLI;
+  `/readyz` and the console answered through the Service; the API refused requests without credentials; a
+  collector's flows produced a port-scan detection seen by threat analytics; the rule was stored in Redis;
+  Redis refused clients without the password and never evicts keys; the rule and the verified audit log
+  survived a pod restart; and NetworkPolicy let only the listed collector namespace reach the API, kept
+  everything but CogniSecure away from Redis, and stopped the pod from reaching the internet.
+  `kind load` can fail with Docker Desktop's containerd image store, so the script then imports the image
+  into the node directly.
 - **Not possible here:** inline NFQUEUE enforcement and DPDK on Kubernetes. A pod on kind (Kubernetes in
   Docker on a Mac) has no access to the host's packet path, and DPDK needs dedicated NICs and hugepages.
   The chart runs passive/API mode only (`NGFW_BACKEND=dryrun`).
