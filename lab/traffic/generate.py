@@ -15,6 +15,7 @@ import concurrent.futures as cf
 import json
 import os
 import random
+import shutil
 import signal
 import socket
 import subprocess
@@ -716,10 +717,14 @@ def main():
     with open("/tmp/words", "w") as f:
         f.write("\n".join(f"wrong-{rng.random()}" for _ in range(rng.randint(25, 60))))
     pcap = f"{OUT}/{sid}.pcap"
+    # enc-* sessions capture 1,600 bytes per packet. Writing that straight to a shared folder dropped
+    # packets, so they write to memory (/tmp is a tmpfs) with a larger buffer, and are copied at the end.
+    write = f"/tmp/{sid}.pcap" if encrypted else pcap
     # the same capture settings as live monitoring, on the server side of the gateway
     # enc-* sessions keep 1,600 bytes, as live capture with NGFW_ENCRYPTED_META=1 does: a ClientHello needs it
     snap = "1600" if encrypted else "256"
-    dump = subprocess.Popen(["tcpdump", "-i", "gws", "-n", "-s", snap, "-U", "-Z", "root", "-B", "16384", "-w", pcap],
+    dump = subprocess.Popen(["tcpdump", "-i", "gws", "-n", "-s", snap, "-U", "-Z", "root", "-B",
+                             "131072" if encrypted else "16384", "-w", write],
                             stderr=subprocess.PIPE, text=True)
     time.sleep(1.5)
     stop, log = threading.Event(), []
@@ -755,6 +760,9 @@ def main():
     time.sleep(2)
     dump.send_signal(signal.SIGINT)
     stats = dump.communicate(timeout=10)[1]
+    if write != pcap:
+        shutil.copyfile(write, pcap)
+        os.remove(write)
     quic.kill()
     activity = {}
     for kind, code in log:

@@ -302,7 +302,20 @@ and one CTU host cannot stand for other networks. Beacons with more than about 2
 
 **Changes to the encrypted-traffic plan**
 
-- (none yet)
+1. **Before any test or trial session existed:** normal sessions recorded at 1,600 bytes per packet
+   dropped packets (3 to 20% in four of eight), also when recorded one at a time. Following the rule,
+   they were recorded again with the same seeds. `enc-*` sessions now capture to memory inside the
+   container with a 128 MB buffer, and are copied out at the end. The dropped recordings are kept outside
+   the dataset and never used.
+2. **Before any test or trial session existed:** the first parse of CTU-Normal-20 counted 3,784 "QUIC"
+   flows. They were DNS and other UDP packets whose first bit happens to be set: CTU-Normal-20 has no UDP
+   port 443 at all. A packet now counts as QUIC only with a known QUIC version (`known_quic_version`).
+3. **Development check, before any test or trial session existed** (normal data only, as allowed above):
+   with the constants as committed and the sessions then free of drops (`enc-train-01`, `03`, `06` and both
+   `calibrate` sessions), 1 of 1,661 `train` flows (anomaly model), 8 of 1,312 `calibrate`
+   flows (6 beacon, 2 anomaly model) and 0 of 2,428 CTU-Normal-20 flows were flagged. The 6 beacon
+   alarms are one normal user who reached one server 12 times at fairly regular gaps. **No constant was
+   changed**; a stricter beacon rule would have been tuned to this sample.
 
 ## Requirements before the AI may block by itself
 
