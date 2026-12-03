@@ -76,7 +76,10 @@ chk "console on the VPN address" "https://10.66.0.1:8443" "Caddy does not answer
 PUBIP=$(ip -4 -br addr show "${WAN_NOW:-x}" | awk '{print $3}' | cut -d/ -f1)
 chk "console not on the WAN address" "nothing on $PUBIP:8443" "the console answers on the WAN address" \
   sh -c "! curl -sk -m 3 -o /dev/null https://$PUBIP:8443/healthz"
-grep -q '^NGFW_ML_ENFORCE=0' /var/lib/cognisecure/cs.env && rec PASS "AI enforcement" "off (NGFW_ML_ENFORCE=0)" || rec FAIL "AI enforcement" "NGFW_ML_ENFORCE is not 0"
+if grep -q '^NGFW_ML_ENFORCE=0' /var/lib/cognisecure/cs.env; then rec PASS "AI enforcement" "off (NGFW_ML_ENFORCE=0)"
+elif grep -qx 'NGFW_ML_ENFORCE_SCOPE=10.88.0.0/24' /var/lib/cognisecure/cs.env; then
+  rec PASS "AI enforcement" "scoped: alone only on traffic to 10.88.0.0/24, and only outside supervised mode"
+else rec FAIL "AI enforcement" "NGFW_ML_ENFORCE is on without the lab scope"; fi
 MODE=$(sed -n 's/^NGFW_MODE=//p' /var/lib/cognisecure/cs.env)
 rec INFO "automation (configured)" "${MODE:-?}; the console may have changed it since (see Control)"
 AUDIT_LOG=$(sed -n 's/^NGFW_AUDIT=//p' /var/lib/cognisecure/cs.env)

@@ -179,6 +179,10 @@ class Session:
         st, body, _ = api(self.vm, "POST", "/api/v1" + path, {}, token=self.token)
         return st, body
 
+    def delete(self, path):
+        st, body, _ = api(self.vm, "DELETE", "/api/v1" + path, None, token=self.token)
+        return st, body
+
 
 # ------------------------------------------------------------------ traffic from this Mac
 def gen(*args, timeout=90):
@@ -460,10 +464,71 @@ def audit(vm, a):
     EVIDENCE["audit"] = {"verify": v, "sequence": seq}
 
 
-STEPS = {"preflight": preflight, "health": health, "login": login, "normal": normal, "attack": attack,
+def ai_attack(vm, a):
+    """The AI acting alone, inside its scope. The rules only alert on a UDP port scan; the model calls it
+    a scan, and with NGFW_ML_ENFORCE=1 and NGFW_ML_ENFORCE_SCOPE=10.88.0.0/24, in autonomous mode, its
+    playbook blocks the source with no person involved. Automation goes back to supervised afterwards."""
+    say(f"{B}AI enforcement: autonomous mode, scoped to the private lab{E}")
+    s = Session(vm)
+    ai = s.get("/model/status")
+    check(ai.get("enforcement_allowed") and ai.get("enforcement_scope"),
+          f"the model may act alone only on traffic to {', '.join(ai.get('enforcement_scope') or [])}",
+          "the gateway does not allow scoped AI enforcement (NGFW_ML_ENFORCE=1 and NGFW_ML_ENFORCE_SCOPE)")
+    check(not mac_rules(vm), "no rule for this Mac before the test", "a rule for this Mac already exists: undo it first")
+    st, out = s.post("/safety/mode?mode=autonomous")
+    check(st == 200, "automation set to autonomous (AI may act inside its scope)", f"could not change the mode: {st} {out}")
+    EVIDENCE["ai"] = {"scope": ai.get("enforcement_scope")}
+    try:
+        say(f"  destination {TARGET} only: empty UDP packets to 150 random ports, 15 a second")
+        if not a.yes and input('  Type "yes" to send it: ').strip() != "yes":
+            raise Failed("not confirmed; nothing was sent")
+        started = time.time()
+        rc, res, text = gen("udpscan", "--dst", TARGET, "--count", "150", "--rate", "15")
+        check(rc == 0, f"{res.get('probes')} UDP probes sent", f"udpscan failed: {text[-200:]}")
+        say("  waiting for the model to finish the flows and decide (up to 90 s)")
+        rule = wait(lambda: next((r for r in s.get("/rules") if r.get("src_ip") == MAC_IP and r["action"] == "BLOCK"
+                                  and r.get("created", 0) >= started - 5), None), 90, 3)
+        check(bool(rule), f"rule {rule and rule['rule_id']} made by {rule and rule['source']} ({rule and rule['reason']}), "
+              f"enforcement {rule and rule['enforcement']}", "no block within 90 s: the AI did not act")
+        pas = [p for p in s.get("/approvals?decided=true&limit=200") if p.get("proposed_at", 0) >= started - 5
+               and p["event"].get("src_ip") == MAC_IP and p.get("status") in ("approved", "executed")]
+        check(not pas, "no person approved anything for this block", f"approvals were involved: {[p['id'] for p in pas]}")
+        evs = [e for e in s.get("/events?limit=2000&only_threats=true") if e.get("src_ip") == MAC_IP
+               and e.get("ts", 0) >= started - 5 and e.get("enforcement") == "enforced"]
+        ai_ev = next((e for e in evs if str(e.get("rationale", "")).startswith("Flagged as")), None)
+        check(bool(ai_ev), f"the AI's decision: {ai_ev and ai_ev.get('label')} (score "
+              f"{ai_ev and round(float(ai_ev.get('threat_score') or 0), 3)}) - {ai_ev and str(ai_ev.get('rationale'))[:110]}",
+              f"no enforced AI event; events: {[(e.get('label'), e.get('rationale', '')[:60]) for e in evs][:3]}")
+        rid = rule["rule_id"]
+        mine = [k for k in vm.kernel_rules() if k["comment"] == rid]
+        check(bool(mine) and all(k["verdict"] == "drop" for k in mine), f"VM kernel: nftables drop rule {rid}", f"no kernel rule {rid}")
+        for ln in vm.nft_lines(rid):
+            say(f"     nft> {ln}")
+        before = sum(k["packets"] for k in mine)
+        ok, detail = probe(3)
+        after = sum(k["packets"] for k in vm.kernel_rules() if k["comment"] == rid)
+        check(not ok and after > before, f"this Mac -> target: {detail}; counter +{after - before}",
+              f"not dropped: {detail}, counter +{after - before}")
+        EVIDENCE["ai"].update({"rule": rule, "event": ai_ev, "kernel": mine, "nft": vm.nft_lines(rid),
+                               "counter_delta": after - before, "probe": detail})
+        incident = ai_ev.get("flow_id") or (ai_ev.get("playbook") or {}).get("run_id")
+        st, out = s.post(f"/soar/rollback/{incident}") if incident else (0, {})
+        if not (st == 200 and out.get("status") == "undone"):
+            st, out = s.delete(f"/rules/{rid}")
+        check(st == 200, f"undo: {out}", f"undo failed: {st} {out}")
+        check(not any(k["comment"] == rid for k in vm.kernel_rules()), "VM kernel: rule removed", "rule still in the kernel")
+        wait(lambda: probe()[0], 6)
+        ok, detail = probe()
+        check(ok, f"this Mac reaches the target again ({detail})", f"still failing: {detail}")
+    finally:
+        st, _ = s.post("/safety/mode?mode=supervised")
+        say(f"  automation back to supervised: {'done' if st == 200 else f'FAILED ({st}) - set it in the console'}")
+
+
+STEPS = {"preflight": preflight, "ai-attack": ai_attack, "health": health, "login": login, "normal": normal, "attack": attack,
          "approve": approve, "wait-approval": wait_approval, "verify-block": verify_block, "undo": undo,
          "verify-recovery": verify_recovery, "audit": audit}
-TEAM = ["preflight", "health", "normal", "attack", "wait-approval", "verify-block", "undo", "audit"]
+TEAM = ["preflight", "health", "normal", "attack", "wait-approval", "verify-block", "undo", "ai-attack", "audit"]
 
 
 def main():
@@ -477,9 +542,13 @@ def main():
     ap.add_argument("--yes", action="store_true", help="attack: do not ask (only after checking the target)")
     ap.add_argument("--wait", type=float, default=600, help="wait-approval: seconds to wait for a person")
     ap.add_argument("--from", dest="start", choices=TEAM, help="team: start at this step (after a stop)")
+    ap.add_argument("--approve-here", action="store_true",
+                    help="team: the signed-in administrator approves from this terminal instead of the console")
     a = ap.parse_args()
     steps = (["preflight", "normal", "attack", "approve", "undo", "audit"] if a.step == "all"
              else TEAM[TEAM.index(a.start) if a.start else 0:] if a.step == "team" else [a.step])
+    if a.approve_here:
+        steps = ["approve" if x == "wait-approval" else x for x in steps if x != "verify-block" or "wait-approval" not in steps]
     result = "PASS"
     try:
         vm = VM(a.host, a.key)

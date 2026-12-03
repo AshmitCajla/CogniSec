@@ -187,7 +187,10 @@ if [ ! -f /var/lib/cognisecure/cs.env ]; then
 else
   echo "existing configuration kept (/var/lib/cognisecure/cs.env)"
 fi
-grep -q '^NGFW_ML_ENFORCE=0' /var/lib/cognisecure/cs.env || die "NGFW_ML_ENFORCE must be 0"
+# AI blocking stays off, or is limited to the private lab (NGFW_ML_ENFORCE_SCOPE=10.88.0.0/24), never wider
+grep -q '^NGFW_ML_ENFORCE=0' /var/lib/cognisecure/cs.env \
+  || grep -qx 'NGFW_ML_ENFORCE_SCOPE=10.88.0.0/24' /var/lib/cognisecure/cs.env \
+  || die "NGFW_ML_ENFORCE must be 0, or limited with NGFW_ML_ENFORCE_SCOPE=10.88.0.0/24"
 grep -q '^NGFW_MODE=supervised' /var/lib/cognisecure/cs.env || echo "note: automation mode is not supervised; blocks may not wait for approval"
 
 step "start"

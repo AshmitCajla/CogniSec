@@ -4,7 +4,9 @@
 #   scripts/team-demo.sh            the whole sequence (asks you to type "yes" before the scan, and
 #                                   waits for you to approve the block in the console)
 #   scripts/team-demo.sh login      sign in again (password and authenticator code, typed by you)
-#   scripts/team-demo.sh --from STEP  continue after a stop (wait-approval, verify-block, undo, audit)
+#   scripts/team-demo.sh --from STEP  continue after a stop (wait-approval, verify-block, undo, ai-attack, audit)
+#   scripts/team-demo.sh --approve-here  approve from this terminal (signed-in admin) instead of the console
+#   scripts/team-demo.sh --yes          do not ask before the two bounded test scans
 #
 # Sequence: preflight (VPN route, egress, target, handshake) -> gateway health -> normal traffic ->
 # bounded scan of the private lab target -> detection and approval request -> YOU approve in the console
@@ -44,5 +46,4 @@ then
   [ "${1:-}" = login ] && exit 0
 fi
 # After a stop (for example a dropped link), continue from a step: scripts/team-demo.sh --from wait-approval
-[ "${1:-}" = --from ] && exec python3 scripts/cloud_demo.py team --from "$2"
-exec python3 scripts/cloud_demo.py team
+exec python3 scripts/cloud_demo.py team "$@"
