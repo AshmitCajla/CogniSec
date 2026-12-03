@@ -1,0 +1,318 @@
+{
+ "per_tool": {
+  "ab_http_flood": {
+   "runs": 3,
+   "rules_before": 3,
+   "rules_after": 3,
+   "model": 3,
+   "either_before": 3,
+   "either_after": 3
+  },
+  "ab_keepalive_flood": {
+   "runs": 5,
+   "rules_before": 0,
+   "rules_after": 5,
+   "model": 0,
+   "either_before": 0,
+   "either_after": 5
+  },
+  "curl_keepalive_flood": {
+   "runs": 4,
+   "rules_before": 0,
+   "rules_after": 4,
+   "model": 0,
+   "either_before": 0,
+   "either_after": 4
+  },
+  "dig_tunnel_fixed_port": {
+   "runs": 4,
+   "rules_before": 0,
+   "rules_after": 4,
+   "model": 3,
+   "either_before": 3,
+   "either_after": 4
+  },
+  "dns_tunnel_b32": {
+   "runs": 2,
+   "rules_before": 2,
+   "rules_after": 2,
+   "model": 2,
+   "either_before": 2,
+   "either_after": 2
+  },
+  "dns_tunnel_oneport_mx": {
+   "runs": 4,
+   "rules_before": 0,
+   "rules_after": 4,
+   "model": 0,
+   "either_before": 0,
+   "either_after": 4
+  },
+  "dns_tunnel_oneport_slow": {
+   "runs": 4,
+   "rules_before": 0,
+   "rules_after": 4,
+   "model": 2,
+   "either_before": 2,
+   "either_after": 4
+  },
+  "hping_ack_scan": {
+   "runs": 5,
+   "rules_before": 1,
+   "rules_after": 5,
+   "model": 5,
+   "either_before": 5,
+   "either_after": 5
+  },
+  "hping_icmp_flood": {
+   "runs": 4,
+   "rules_before": 1,
+   "rules_after": 1,
+   "model": 0,
+   "either_before": 1,
+   "either_after": 1
+  },
+  "hping_syn_flood": {
+   "runs": 3,
+   "rules_before": 3,
+   "rules_after": 3,
+   "model": 3,
+   "either_before": 3,
+   "either_after": 3
+  },
+  "hping_udp_flood": {
+   "runs": 3,
+   "rules_before": 3,
+   "rules_after": 3,
+   "model": 3,
+   "either_before": 3,
+   "either_after": 3
+  },
+  "nmap_maimon": {
+   "runs": 4,
+   "rules_before": 2,
+   "rules_after": 4,
+   "model": 4,
+   "either_before": 4,
+   "either_after": 4
+  },
+  "nmap_null": {
+   "runs": 4,
+   "rules_before": 4,
+   "rules_after": 4,
+   "model": 4,
+   "either_before": 4,
+   "either_after": 4
+  },
+  "nmap_slow": {
+   "runs": 3,
+   "rules_before": 3,
+   "rules_after": 3,
+   "model": 3,
+   "either_before": 3,
+   "either_after": 3
+  },
+  "nmap_syn": {
+   "runs": 3,
+   "rules_before": 3,
+   "rules_after": 3,
+   "model": 3,
+   "either_before": 3,
+   "either_after": 3
+  },
+  "nmap_udp": {
+   "runs": 3,
+   "rules_before": 3,
+   "rules_after": 3,
+   "model": 3,
+   "either_before": 3,
+   "either_after": 3
+  },
+  "nping_ack_scan": {
+   "runs": 4,
+   "rules_before": 0,
+   "rules_after": 4,
+   "model": 4,
+   "either_before": 4,
+   "either_after": 4
+  },
+  "py_tls_conn_flood": {
+   "runs": 4,
+   "rules_before": 4,
+   "rules_after": 4,
+   "model": 1,
+   "either_before": 4,
+   "either_after": 4
+  },
+  "py_tls_keepalive_flood": {
+   "runs": 4,
+   "rules_before": 0,
+   "rules_after": 3,
+   "model": 0,
+   "either_before": 0,
+   "either_after": 3
+  }
+ },
+ "per_group": {
+  "gap: keepalive_flood": {
+   "runs": 13,
+   "rules_before": 0,
+   "rules_after": 12,
+   "model": 0,
+   "either_before": 0,
+   "either_after": 12
+  },
+  "gap: ack_scan": {
+   "runs": 13,
+   "rules_before": 3,
+   "rules_after": 13,
+   "model": 13,
+   "either_before": 13,
+   "either_after": 13
+  },
+  "gap: dns_one_port": {
+   "runs": 12,
+   "rules_before": 0,
+   "rules_after": 12,
+   "model": 5,
+   "either_before": 5,
+   "either_after": 12
+  },
+  "other new tools": {
+   "runs": 12,
+   "rules_before": 9,
+   "rules_after": 9,
+   "model": 5,
+   "either_before": 9,
+   "either_after": 9
+  },
+  "known tools": {
+   "runs": 20,
+   "rules_before": 20,
+   "rules_after": 20,
+   "model": 20,
+   "either_before": 20,
+   "either_after": 20
+  }
+ },
+ "normal_sources": {
+  "slots": 400,
+  "before": {
+   "blocked_or_limited": [],
+   "alerted_only": []
+  },
+  "after": {
+   "blocked_or_limited": [],
+   "alerted_only": [
+    [
+     "r5test-01",
+     "api",
+     "fd71::11",
+     "request_flood",
+     "MONITOR"
+    ],
+    [
+     "r5test-01",
+     "api",
+     "10.71.0.14",
+     "request_flood",
+     "MONITOR"
+    ],
+    [
+     "r5test-01",
+     "api",
+     "fd71::15",
+     "request_flood",
+     "MONITOR"
+    ],
+    [
+     "r5test-02",
+     "api",
+     "10.71.0.16",
+     "request_flood",
+     "MONITOR"
+    ],
+    [
+     "r5test-02",
+     "api",
+     "fd71::13",
+     "request_flood",
+     "MONITOR"
+    ],
+    [
+     "r5test-03",
+     "api",
+     "fd71::11",
+     "request_flood",
+     "MONITOR"
+    ],
+    [
+     "r5test-04",
+     "api",
+     "fd71::11",
+     "request_flood",
+     "MONITOR"
+    ],
+    [
+     "r5test-05",
+     "api",
+     "10.71.0.16",
+     "request_flood",
+     "MONITOR"
+    ],
+    [
+     "r5test-05",
+     "api",
+     "fd71::15",
+     "request_flood",
+     "MONITOR"
+    ],
+    [
+     "r5test-05",
+     "api",
+     "fd71::11",
+     "request_flood",
+     "MONITOR"
+    ],
+    [
+     "r5test-06",
+     "api",
+     "10.71.0.18",
+     "request_flood",
+     "MONITOR"
+    ],
+    [
+     "r5test-07",
+     "api",
+     "fd71::17",
+     "request_flood",
+     "MONITOR"
+    ],
+    [
+     "r5test-08",
+     "api",
+     "10.71.0.10",
+     "request_flood",
+     "MONITOR"
+    ],
+    [
+     "r5test-09",
+     "api",
+     "fd71::15",
+     "request_flood",
+     "MONITOR"
+    ],
+    [
+     "r5test-10",
+     "api",
+     "10.71.0.16",
+     "request_flood",
+     "MONITOR"
+    ]
+   ]
+  }
+ },
+ "model_cannot_see": [
+  "hping_icmp_flood"
+ ]
+}

@@ -272,6 +272,11 @@ affected. AI blocking stays off (`NGFW_ML_ENFORCE=0`) whatever the result.
    35 s. Nothing else changed. The trial was checked only for exit codes and packet counts; no rule or
    model was run on it. `r5trial-01` was recorded again with the same seed; the first copy is kept in
    `lab-r5-trial/first-run/`.
+2. *After the test sessions were recorded and the rules replayed, before the model was scored:* the
+   model's dataset build stopped, because `hping_icmp_flood` produces no flows (the flow tracker reads only
+   TCP and UDP; ICMP is judged by the ICMP rule). `scripts/ai_round5.py` now leaves ICMP-only tools out
+   of the model's dataset, and counts their runs as **not detected** by the model. A fault in the
+   experiment code, not a change to any rule, limit or model.
 
 ## Requirements before the AI may block by itself
 

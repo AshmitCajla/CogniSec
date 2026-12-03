@@ -9,6 +9,39 @@ recognise **denial of service, port scans, brute force and DNS tunnels, and noth
 recognise web attacks, malware, command and control, data theft or lateral movement. The method is in
 [EXPERIMENTAL_METHODOLOGY](EXPERIMENTAL_METHODOLOGY.md), and every result is in `artifacts/experiments/`.
 
+## Round 5: round 4's three rule gaps, on twelve never-recorded tools
+
+**Planned before its test data existed** (commit `ee82c8e`, change 1 in `0b3bb28`; plan in
+[EXPERIMENTAL_METHODOLOGY](EXPERIMENTAL_METHODOLOGY.md#round-5-planned-before-any-of-its-test-data-was-recorded)).
+Ten new sessions (`r5test-*`), 0 packets dropped, every tool exited 0. Rules replayed once, the shipped
+model scored once. Results: `artifacts/experiments/round-5/results.json` and `artifacts/experiments/rules/round-5-*`.
+
+| Attack runs caught | Rules before (`282fd5a`) | Rules after (`0b3bb28`) | Model (`2fff253d71c0`) | Rules or model, after |
+|---|---|---|---|---|
+| Kept-alive floods (ab `-k`, HTTPS, curl) | 0 / 13 | **12 / 13** | 0 / 13 | 12 / 13 |
+| ACK scans (hping3, nping, nmap Maimon) | 3 / 13 | **13 / 13** | 13 / 13 | 13 / 13 |
+| DNS tunnels on one port (slow, dig, MX) | 0 / 12 | **12 / 12** | 5 / 12 | 12 / 12 |
+| Other new tools (nmap NULL, ICMP flood, TLS handshake flood) | 9 / 12 | 9 / 12 | 5 / 12 | 9 / 12 |
+| Known tools | 20 / 20 | 20 / 20 | 20 / 20 | 20 / 20 |
+| **Normal sources affected (400)** | 0 | **15 alerted (alert only; 0 limited or blocked)** | 11 false alarms in 13,528 normal flows | |
+
+**Misses and false alarms, explained after the scored replay (nothing was changed):**
+- **False alarms.** All 15 alerts are `REQUEST_FLOOD` on normal users. Their 61 busy connections all go to
+  port 80 with 25-42 requests at 14-187 a second: the new `page_keepalive` activity (a heavy page of up to
+  150 resources over 4-6 kept-alive connections), which the plan added because it might look like this.
+  It did. In development (rounds 1-4, CTU) no normal connection had more than 12 (lab) or 22 fast requests,
+  so the limit of 25 was fitted to traffic that had no heavy page loads. **The rule cannot tell a heavy
+  HTTP/1.1 page load from a small kept-alive flood.** It stays alert-only.
+- One `py_tls_keepalive_flood` run used only 2 connections (160 requests each): below 3 connections and
+  300 requests. Missed.
+- `hping_icmp_flood` 1/4 (the ICMP rule needs 200 packets a second; three runs were slower); the model
+  sees no ICMP. `py_tls_conn_flood` is caught by the rules; the model flags 0.2% of its flows.
+- `ACK_SCAN` also alerted on every nmap NULL run (their probes get resets too). Correct, but not designed for.
+
+**What this means.** The three gaps are closed for detection (37 of 38 runs, from 3 of 38). The cost is
+a false-alarm problem in the kept-alive rule on realistic page loads, found only because the plan included
+them. Fixing it needs new limits designed on round 5 (now studied) and a round 6 to measure them.
+
 ## Round 4: eight more new tools, new rules and a model trained on more tools
 
 **Planned before its test data existed** (commit `ff8eb46`; plan in

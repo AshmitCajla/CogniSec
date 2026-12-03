@@ -26,12 +26,25 @@ import numpy as np  # noqa: E402
 from scripts.traffic_sessions import GAPS, NEW_IN_ROUND_5  # noqa: E402
 
 RUN_ALERTS = 5
+# The flow tracker makes no flows from ICMP, so the model never sees these tools. They are left out of the
+# model's dataset and count as runs the model did not detect.
+NO_FLOWS = {"hping_icmp_flood"}
 
 
 def build(a) -> None:
+    import glob
+    import tempfile
     from ngfw.data.capture_dataset import build as build_dataset
-    m = build_dataset(a.lab, [], a.data, with_views=True, only=("r5test-",),
-                      plan={"split_of": lambda s: "test", "allowed": {}})
+    with tempfile.TemporaryDirectory() as tmp:
+        for path in sorted(glob.glob(os.path.join(a.lab, "r5test-*.json"))):
+            with open(path) as f:
+                m = json.load(f)
+            m["attacks"] = [r for r in m["attacks"] if r["tool"] not in NO_FLOWS]
+            with open(os.path.join(tmp, os.path.basename(path)), "w") as f:
+                json.dump(m, f)
+            os.symlink(os.path.abspath(path[:-5] + ".pcap"), os.path.join(tmp, os.path.basename(path)[:-5] + ".pcap"))
+        m = build_dataset(tmp, [], a.data, with_views=True, only=("r5test-",),
+                          plan={"split_of": lambda s: "test", "allowed": {}})
     print("dataset", m["dataset_id"])
 
 
@@ -84,6 +97,8 @@ def combine(a) -> None:
         t["runs"] += 1
         t["rules_before"] += bool(before[key]["rules"])
         t["rules_after"] += bool(r["rules"])
+        if key not in model and r["tool"] not in NO_FLOWS:
+            raise SystemExit(f"the model has no result for {key}")
         t["model"] += bool(model.get(key))
         t["either_before"] += bool(before[key]["rules"]) or bool(model.get(key))
         t["either_after"] += bool(r["rules"]) or bool(model.get(key))
@@ -99,7 +114,7 @@ def combine(a) -> None:
                                          "alerted_only": lab_before["normal_sources_alerted_only"]},
                               "after": {"blocked_or_limited": lab_after["normal_sources_blocked_or_limited"],
                                         "alerted_only": lab_after["normal_sources_alerted_only"]}},
-           "model_runs_missing": sorted(f"{s} {src}" for s, src in after if (s, src) not in model)}
+           "model_cannot_see": sorted(NO_FLOWS)}
     with open(a.out, "w") as f:
         json.dump(out, f, indent=1)
     print(json.dumps(out["per_group"], indent=1))
