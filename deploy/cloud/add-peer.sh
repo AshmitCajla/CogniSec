@@ -25,8 +25,10 @@ ADDR=${1:?address 10.66.0.N}; shift
 [[ "$ADDR" =~ ^10\.66\.0\.([4-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-4])$ ]] || { echo "address must be 10.66.0.4-254" >&2; exit 2; }
 FULL=0 PORT=443
 while [ $# -gt 0 ]; do case "$1" in --full) FULL=1; shift ;; --port) PORT=$2; shift 2 ;; *) echo "unknown $1" >&2; exit 2 ;; esac; done
-grep -rqs "AllowedIPs = $ADDR/32" /etc/wireguard/wg0.conf "$D" && ! grep -qs "^# $NAME$" "$D/$NAME.conf" \
-  && { echo "$ADDR is already used by another peer" >&2; exit 2; }
+if grep -rqs "AllowedIPs = $ADDR/32" /etc/wireguard/wg0.conf "$D" \
+   && ! grep -qs "^# $NAME$" "$D/$NAME.conf" /etc/wireguard/wg0.conf; then
+  echo "$ADDR is already used by another peer" >&2; exit 2
+fi
 PUBIP=$(sed -n 's/^PUBLIC_IP=//p' /opt/cognisecure-cloud/gateway.conf 2>/dev/null || true)
 [ -n "$PUBIP" ] || PUBIP=$(grep -m1 '^Endpoint' /root/cognisecure-clients/mac.conf | sed 's/Endpoint = //; s/:.*//')
 [ -s "$K/$NAME.key" ] || wg genkey > "$K/$NAME.key"

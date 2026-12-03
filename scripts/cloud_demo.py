@@ -86,13 +86,25 @@ class VM:
             raise Failed("set CS_CLOUD_HOST=ubuntu@<public-ip> (or --host)")
         self.host, self.ip = host, host.split("@")[-1]
         self.base = ["ssh", *(["-i", os.path.expanduser(key)] if key else []), "-o", "ConnectTimeout=10",
-                     "-o", "BatchMode=yes", host]
+                     "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3", "-o", "BatchMode=yes", host]
 
-    def sudo(self, cmd, timeout=60):
-        r = run([*self.base, "sudo " + cmd], timeout=timeout)
-        if r.returncode == 255:
-            raise Failed(f"SSH to {self.host} failed: {r.stderr.strip()}")
-        return r
+    def sudo(self, cmd, timeout=60, tries=3):
+        """Read-only checks over SSH. A slow or lossy link (a phone hotspot) can stall one connection,
+        so each is retried; a command that fails for real is reported, never hidden."""
+        for i in range(tries):
+            try:
+                r = run([*self.base, "sudo " + cmd], timeout=timeout)
+            except subprocess.TimeoutExpired:
+                if i == tries - 1:
+                    raise Failed(f"SSH to {self.host} timed out {tries} times running: {cmd[:60]}") from None
+                say(f"     {D}SSH stalled; trying again{E}")
+                continue
+            if r.returncode == 255 and i < tries - 1:
+                time.sleep(2)
+                continue
+            if r.returncode == 255:
+                raise Failed(f"SSH to {self.host} failed: {r.stderr.strip()}")
+            return r
 
     def kernel_rules(self):
         r = self.sudo("nft -j list table inet cognisecure")

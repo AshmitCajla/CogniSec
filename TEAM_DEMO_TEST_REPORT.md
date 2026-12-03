@@ -28,6 +28,27 @@ Evidence: `TEAM_DEMO_EVIDENCE/` (the gateway's public address is replaced by `<g
 | — | Full IPv4 tunnel | PARTIAL | all IPv4 except Anthropic's range and the gateway's own address |
 | — | IPv6 | NOT RUN | not tunnelled; demo is IPv4 only |
 
+## Rerun with AI enforcement (3 December, afternoon)
+
+Gateway image: the ae7d48a image with five product files from commit `50d6a6e` overlaid
+(`org.cognisecure.patch` label; the full image could not be uploaded over the hotspot). Settings:
+`supervised`, rules on, `NGFW_ML_ENFORCE=1` with `NGFW_ML_ENFORCE_SCOPE=10.88.0.0/24`.
+Evidence: `TEAM_DEMO_EVIDENCE/rerun-2026-12-03-*` and `team-demo-20261203-142325-with-ai.json`.
+
+| Check | Status | Evidence |
+|---|---|---|
+| Preflight, health, normal traffic, scan, approval request, nothing blocked before approval | PASS | part 1 log |
+| Approval (from the terminal by the signed-in admin, `--approve-here`), kernel rule, drop, capture, target log, console while blocked, undo, recovery | PASS | `r-a7c3e58e`, counter +32; part 2 log |
+| **AI blocks alone, inside its scope** | PASS | autonomous mode; UDP scan of 10.88.0.2; model: PORTSCAN, score 0.995; rule `r-8c140466` by playbook PB-02; **no approval involved**; kernel drop, counter +30; undone; mode back to supervised |
+| AI outside its scope does not act | PASS | three "DOS" proposals about internet traffic were held for approval, not enforced |
+| Third-party tools, autonomous mode | PASS | `nmap -sT -p 1-1000`: blocked within seconds (330 packets dropped). `ab -n 1500 -c 50`: inline rate limit, then a block after 18.5 s |
+| Audit chain | PASS | 1261 records, valid and keyed |
+
+Part 1 stopped once when an SSH check stalled over the hotspot; checks now retry, and the run was
+continued with `--from verify-block`. The settings found on the gateway before this rerun (rules off,
+unscoped AI, autonomous, left by an earlier attempt in this session) were corrected first; backups are
+on the VM in `/var/lib/cognisecure/`.
+
 ## How the rehearsal actually ran
 
 1. **Part 1** (`rehearsal-part1-terminal.txt`): sign-in, preflight, health, normal traffic, scan,
