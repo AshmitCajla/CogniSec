@@ -13,8 +13,9 @@ manifests (who sent the traffic), as in every round.
 * Training episodes: the ``select`` and ``calibrate`` sessions (the shipped model was not trained on them).
 * Held-out episodes: the ten round 4 test sessions (r4test-*, eight tools never used in any training)
   and CTU-Normal-27 (real normal traffic). Used once, after training.
-* Views: ``normal`` (each attacker has its own address) and ``mixed`` (the attacker shares a normal
-  user's address, so blocking the source also blocks the user).
+* Views: ``normal`` and ``mixed``. Both keep each source's own address; ``mixed`` changes only the
+  recent-activity (context) features, so every source appears once in each view. No episode mixes normal
+  and attack flows (the ``shared`` kind stays empty).
 
 The agent is the project's double DQN (``ngfw/rl/agent.py``) with its reward model unchanged, trained by
 replaying the recorded episodes (seeds 0, 1, 2). Replay cannot show how an attacker would react to being

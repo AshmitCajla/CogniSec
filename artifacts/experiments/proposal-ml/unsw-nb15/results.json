@@ -1,0 +1,660 @@
+{
+ "dataset": "unsw",
+ "provenance": {
+  "train_file": "UNSW_NB15_testing-set.csv",
+  "train_sha256": "bec7dd5ec88dc2a0ccc7a07879d338395ed7421750f675fd0339e07dfe0648fa",
+  "train_rows": 175341,
+  "test_file": "UNSW_NB15_training-set.csv",
+  "test_sha256": "734fe6642edf758f7c94d7d9149426b49d202fe8e7bf0bef47392489c3c0a559",
+  "test_rows": 82332,
+  "note": "official training set = 175,341 records, testing set = 82,332; the distributed names are swapped"
+ },
+ "classes": [
+  "Normal",
+  "Analysis",
+  "Backdoor",
+  "DoS",
+  "Exploits",
+  "Fuzzers",
+  "Generic",
+  "Reconnaissance",
+  "Shellcode",
+  "Worms"
+ ],
+ "features": [
+  "dur",
+  "spkts",
+  "dpkts",
+  "sbytes",
+  "dbytes",
+  "rate",
+  "sttl",
+  "dttl",
+  "sload",
+  "dload",
+  "sloss",
+  "dloss",
+  "sinpkt",
+  "dinpkt",
+  "sjit",
+  "djit",
+  "swin",
+  "stcpb",
+  "dtcpb",
+  "dwin",
+  "tcprtt",
+  "synack",
+  "ackdat",
+  "smean",
+  "dmean",
+  "trans_depth",
+  "response_body_len",
+  "ct_srv_src",
+  "ct_state_ttl",
+  "ct_dst_ltm",
+  "ct_src_dport_ltm",
+  "ct_dst_sport_ltm",
+  "ct_dst_src_ltm",
+  "is_ftp_login",
+  "ct_ftp_cmd",
+  "ct_flw_http_mthd",
+  "ct_src_ltm",
+  "ct_srv_dst",
+  "is_sm_ips_ports",
+  "proto=tcp",
+  "proto=udp",
+  "proto=unas",
+  "proto=arp",
+  "proto=ospf",
+  "proto=sctp",
+  "proto=any",
+  "proto=gre",
+  "proto=sun-nd",
+  "proto=ipv6",
+  "proto=mobile",
+  "proto=swipe",
+  "proto=other",
+  "service=-",
+  "service=dns",
+  "service=http",
+  "service=smtp",
+  "service=ftp-data",
+  "service=ftp",
+  "service=ssh",
+  "service=pop3",
+  "service=dhcp",
+  "service=snmp",
+  "service=ssl",
+  "service=irc",
+  "service=other",
+  "state=INT",
+  "state=FIN",
+  "state=CON",
+  "state=REQ",
+  "state=RST",
+  "state=ECO",
+  "state=PAR",
+  "state=URN",
+  "state=no",
+  "state=other"
+ ],
+ "plan": "Public-benchmark results for the proposal's ML objective (docs/PROPOSAL_ML_RESULTS.md).\n\n    python -m scripts.proposal_ml_benchmarks --dataset unsw --data DIR --out artifacts/experiments/proposal-ml/unsw-nb15\n    python -m scripts.proposal_ml_benchmarks --dataset cic --data DIR --out artifacts/experiments/proposal-ml/cic-ids2017\n\nThese are results on each dataset's own published CSV features. They are separate from the shipped\ngateway model, which uses CogniSecure's own flow features (flow-v2.0) and is not changed here.\n\nPlan, fixed before any test row was scored:\n* Split. UNSW-NB15: the official training and testing sets (175,341 and 82,332 records; the distributed\n  file names are the other way round, so files are identified by record count and SHA-256).\n  CIC-IDS2017 publishes no split. Each day file is cut, in file order, into consecutive blocks of 5,000\n  rows, and blocks with index % 10 in {3, 6, 9} are the test set (30%). Neighbouring flows stay together,\n  which a random row split would not do.\n* Training rows: at most 60,000 per class (seed 0). 20% of them, stratified (seed 0), are validation:\n  half (val-A) picks each network's best epoch, the other half (val-B) fits the learned aggregation layer\n  and the secondary alert threshold. Nothing is chosen on the test set.\n* Decision: the class with the highest probability. \"Attack\" = any class except normal traffic.\n  Secondary operating point: alert if P(attack) is above a threshold set on val-B at 1% FPR.\n* Models: CNN, LSTM, Transformer, GNN, autoencoder, the learned aggregation of the five, and the\n  project's gradient-boosting configuration, all on the same training rows.\n* Leakage checks: duplicates within and across splits, identical features with different labels, results\n  without test rows also seen in training, the strongest single feature (chosen on validation), and\n  for UNSW-NB15 the result without the TTL features that the literature flags as a shortcut.\n",
+ "cap_per_class": 60000,
+ "rows": {
+  "fit": {
+   "Normal": 44800,
+   "Analysis": 1600,
+   "Backdoor": 1397,
+   "DoS": 9811,
+   "Exploits": 26714,
+   "Fuzzers": 14547,
+   "Generic": 32000,
+   "Reconnaissance": 8393,
+   "Shellcode": 906,
+   "Worms": 104
+  },
+  "valA": {
+   "Normal": 5600,
+   "Analysis": 200,
+   "Backdoor": 175,
+   "DoS": 1226,
+   "Exploits": 3339,
+   "Fuzzers": 1818,
+   "Generic": 4000,
+   "Reconnaissance": 1049,
+   "Shellcode": 114,
+   "Worms": 13
+  },
+  "valB": {
+   "Normal": 5600,
+   "Analysis": 200,
+   "Backdoor": 174,
+   "DoS": 1227,
+   "Exploits": 3340,
+   "Fuzzers": 1819,
+   "Generic": 4000,
+   "Reconnaissance": 1049,
+   "Shellcode": 113,
+   "Worms": 13
+  },
+  "test": {
+   "Normal": 37000,
+   "Analysis": 677,
+   "Backdoor": 583,
+   "DoS": 4089,
+   "Exploits": 11132,
+   "Fuzzers": 6062,
+   "Generic": 18871,
+   "Reconnaissance": 3496,
+   "Shellcode": 378,
+   "Worms": 44
+  }
+ },
+ "epochs": {
+  "cnn": 12,
+  "lstm": 8,
+  "transformer": 8,
+  "gnn": 15
+ },
+ "gnn_bank": 40000,
+ "leakage": {
+  "train_rows": 175341,
+  "train_duplicate_rows": 74507,
+  "train_feature_vectors_with_more_than_one_label": 1606,
+  "train_rows_with_conflicting_labels": 30563,
+  "test_rows": 82332,
+  "test_duplicate_rows": 28426,
+  "test_feature_vectors_with_more_than_one_label": 537,
+  "test_rows_also_in_train": 8617,
+  "test_rows_also_in_train_with_a_different_label": 3663,
+  "by_class": {
+   "Normal": {
+    "test_rows": 37000,
+    "also_in_train": 1472
+   },
+   "Analysis": {
+    "test_rows": 677,
+    "also_in_train": 129
+   },
+   "Backdoor": {
+    "test_rows": 583,
+    "also_in_train": 8
+   },
+   "DoS": {
+    "test_rows": 4089,
+    "also_in_train": 2036
+   },
+   "Exploits": {
+    "test_rows": 11132,
+    "also_in_train": 1830
+   },
+   "Fuzzers": {
+    "test_rows": 6062,
+    "also_in_train": 265
+   },
+   "Generic": {
+    "test_rows": 18871,
+    "also_in_train": 1722
+   },
+   "Reconnaissance": {
+    "test_rows": 3496,
+    "also_in_train": 1142
+   },
+   "Shellcode": {
+    "test_rows": 378,
+    "also_in_train": 13
+   },
+   "Worms": {
+    "test_rows": 44,
+    "also_in_train": 0
+   }
+  }
+ },
+ "seeds": [
+  0
+ ],
+ "environment": {
+  "python": "3.13.7",
+  "torch": "2.11.0",
+  "machine": "arm64",
+  "cpus": 8
+ },
+ "by_seed": {
+  "0": {
+   "results": {
+    "ensemble": {
+     "rows": 82332,
+     "accuracy_multiclass": 0.7561094106787154,
+     "macro_f1": 0.4388777252826065,
+     "accuracy_binary": 0.8714108730505757,
+     "detection_rate": 0.9767493161563575,
+     "false_positive_rate": 0.25764864864864867,
+     "precision_binary": 0.8228429131590196,
+     "precision_at_1_in_1000": 0.003780461449780794,
+     "roc_auc_binary": 0.9819895432139101,
+     "tp": 44278,
+     "fp": 9533,
+     "fn": 1054,
+     "tn": 27467,
+     "at_validation_threshold": {
+      "threshold": 0.8982683283075175,
+      "detection_rate": 0.8965631342098297,
+      "false_positive_rate": 0.043243243243243246,
+      "accuracy_binary": 0.9236141475975319,
+      "precision_at_1_in_1000": 0.02033181432940931
+     },
+     "per_class": {
+      "Normal": {
+       "recall": 0.7423513513513513,
+       "precision": 0.9630447740261562,
+       "f1": 0.8384182170601792,
+       "test_rows": 37000
+      },
+      "Analysis": {
+       "recall": 0.0,
+       "precision": 0.0,
+       "f1": 0.0,
+       "test_rows": 677
+      },
+      "Backdoor": {
+       "recall": 0.04631217838765009,
+       "precision": 0.3103448275862069,
+       "f1": 0.08059701492537313,
+       "test_rows": 583
+      },
+      "DoS": {
+       "recall": 0.05698214722426021,
+       "precision": 0.37702265372168287,
+       "f1": 0.09900148714680264,
+       "test_rows": 4089
+      },
+      "Exploits": {
+       "recall": 0.9279554437657205,
+       "precision": 0.5354828676584936,
+       "f1": 0.6790914768431778,
+       "test_rows": 11132
+      },
+      "Fuzzers": {
+       "recall": 0.4929066314747608,
+       "precision": 0.2755440796753965,
+       "f1": 0.3534839701880989,
+       "test_rows": 6062
+      },
+      "Generic": {
+       "recall": 0.9638068994753856,
+       "precision": 0.9982436882546653,
+       "f1": 0.9807230864630234,
+       "test_rows": 18871
+      },
+      "Reconnaissance": {
+       "recall": 0.7906178489702517,
+       "precision": 0.8006952491309386,
+       "f1": 0.7956246401842256,
+       "test_rows": 3496
+      },
+      "Shellcode": {
+       "recall": 0.6613756613756614,
+       "precision": 0.27292576419213976,
+       "f1": 0.38639876352395675,
+       "test_rows": 378
+      },
+      "Worms": {
+       "recall": 0.11363636363636363,
+       "precision": 0.38461538461538464,
+       "f1": 0.17543859649122806,
+       "test_rows": 44
+      }
+     },
+     "without_test_rows_seen_in_training": {
+      "rows": 73715,
+      "accuracy_multiclass": 0.7706572610730517,
+      "macro_f1": 0.44531025552112824,
+      "accuracy_binary": 0.8628094689004951,
+      "detection_rate": 0.972713227014429,
+      "false_positive_rate": 0.2553197478045485,
+      "precision_binary": 0.803725982343777,
+      "precision_at_1_in_1000": 0.0037991098562391765,
+      "roc_auc_binary": 0.9789447924250652,
+      "tp": 37145,
+      "fp": 9071,
+      "fn": 1042,
+      "tn": 26457
+     },
+     "validation_B": {
+      "accuracy_multiclass": 0.8178500142571998,
+      "detection_rate": 0.9668202764976959,
+      "false_positive_rate": 0.1
+     }
+    },
+    "gradient_boosting": {
+     "rows": 82332,
+     "accuracy_multiclass": 0.725185832968955,
+     "macro_f1": 0.5167662708363087,
+     "accuracy_binary": 0.8468517708788806,
+     "detection_rate": 0.9864554839848231,
+     "false_positive_rate": 0.3241891891891892,
+     "precision_binary": 0.78849646465537,
+     "precision_at_1_in_1000": 0.003036635567832496,
+     "roc_auc_binary": 0.9805752430715371,
+     "tp": 44718,
+     "fp": 11995,
+     "fn": 614,
+     "tn": 25005,
+     "at_validation_threshold": {
+      "threshold": 0.9147100559975947,
+      "detection_rate": 0.9023206564898968,
+      "false_positive_rate": 0.049945945945945945,
+      "accuracy_binary": 0.9237720448914153,
+      "precision_at_1_in_1000": 0.017762804849231137
+     },
+     "per_class": {
+      "Normal": {
+       "recall": 0.6758108108108108,
+       "precision": 0.9760334127015106,
+       "f1": 0.798639390600297,
+       "test_rows": 37000
+      },
+      "Analysis": {
+       "recall": 0.06351550960118169,
+       "precision": 0.023407729994556342,
+       "f1": 0.03420843277645187,
+       "test_rows": 677
+      },
+      "Backdoor": {
+       "recall": 0.23156089193825044,
+       "precision": 0.045793758480325644,
+       "f1": 0.07646559048428207,
+       "test_rows": 583
+      },
+      "DoS": {
+       "recall": 0.38371239911958915,
+       "precision": 0.3488216985326812,
+       "f1": 0.3654361243740538,
+       "test_rows": 4089
+      },
+      "Exploits": {
+       "recall": 0.6822673374056774,
+       "precision": 0.7153621550343788,
+       "f1": 0.6984229159961377,
+       "test_rows": 11132
+      },
+      "Fuzzers": {
+       "recall": 0.6224018475750578,
+       "precision": 0.2708542713567839,
+       "f1": 0.37745098039215685,
+       "test_rows": 6062
+      },
+      "Generic": {
+       "recall": 0.970801759313232,
+       "precision": 0.9977670061543489,
+       "f1": 0.984099699183498,
+       "test_rows": 18871
+      },
+      "Reconnaissance": {
+       "recall": 0.8320938215102975,
+       "precision": 0.8939766441303012,
+       "f1": 0.8619259259259259,
+       "test_rows": 3496
+      },
+      "Shellcode": {
+       "recall": 0.873015873015873,
+       "precision": 0.2716049382716049,
+       "f1": 0.4143126177024482,
+       "test_rows": 378
+      },
+      "Worms": {
+       "recall": 0.6136363636363636,
+       "precision": 0.5094339622641509,
+       "f1": 0.5567010309278351,
+       "test_rows": 44
+      }
+     },
+     "without_test_rows_seen_in_training": {
+      "rows": 73715,
+      "accuracy_multiclass": 0.7512582242420132,
+      "macro_f1": 0.5345894526646253,
+      "accuracy_binary": 0.8368446042189513,
+      "detection_rate": 0.9842354728048812,
+      "false_positive_rate": 0.3215773474442693,
+      "precision_binary": 0.7668843093246276,
+      "precision_at_1_in_1000": 0.003054355312168732,
+      "roc_auc_binary": 0.9773721648477429,
+      "tp": 37585,
+      "fp": 11425,
+      "fn": 602,
+      "tn": 24103
+     },
+     "validation_B": {
+      "accuracy_multiclass": 0.8187624750499002,
+      "detection_rate": 0.9875157100963553,
+      "false_positive_rate": 0.11107142857142857
+     }
+    },
+    "cnn": {
+     "rows": 82332,
+     "accuracy_multiclass": 0.7008089199825098,
+     "macro_f1": 0.4390630476970528,
+     "accuracy_binary": 0.8318393820142836,
+     "detection_rate": 0.9939998235242213,
+     "false_positive_rate": 0.36683783783783785,
+     "precision_binary": 0.7685092013030205,
+     "precision_at_1_in_1000": 0.0027050190467162636,
+     "roc_auc_binary": 0.9823460484330622,
+     "tp": 45060,
+     "fp": 13573,
+     "fn": 272,
+     "tn": 23427,
+     "at_validation_threshold": {
+      "threshold": 0.9281938672065735,
+      "detection_rate": 0.901129444983676,
+      "false_positive_rate": 0.044405405405405406,
+      "accuracy_binary": 0.9256060826895982,
+      "precision_at_1_in_1000": 0.019909126151013354
+     }
+    },
+    "lstm": {
+     "rows": 82332,
+     "accuracy_multiclass": 0.6467958995287373,
+     "macro_f1": 0.3827626370999582,
+     "accuracy_binary": 0.8043895447699558,
+     "detection_rate": 0.9892129180270008,
+     "false_positive_rate": 0.42205405405405405,
+     "precision_binary": 0.7417092575133561,
+     "precision_at_1_in_1000": 0.002340660827687492,
+     "roc_auc_binary": 0.9613055007380981,
+     "tp": 44843,
+     "fp": 15616,
+     "fn": 489,
+     "tn": 21384,
+     "at_validation_threshold": {
+      "threshold": 0.9665201306343079,
+      "detection_rate": 0.7724565428394953,
+      "false_positive_rate": 0.0377027027027027,
+      "accuracy_binary": 0.8577709760481951,
+      "precision_at_1_in_1000": 0.020096453103721195
+     }
+    },
+    "transformer": {
+     "rows": 82332,
+     "accuracy_multiclass": 0.6862580770538794,
+     "macro_f1": 0.45192175767453807,
+     "accuracy_binary": 0.8120779283875043,
+     "detection_rate": 0.9983675990470308,
+     "false_positive_rate": 0.4161621621621622,
+     "precision_binary": 0.7461421788446321,
+     "precision_at_1_in_1000": 0.0023956354942451623,
+     "roc_auc_binary": 0.9813014236110283,
+     "tp": 45258,
+     "fp": 15398,
+     "fn": 74,
+     "tn": 21602,
+     "at_validation_threshold": {
+      "threshold": 0.9466107487678528,
+      "detection_rate": 0.8965410747374922,
+      "false_positive_rate": 0.03683783783783784,
+      "accuracy_binary": 0.9264805907787981,
+      "precision_at_1_in_1000": 0.023782481540640787
+     }
+    },
+    "gnn": {
+     "rows": 82332,
+     "accuracy_multiclass": 0.696667152504494,
+     "macro_f1": 0.4629999688921087,
+     "accuracy_binary": 0.8168877228781033,
+     "detection_rate": 0.995235153975117,
+     "false_positive_rate": 0.4016216216216216,
+     "precision_binary": 0.752234227024143,
+     "precision_at_1_in_1000": 0.0024743845259718304,
+     "roc_auc_binary": 0.9755578855459184,
+     "tp": 45116,
+     "fp": 14860,
+     "fn": 216,
+     "tn": 22140,
+     "at_validation_threshold": {
+      "threshold": 0.9475234746932983,
+      "detection_rate": 0.8731580340598253,
+      "false_positive_rate": 0.045918918918918916,
+      "accuracy_binary": 0.9095248506048681,
+      "precision_at_1_in_1000": 0.018678712236065084
+     }
+    },
+    "autoencoder": {
+     "note": "anomaly score only; alert threshold set on val-B at 1% FPR",
+     "detection_rate": 0.6910129709697344,
+     "false_positive_rate": 0.026432432432432432,
+     "accuracy_binary": 0.8179930039352864,
+     "precision_at_1_in_1000": 0.025501444447402676,
+     "roc_auc_binary": 0.9185339489317254
+    }
+   },
+   "training": {
+    "gradient_boosting": 287.9,
+    "cnn": {
+     "val_macro_recall_by_epoch": [
+      0.5425,
+      0.6194,
+      0.5817,
+      0.6212,
+      0.6407,
+      0.6192,
+      0.6285,
+      0.6222,
+      0.6306,
+      0.6352,
+      0.6369,
+      0.6377
+     ],
+     "best_val_macro_recall": 0.6407465356989639,
+     "seconds": 1299.0
+    },
+    "lstm": {
+     "val_macro_recall_by_epoch": [
+      0.3647,
+      0.4161,
+      0.4364,
+      0.4601,
+      0.4819,
+      0.5044,
+      0.5045,
+      0.5091
+     ],
+     "best_val_macro_recall": 0.5090521662932647,
+     "seconds": 467.9
+    },
+    "transformer": {
+     "val_macro_recall_by_epoch": [
+      0.5516,
+      0.609,
+      0.6154,
+      0.5785,
+      0.636,
+      0.6345,
+      0.6339,
+      0.632
+     ],
+     "best_val_macro_recall": 0.6360212294773223,
+     "seconds": 1108.7
+    },
+    "gnn": {
+     "val_macro_recall_by_epoch": [
+      0.5296,
+      0.5552,
+      0.5638,
+      0.5722,
+      0.6249,
+      0.6224,
+      0.6359,
+      0.6324,
+      0.6114,
+      0.6308,
+      0.6322,
+      0.6327,
+      0.6321,
+      0.6306,
+      0.6304
+     ],
+     "best_val_macro_recall": 0.6359150992480329,
+     "seconds": 7.6
+    },
+    "autoencoder": 2.7
+   }
+  }
+ },
+ "leakage_probes": {
+  "strongest_single_feature": {
+   "feature": "sbytes",
+   "chosen_on": "val-A multiclass accuracy (30 boosting rounds on 30,000 training rows)",
+   "val_A_accuracy": 0.7209421694992586,
+   "top_10_on_val_A": {
+    "sbytes": 0.7209421694992586,
+    "smean": 0.6868940344473594,
+    "sload": 0.6431504505532109,
+    "ct_srv_dst": 0.5767081099577963,
+    "dbytes": 0.5756245009695449,
+    "ct_state_ttl": 0.5724307060568039,
+    "ct_srv_src": 0.564560282878978,
+    "dttl": 0.5630204174746207,
+    "rate": 0.5574883084293373,
+    "dmean": 0.5573742443253108
+   },
+   "test": {
+    "rows": 82332,
+    "accuracy_multiclass": 0.6841932662877132,
+    "macro_f1": 0.323843237316242,
+    "accuracy_binary": 0.7911990477578584,
+    "detection_rate": 0.8563707756110474,
+    "false_positive_rate": 0.28864864864864864,
+    "precision_binary": 0.7842467828932749,
+    "precision_at_1_in_1000": 0.002961003809412517,
+    "roc_auc_binary": 0.9064671158849665,
+    "tp": 38821,
+    "fp": 10680,
+    "fn": 6511,
+    "tn": 26320
+   }
+  },
+  "gradient_boosting_without_ttl_features": {
+   "removed": [
+    "sttl",
+    "dttl",
+    "ct_state_ttl"
+   ],
+   "test": {
+    "rows": 82332,
+    "accuracy_multiclass": 0.721262692513239,
+    "macro_f1": 0.5067477880977619,
+    "accuracy_binary": 0.842831462857698,
+    "detection_rate": 0.9792640960028236,
+    "false_positive_rate": 0.32432432432432434,
+    "precision_binary": 0.7872038587033622,
+    "precision_at_1_in_1000": 0.003013312553115811,
+    "roc_auc_binary": 0.9771140528378022,
+    "tp": 44392,
+    "fp": 12000,
+    "fn": 940,
+    "tn": 25000
+   }
+  }
+ },
+ "seconds": 3488.9
+}
