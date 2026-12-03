@@ -54,8 +54,8 @@ def main():
                 ax.bar(x, v, 0.24, color=colors[m], label=names[m] if gi == len(groups) - 1 or m not in groups[-1][1] else None)
                 ax.text(x, v, f"{v:.1%}" if k == 0 else f"{v:.2%}", ha="center", va="bottom", fontsize=7)
         ax.axhline(target, color="#B03A2E", ls="--", lw=1)
-        ax.text(len(groups) - 0.5, target, f"proposal target {'≥' if k == 0 else '<'} {target:.0%}",
-                color="#B03A2E", fontsize=8, ha="right", va="bottom")
+        ax.text(-0.45 if k == 0 else len(groups) - 0.5, target, f"proposal target {'≥' if k == 0 else '<'} {target:.0%}",
+                color="#B03A2E", fontsize=8, ha="left" if k == 0 else "right", va="bottom")
         ax.set_xticks(range(len(groups)), [g[0] for g in groups], fontsize=8)
         ax.set_title(title, fontsize=10)
         ax.spines[["top", "right"]].set_visible(False)

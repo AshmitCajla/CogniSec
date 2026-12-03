@@ -22,9 +22,13 @@ under `artifacts/experiments/proposal-ml/`, and the figure is drawn from those f
 |---|---|---|
 | Five-model ensemble with a learned aggregation layer | Built and measured on both public datasets and on round 4 | **Built**. It is not better than gradient boosting or the shipped model on new tools |
 | ≥ 95% accuracy, < 2% FPR on UNSW-NB15 | 75.6% attack-type accuracy, 87.1% attack/normal accuracy, **25.8% FPR** | **Missed** |
-| ≥ 95% accuracy, < 2% FPR on CIC-IDS2017 | see the CIC-IDS2017 section | see that section |
+| ≥ 95% accuracy, < 2% FPR on CIC-IDS2017 | 99.57% attack-type accuracy, 99.66% attack/normal accuracy, **0.36% FPR** (block split; no official split exists) | **Met** on the published CSVs. Gradient boosting does slightly better (99.72%, 0.17%) |
 | (Own data, round 4: attack/normal accuracy and FPR, own-address view) | 97.1% accuracy, 0.20% FPR (shipped model: 98.6%, 0.11%) | Met on this data, but the ensemble catches fewer never-seen tools than the shipped model |
 | DRL-optimised firewall policy | Double DQN trained offline on recorded sessions | **Built, not better.** It varies widely between seeds and does not beat a simple "block after 3 alerts" rule |
+
+Taken together, the accuracy and false positive target is **met on CIC-IDS2017 and missed on UNSW-NB15**,
+so the proposal's target "on CIC-IDS and UNSW-NB15" is **not met as written**. On both public datasets,
+plain gradient boosting is about as good as the five-model ensemble or better (better macro F1 on both).
 
 ## The models
 
@@ -127,14 +131,61 @@ literature's TTL shortcut barely matters on the official split.
 `artifacts/experiments/proposal-ml/cic-ids2017/results.json`. Training: 1,999,834 rows before the cap;
 test: 830,909 rows; 15 classes.
 
-**Pending: the run had not finished when this page was written.** The leakage counts were measured at the
-start of the run:
+Training (fit part, after the cap): 214,571 rows. Test rows by class are listed below.
+
+| Model | Accuracy (15 classes) | Macro F1 | Accuracy (attack vs normal) | Detection rate | **FPR** | Precision at 1 in 1,000 |
+|---|---|---|---|---|---|---|
+| **Five-model ensemble** | **99.57%** | 0.740 | 99.66% | 99.72% | **0.36%** | 21.9% |
+| Gradient boosting | 99.72% | 0.786 | 99.82% | 99.76% | 0.17% | 36.9% |
+| CNN | 98.12% | 0.641 | 98.25% | 99.68% | 2.12% | 4.5% |
+| LSTM | 92.44% | 0.457 | 92.61% | 99.15% | 9.04% | 1.1% |
+| Transformer | 98.48% | 0.657 | 98.60% | 99.83% | 1.71% | 5.5% |
+| GNN | 98.29% | 0.654 | 98.38% | 99.74% | 1.96% | 4.8% |
+| Autoencoder (threshold at 1% validation FPR) | – | – | 86.79% | 38.72% | 1.05% | 3.5% |
+
+**Target met on these CSVs.** The ensemble reaches 99.57% accuracy (15 classes) and 0.36% FPR; the
+learned layer cuts the FPR to about a fifth of its best member's (Transformer, 1.71%). Gradient boosting is
+still slightly better on every column. Macro F1 is far lower than accuracy (0.740) because a few small
+classes are mostly missed. At the val-B alert threshold (1% FPR on validation) the ensemble flags 1.12% of
+normal test rows and detects 99.78% of attacks (gradient boosting: 1.00%, 99.996%).
+
+Recall and precision for each class (ensemble / gradient boosting). Fit rows are after the cap:
+
+| Class | Fit rows | Test rows | Recall | Precision |
+|---|---|---|---|---|
+| BENIGN | 48,000 | 663,172 | 99.6% / 99.8% | 99.9% / 99.9% |
+| Bot | 1,301 | 340 | 98.5% / 99.7% | 26.1% / 48.2% |
+| DDoS | 48,000 | 40,685 | 99.8% / 99.9% | 99.9% / 99.9% |
+| DoS GoldenEye | 5,089 | 3,932 | 97.7% / 98.0% | 95.0% / 99.3% |
+| DoS Hulk | 48,000 | 70,589 | 99.5% / 99.5% | 98.7% / 99.1% |
+| DoS Slowhttptest | 3,828 | 714 | 99.7% / 99.9% | 55.4% / 61.7% |
+| DoS slowloris | 3,328 | 1,636 | 71.7% / 75.4% | 99.7% / 97.7% |
+| FTP-Patator | 4,417 | 2,417 | 100.0% / 100.0% | 99.3% / 99.8% |
+| Heartbleed | **0** | 11 | 0.0% / 0.0% | – |
+| Infiltration | 20 | 11 | 72.7% / 72.7% | 44.4% / 66.7% |
+| PortScan | 48,000 | 45,061 | 100.0% / 100.0% | 99.9% / 100.0% |
+| SSH-Patator | 3,390 | 1,659 | 98.8% / 100.0% | 97.2% / 99.8% |
+| Web Attack - Brute Force | 822 | 479 | 98.7% / 74.1% | 68.1% / 67.9% |
+| Web Attack - Sql Injection | 17 | **0** | – | – |
+| Web Attack - XSS | 359 | 203 | 6.9% / 40.9% | 29.2% / 33.5% |
+
+The block split put all 11 Heartbleed rows in the test set and all SQL injection rows in training, so
+Heartbleed cannot be learned and SQL injection is not tested. Brute force and XSS are hard to tell apart in
+these features, as the literature reports; the two models split them differently.
+
+**Leakage and label quality (CIC-IDS2017):**
 
 | Check | Result |
 |---|---|
-| Duplicate rows in training | 197,519 |
+| Duplicate rows in training | 197,519 of 1,999,834 |
 | Feature vectors with more than one label in training | 538, covering 4,631 rows |
 | Test rows whose features also appear in training | 105,188 of 830,909 (12.7%); 193 of them carry a different label there |
+| Ensemble without those 105,188 test rows | 99.56% accuracy (15 classes), 0.33% FPR, detection 99.61% |
+| Gradient boosting without them | 99.73% accuracy, 0.14% FPR, detection 99.68% |
+| Strongest single feature, chosen on val-A | `Total Length of Fwd Packets`: 76.3% test accuracy on its own (15 classes), 24.6% FPR |
+
+Removing the test rows that also appear in training barely changes the result, so the high score is not
+mainly from exact duplicates. It is still a score on CICFlowMeter CSV features from one lab week.
 
 There are known problems with CIC-IDS2017 itself (Engelen, Rimmer and Joosen, *Troubleshooting an
 Intrusion Detection Dataset: the CICIDS2017 Case Study*, IEEE SPW 2021). CICFlowMeter split and ordered
@@ -259,5 +310,10 @@ python -m scripts.proposal_ml_figure --out ~/Desktop/Capstone/Submission_Drafts/
 ```
 
 **Run times.** These ran on a shared 8-core Mac (Python 3.13, torch on CPU) while other jobs were running,
-so the timings are not benchmarks. UNSW-NB15 took 58 minutes and round 4 took 35 minutes. **Only seed 0 was
+so the timings are not benchmarks. UNSW-NB15 took 58 minutes, CIC-IDS2017 about 5 hours and round 4 35 minutes. The
+CIC-IDS2017 run saved every model's results and then crashed in the last step, the single-feature probe (its
+30,000-row sample held one row of one class, which boosting's built-in early stopping cannot split). That
+probe was rerun with `--resume`, which reuses the saved model results unchanged, recomputes the same split
+and leakage check, and runs only the probes; for CIC-IDS2017 the probe's early stopping is off (recorded in
+the JSON). UNSW-NB15's probe is unaffected. **Only seed 0 was
 run for the ensembles,** so there is no spread across seeds for those numbers. The DRL ran seeds 0 to 2.

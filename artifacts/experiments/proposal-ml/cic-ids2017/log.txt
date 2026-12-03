@@ -1,0 +1,55 @@
+cic: train (1999834, 78), test (830909, 78), classes ['BENIGN', 'Bot', 'DDoS', 'DoS GoldenEye', 'DoS Hulk', 'DoS Slowhttptest', 'DoS slowloris', 'FTP-Patator', 'Heartbleed', 'Infiltration', 'PortScan', 'SSH-Patator', 'Web Attack - Brute Force', 'Web Attack - Sql Injection', 'Web Attack - XSS']
+leakage {"train_rows": 1999834, "train_duplicate_rows": 197519, "train_feature_vectors_with_more_than_one_label": 538, "train_rows_with_conflicting_labels": 4631, "test_rows": 830909, "test_duplicate_rows": 59117, "test_feature_vectors_with_more_than_one_label": 39, "test_rows_also_in_train": 105188, "test_rows_also_in_train_with_a_different_label": 193}
+kNN graph features in 199s
+cic: train (1999834, 78), test (830909, 78), classes ['BENIGN', 'Bot', 'DDoS', 'DoS GoldenEye', 'DoS Hulk', 'DoS Slowhttptest', 'DoS slowloris', 'FTP-Patator', 'Heartbleed', 'Infiltration', 'PortScan', 'SSH-Patator', 'Web Attack - Brute Force', 'Web Attack - Sql Injection', 'Web Attack - XSS']
+leakage {"train_rows": 1999834, "train_duplicate_rows": 197519, "train_feature_vectors_with_more_than_one_label": 538, "train_rows_with_conflicting_labels": 4631, "test_rows": 830909, "test_duplicate_rows": 59117, "test_feature_vectors_with_more_than_one_label": 39, "test_rows_also_in_train": 105188, "test_rows_also_in_train_with_a_different_label": 193}
+kNN graph features in 77s
+  seed 0 gradient boosting 187.7s
+    [cnn s0] epoch 1/12 val macro recall 0.8464 (123s)
+    [cnn s0] epoch 2/12 val macro recall 0.8272 (300s)
+    [cnn s0] epoch 3/12 val macro recall 0.8861 (442s)
+    [cnn s0] epoch 4/12 val macro recall 0.9015 (577s)
+    [cnn s0] epoch 5/12 val macro recall 0.8885 (728s)
+    [cnn s0] epoch 6/12 val macro recall 0.8636 (909s)
+    [cnn s0] epoch 7/12 val macro recall 0.8645 (1116s)
+    [cnn s0] epoch 8/12 val macro recall 0.8646 (1405s)
+    [cnn s0] epoch 9/12 val macro recall 0.8681 (1658s)
+    [cnn s0] epoch 10/12 val macro recall 0.8656 (1790s)
+    [cnn s0] epoch 11/12 val macro recall 0.8639 (1954s)
+    [cnn s0] epoch 12/12 val macro recall 0.8645 (2092s)
+    [lstm s0] epoch 1/8 val macro recall 0.6689 (121s)
+    [lstm s0] epoch 2/8 val macro recall 0.7222 (208s)
+    [lstm s0] epoch 3/8 val macro recall 0.6460 (320s)
+    [lstm s0] epoch 4/8 val macro recall 0.7768 (413s)
+    [lstm s0] epoch 5/8 val macro recall 0.7720 (500s)
+    [lstm s0] epoch 6/8 val macro recall 0.8028 (625s)
+    [lstm s0] epoch 7/8 val macro recall 0.8066 (721s)
+    [lstm s0] epoch 8/8 val macro recall 0.8073 (824s)
+    [transformer s0] epoch 1/8 val macro recall 0.7666 (210s)
+    [transformer s0] epoch 2/8 val macro recall 0.8316 (404s)
+    [transformer s0] epoch 3/8 val macro recall 0.8499 (590s)
+    [transformer s0] epoch 4/8 val macro recall 0.8447 (785s)
+    [transformer s0] epoch 5/8 val macro recall 0.8668 (978s)
+    [transformer s0] epoch 6/8 val macro recall 0.8853 (1169s)
+    [transformer s0] epoch 7/8 val macro recall 0.8514 (1415s)
+    [transformer s0] epoch 8/8 val macro recall 0.8876 (1664s)
+    [gnn s0] epoch 1/15 val macro recall 0.8163 (3s)
+    [gnn s0] epoch 2/15 val macro recall 0.8698 (5s)
+    [gnn s0] epoch 3/15 val macro recall 0.8461 (7s)
+    [gnn s0] epoch 4/15 val macro recall 0.8833 (8s)
+    [gnn s0] epoch 5/15 val macro recall 0.8379 (10s)
+    [gnn s0] epoch 6/15 val macro recall 0.9210 (11s)
+    [gnn s0] epoch 7/15 val macro recall 0.8858 (13s)
+    [gnn s0] epoch 8/15 val macro recall 0.8862 (15s)
+    [gnn s0] epoch 9/15 val macro recall 0.8885 (16s)
+    [gnn s0] epoch 10/15 val macro recall 0.8889 (18s)
+    [gnn s0] epoch 11/15 val macro recall 0.8876 (19s)
+    [gnn s0] epoch 12/15 val macro recall 0.8898 (21s)
+    [gnn s0] epoch 13/15 val macro recall 0.8879 (23s)
+    [gnn s0] epoch 14/15 val macro recall 0.9247 (24s)
+    [gnn s0] epoch 15/15 val macro recall 0.8896 (26s)
+seed 0: {"ensemble": 0.9957, "gradient_boosting": 0.9972, "cnn": 0.9812, "lstm": 0.9244, "transformer": 0.9848, "gnn": 0.9829, "autoencoder": 0.8679}
+cic: train (1999834, 78), test (830909, 78), classes ['BENIGN', 'Bot', 'DDoS', 'DoS GoldenEye', 'DoS Hulk', 'DoS Slowhttptest', 'DoS slowloris', 'FTP-Patator', 'Heartbleed', 'Infiltration', 'PortScan', 'SSH-Patator', 'Web Attack - Brute Force', 'Web Attack - Sql Injection', 'Web Attack - XSS']
+leakage {"train_rows": 1999834, "train_duplicate_rows": 197519, "train_feature_vectors_with_more_than_one_label": 538, "train_rows_with_conflicting_labels": 4631, "test_rows": 830909, "test_duplicate_rows": 59117, "test_feature_vectors_with_more_than_one_label": 39, "test_rows_also_in_train": 105188, "test_rows_also_in_train_with_a_different_label": 193}
+resume: model results reused from partial.json; only the leakage probes run
+saved artifacts/experiments/proposal-ml/cic-ids2017/results.json in 353.7s

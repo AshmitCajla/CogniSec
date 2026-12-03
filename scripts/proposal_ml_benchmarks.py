@@ -284,6 +284,8 @@ def main() -> None:
     ap.add_argument("--data", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--seeds", type=int, nargs="+", default=[0])
+    ap.add_argument("--resume", action="store_true",
+                    help="reuse the model results in partial.json (same data, split and seeds) and run only what is missing")
     a = ap.parse_args()
     if os.path.exists(os.path.join(a.out, "results.json")):
         sys.exit(f"{a.out}/results.json exists: results are never overwritten")
@@ -319,6 +321,12 @@ def main() -> None:
     strat_v = np.where(np.bincount(yv, minlength=len(classes))[yv] >= 4, yv, -1)
     vA, vB = train_test_split(val_i, test_size=0.5, random_state=0, stratify=strat_v)
     sc = StandardScaler().fit(deep_view(Xtr[fit_i]))
+    prev = None
+    if a.resume:
+        prev = json.load(open(os.path.join(a.out, "partial.json")))
+        assert prev["leakage"] == leak and prev["seeds"] == a.seeds, "partial.json is from a different run"
+        assert all(str(s) in prev["by_seed"] for s in a.seeds)
+        log("resume: model results reused from partial.json; only the leakage probes run")
 
     def deep(X):
         return np.clip(sc.transform(deep_view(X)), -8, 8).astype(np.float32)
@@ -329,10 +337,11 @@ def main() -> None:
     self_idx = np.full(len(fit_i), -1)
     self_idx[bank_i] = np.arange(len(bank_i))
     t = time.time()
-    R["fit"]["graph"] = graph.features(R["fit"]["deep"], self_idx)
-    for k in ("valA", "valB", "test"):
-        R[k]["graph"] = graph.features(R[k]["deep"])
-    log(f"kNN graph features in {time.time() - t:.0f}s")
+    if prev is None:
+        R["fit"]["graph"] = graph.features(R["fit"]["deep"], self_idx)
+        for k in ("valA", "valB", "test"):
+            R[k]["graph"] = graph.features(R[k]["deep"])
+        log(f"kNN graph features in {time.time() - t:.0f}s")
     sizes = {k: {classes[c]: int((R[k]["y"] == c).sum()) for c in np.unique(R[k]["y"])} for k in R}
 
     res = {"dataset": a.dataset, "provenance": prov, "classes": classes, "features": enc.names,
@@ -340,7 +349,10 @@ def main() -> None:
            "leakage": leak, "seeds": a.seeds,
            "environment": {"python": platform.python_version(), "torch": torch.__version__,
                            "machine": platform.machine(), "cpus": os.cpu_count()}, "by_seed": {}}
-    for seed in a.seeds:
+    if prev is not None:
+        assert prev["rows"] == sizes and prev["gnn_bank"] == len(bank_i)
+        res["by_seed"] = prev["by_seed"]
+    for seed in (a.seeds if prev is None else []):
         out = run_seed(seed, R, classes, benign, log)
         res["by_seed"][str(seed)] = {"results": evaluate(out, R, classes, benign, seen), "training": out["_timing"]}
         log(f"seed {seed}: " + json.dumps({m: round(v.get("accuracy_multiclass", v.get("accuracy_binary")), 4)
@@ -354,17 +366,21 @@ def main() -> None:
     single = {}
     sub = np.random.default_rng(0).choice(len(R["fit"]["y"]), min(30_000, len(R["fit"]["y"])), replace=False)
     Xs, ys = R["fit"]["raw"][sub], R["fit"]["y"][sub]
+    # boosting's own early stopping splits the sample by class; it cannot when a class has a single row
+    counts = np.bincount(ys)
+    es = "auto" if counts[counts > 0].min() >= 2 else False
     for j, name in enumerate(enc.names):
         if np.unique(Xs[:, j]).size < 2:
             continue
-        m = HistGradientBoostingClassifier(max_iter=30, random_state=0).fit(Xs[:, [j]], ys)
+        m = HistGradientBoostingClassifier(max_iter=30, early_stopping=es, random_state=0).fit(Xs[:, [j]], ys)
         single[name] = float(accuracy_score(yA, m.predict(R["valA"]["raw"][:, [j]])))
     best = max(single, key=single.get)
     j = enc.names.index(best)
-    m = HistGradientBoostingClassifier(max_iter=30, random_state=0).fit(Xs[:, [j]], ys)
+    m = HistGradientBoostingClassifier(max_iter=30, early_stopping=es, random_state=0).fit(Xs[:, [j]], ys)
     P = full_proba(m, R["test"]["raw"][:, [j]], len(classes))
     probes["strongest_single_feature"] = {
-        "feature": best, "chosen_on": "val-A multiclass accuracy (30 boosting rounds on 30,000 training rows)", "val_A_accuracy": single[best],
+        "feature": best, "chosen_on": "val-A multiclass accuracy (30 boosting rounds on 30,000 training rows)",
+        "early_stopping": es, "val_A_accuracy": single[best],
         "top_10_on_val_A": dict(sorted(single.items(), key=lambda kv: -kv[1])[:10]),
         "test": metrics(yte, P.argmax(1), 1 - P[:, benign], classes, benign)}
     if a.dataset == "unsw":
