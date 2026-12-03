@@ -264,7 +264,14 @@ per tool, false alarms on normal flows, and runs detected (at least 5 alerting f
 model, and by rules or model. Reported whatever it shows, including any tool at 0% and any normal source
 affected. AI blocking stays off (`NGFW_ML_ENFORCE=0`) whatever the result.
 
-**Changes to the round 5 plan after this commit:** none yet.
+**Changes to the round 5 plan after this commit** (each before any test session was recorded):
+
+1. The trial sessions showed two tools running into the 40-second limit of the session (they were
+   stopped, exit code missing, but sent traffic): `ab_keepalive_flood` now also stops itself after 30 s
+   (`-t 30`, placed before `-n` so the request count still applies), and `dns_tunnel_oneport_slow` after
+   35 s. Nothing else changed. The trial was checked only for exit codes and packet counts; no rule or
+   model was run on it. `r5trial-01` was recorded again with the same seed; the first copy is kept in
+   `lab-r5-trial/first-run/`.
 
 ## Requirements before the AI may block by itself
 
