@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import ssl
 import urllib.error
 import urllib.request
 
@@ -19,10 +20,17 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         raise urllib.error.HTTPError(req.full_url, code, "redirect refused: use the final address", headers, fp)
 
 
-def fetch(req: urllib.request.Request, timeout: float, limit: int = MAX_REPLY) -> bytes:
+def fetch(req: urllib.request.Request, timeout: float, limit: int = MAX_REPLY,
+          context: ssl.SSLContext | None = None) -> bytes:
+    """``context`` may add trusted certificate authorities. It must still verify certificates."""
     if req.type not in ("http", "https"):
         raise ValueError(f"only http and https addresses can be used, not {req.type!r}")
-    with urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout) as r:
+    handlers: list = [_NoRedirect]
+    if context is not None:
+        if context.verify_mode != ssl.CERT_REQUIRED or not context.check_hostname:
+            raise ValueError("certificate checks cannot be turned off")
+        handlers.append(urllib.request.HTTPSHandler(context=context))
+    with urllib.request.build_opener(*handlers).open(req, timeout=timeout) as r:
         body = r.read(limit + 1)
     if len(body) > limit:
         raise ValueError(f"the reply is larger than {limit} bytes")

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, setSignedOutHandler, useApi, useEvents } from './api'
+import { Analytics } from './pages/analytics'
 import { Audit, Backups, Configuration, Health, MfaSetup, Users } from './pages/admin'
 import { Firewall, Model, Response, ZeroTrust } from './pages/control'
 import { Devices, enforcementState, Investigation, Network, Overview, Threats } from './pages/monitor'
@@ -7,7 +8,7 @@ import { Badge, Field, Icon, Session, UiProvider } from './ui'
 
 const GROUPS = {
   Monitor: { overview: ['Security overview', Overview], network: ['Live network', Network], threats: ['Threat detection', Threats],
-    investigation: ['Investigation', Investigation] },
+    analytics: ['Threat analytics', Analytics], investigation: ['Investigation', Investigation] },
   Control: { firewall: ['Firewall', Firewall], devices: ['Devices', Devices], access: ['Zero Trust', ZeroTrust],
     model: ['AI model', Model], response: ['Response (SOAR)', Response] },
   Manage: { audit: ['Audit and compliance', Audit], health: ['System health', Health], backups: ['Backup and recovery', Backups],

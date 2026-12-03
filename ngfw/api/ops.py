@@ -88,7 +88,7 @@ def make_router(ngfw, state: dict, model_dir: str, policy_path: str, readiness) 
                          "process_memory_bytes": _memory_used(),
                          "disk_total_bytes": disk.total, "disk_free_bytes": disk.free},
                 "state_backend": os.getenv("NGFW_STATE", "memory"), "firewall": n.fw.status(),
-                "siem": {"enabled": n.siem.enabled, "sent": n.siem.sent, "errors": n.siem.errors}}
+                "siem": n.siem.status()}
 
     @r.get("/system/interfaces", tags=["system"])
     def interfaces(_=Depends(require("analyst"))) -> list[dict]:

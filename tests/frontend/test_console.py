@@ -21,7 +21,7 @@ if os.getenv("CS_FRONTEND_LAB") == "1":
 BASE = "http://127.0.0.1:8077"
 PW = "Console-Test-Phrase-42"
 PAGES = {"overview": "Security overview", "network": "Live network", "threats": "Threat detection",
-         "investigation": "Investigation", "firewall": "Firewall", "devices": "Devices", "access": "Zero Trust",
+         "analytics": "Threat analytics", "investigation": "Investigation", "firewall": "Firewall", "devices": "Devices", "access": "Zero Trust",
          "model": "AI model", "response": "Response (SOAR)", "audit": "Audit and compliance",
          "health": "System health", "backups": "Backup and recovery", "users": "Users and roles",
          "config": "Configuration"}
@@ -89,7 +89,8 @@ print(i.issue_api_key('sensor', 'collector'))"""
 @pytest.fixture(scope="module")
 def browser():
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path="/usr/bin/chromium", args=["--no-sandbox"])
+        # the test image's Chromium; set CS_CHROMIUM="" to use Playwright's own browser outside the image
+        b = p.chromium.launch(executable_path=os.getenv("CS_CHROMIUM", "/usr/bin/chromium") or None, args=["--no-sandbox"])
         yield b
         b.close()
 
@@ -190,7 +191,7 @@ def test_a_session_ended_elsewhere_returns_to_sign_in(open_as, product):
 @pytest.mark.parametrize("user", ["boss", "ann", "vic"])
 def test_every_page_loads_with_real_data_and_no_errors(open_as, user):
     pg = open_as(user)
-    assert pg.get_by_role("navigation", name="Main").get_by_role("link").count() == 14
+    assert pg.get_by_role("navigation", name="Main").get_by_role("link").count() == 15
     for page in PAGES:
         visit(pg, page)
         expect(pg.locator("main [aria-busy=true]")).to_have_count(0)
@@ -355,6 +356,45 @@ def test_alert_is_investigated_and_shown_in_the_timeline(open_as):
     pg.get_by_label("IP address").fill("192.0.2.250")
     pg.get_by_role("button", name="Show timeline").click()
     expect(pg.get_by_text("No records mention 192.0.2.250.")).to_be_visible()
+
+
+# --------------------------------------------------------------------- threat analytics
+def test_threat_analytics_heatmap_topology_and_risk_match_the_api(open_as):
+    """The heatmaps, the gateway topology and the risk timelines show what the API reports."""
+    api = call("/analytics?hours=1", token=admin_token())
+    assert "PORTSCAN" in api["heatmap"]["types"] and SCANNER in api["heatmap"]["sources"]
+    pg = open_as("vic", "analytics")
+    pg.get_by_label("Time window").select_option("1")
+    heat = pg.get_by_role("img", name=re.compile("^Threats by attack type and time"))
+    expect(heat).to_contain_text("Portscan")
+    expect(heat).to_have_attribute("aria-label", re.compile(r"Busiest: Portscan at "))
+    pg.get_by_role("button", name="By source").click()
+    expect(pg.get_by_role("button", name="By source")).to_have_attribute("aria-pressed", "true")
+    expect(pg.get_by_role("img", name=re.compile("^Threats by source and time"))).to_contain_text(SCANNER)
+    # hovering a filled cell explains it
+    pg.locator(".heat-cell.hot").first.hover()
+    expect(pg.locator(".tooltip").first).to_contain_text("threat")
+
+    topo = pg.get_by_role("img", name=re.compile("^Gateway topology"))
+    blocked = sum(1 for link in api["topology"]["links"] if link["state"] == "blocked")
+    expect(topo).to_have_attribute("aria-label", re.compile(
+        rf"{len(api['topology']['nodes'])} devices, {len(api['topology']['links'])} connections, {blocked} blocked"))
+    scanner_links = [link for link in api["topology"]["links"] if link["source"] == SCANNER]
+    assert scanner_links and {link["state"] for link in scanner_links} <= {"blocked", "pending", "threat"}
+    for state in {link["state"] for link in scanner_links}:
+        assert pg.locator(f"g.flow.{state}").count() >= 1
+    node = pg.get_by_role("button", name=re.compile(rf"^{re.escape(SCANNER)} in "))
+    node.focus()
+    expect(pg.locator(".tooltip:not([role=status])")).to_contain_text(f"{SCANNER}internet")
+    node.press("Enter")                                  # highlights its connections, dims the others
+    expect(pg.locator("g.flow[opacity='0.07']").first).to_be_attached()
+
+    risk = next(r for r in api["risk"] if r["ip"] == SCANNER)
+    expect(pg.get_by_role("img", name=f"Risk of {SCANNER}: peak {risk['peak']:g} of 100", exact=False)).to_be_visible()
+    if os.getenv("SHOTS"):
+        pg.get_by_role("button", name="By attack type").click()
+        pg.mouse.move(0, 0)
+        pg.screenshot(path=f"{os.environ['SHOTS']}/threat-analytics.png", full_page=True)
 
 
 # --------------------------------------------------------------------- zero trust

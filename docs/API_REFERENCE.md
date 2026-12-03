@@ -84,6 +84,7 @@ Live events: WebSocket `/ws/events` (viewer role, same origin).
 
 | Method and path | Role | Purpose |
 |---|---|---|
+| `GET /api/v1/analytics` | viewer | Threat heatmaps (type and source by time), the gateway topology and per-device risk timelines. |
 | `GET /api/v1/events` | viewer | Events |
 | `GET /api/v1/heatmap` | viewer | Heatmap |
 | `GET /api/v1/summary` | viewer | Summary |

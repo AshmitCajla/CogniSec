@@ -133,3 +133,25 @@ dialog::backdrop { background: #0009; }
 .chain .step { font-size: 12px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .chain .step.done { color: var(--text); border-color: var(--good); }
 .chain .step.now { background: var(--raised); font-weight: 600; outline: 2px solid var(--accent); outline-offset: -1px; }
+
+/* threat analytics */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
+.toolbar select { width: auto; }
+label.inline { display: inline-flex; align-items: center; gap: 8px; }
+.seg { display: inline-flex; gap: 4px; }
+.heat-cell { fill: var(--raised); } .heat-cell.hot { fill: color-mix(in oklab, var(--critical) var(--heat), var(--surface)); }
+.heat-scale { width: 90px; height: 10px; border-radius: 3px; background: linear-gradient(90deg, color-mix(in oklab, var(--critical) 14%, var(--surface)), var(--critical)); }
+.flow path { fill: none; stroke-linecap: round; }
+.flow.allowed path { stroke: var(--muted); stroke-opacity: .55; }
+.flow.threat path { stroke: var(--serious); stroke-opacity: .85; }
+.flow.pending path { stroke: var(--warning); stroke-dasharray: 5 4; }
+.flow.blocked path { stroke: var(--critical); stroke-opacity: .9; }
+.gateway rect { fill: var(--raised); stroke: var(--accent); stroke-width: 2; } .gateway-shield { fill: var(--accent); }
+.block-bar { stroke: var(--critical); stroke-width: 5; stroke-linecap: round; }
+.key-flow { width: 22px; border-top: 3px solid var(--muted); } .key-flow.blocked { border-color: var(--critical); }
+.key-flow.pending { border-top-style: dashed; border-color: var(--warning); } .key-flow.threat { border-color: var(--serious); }
+.key-dash { width: 20px; border-top: 1px dashed var(--muted); }
+.risk-list svg { display: block; border-bottom: 1px solid var(--line); } .risk-list svg:last-of-type { border-bottom: 0; }
+.risk-line { fill: none; stroke: var(--warning); stroke-width: 2; } .risk-line.high { stroke: var(--critical); }
+.risk-area { fill: var(--warning); fill-opacity: .14; } .risk-area.high { fill: var(--critical); }
+.risk-dot { fill: var(--text); } .cursor { stroke: var(--muted); stroke-dasharray: 2 2; }

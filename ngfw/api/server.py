@@ -421,6 +421,14 @@ def topology(limit: int = Query(150, ge=1, le=1000)) -> dict:
     return ngfw().topology(limit)
 
 
+@app.get("/api/v1/analytics", tags=["dashboard"])
+def analytics(hours: int = Query(24, ge=1, le=168), sources: int = Query(12, ge=1, le=50),
+              devices: int = Query(8, ge=1, le=30), edges: int = Query(120, ge=1, le=500)) -> dict:
+    """Threat heatmaps (type and source by time), the gateway topology and per-device risk timelines."""
+    from .analytics import build
+    return build(ngfw(), hours, sources, devices, edges)
+
+
 @app.get("/api/v1/model", tags=["detection"])
 def model_info() -> dict:
     return ngfw().engine.metrics
