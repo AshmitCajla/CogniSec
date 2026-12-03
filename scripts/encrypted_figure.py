@@ -34,7 +34,7 @@ def main() -> None:
 
     plt.rcParams.update({"font.family": "sans-serif", "font.size": 10, "text.color": INK, "axes.labelcolor": INK,
                          "xtick.color": MUTED, "ytick.color": INK})
-    fig, (a, b) = plt.subplots(1, 2, figsize=(11.5, 4.6), gridspec_kw={"width_ratios": [1.25, 1]}, facecolor=SURFACE)
+    fig, (a, b) = plt.subplots(1, 2, figsize=(12, 4.8), gridspec_kw={"width_ratios": [1.3, 1]}, facecolor=SURFACE)
     for ax in (a, b):
         ax.set_facecolor(SURFACE)
         for s in ("top", "right", "left"):
@@ -52,13 +52,13 @@ def main() -> None:
     a.errorbar(rec, y, xerr=[lo, hi], fmt="none", ecolor=INK, elinewidth=1, capsize=3)
     a.set_yticks(y, [f"{t}  ({tools[t]['label'][4:]})" for t in names])
     for yy, v, t in zip(y, rec, names):
-        a.text(min(v + 0.03, 1.0) if v < 0.9 else v - 0.03, yy + 0.3, f"{pct(v)} of {tools[t]['flows']}",
-               va="center", ha="left" if v < 0.9 else "right", fontsize=9, color=MUTED)
-    a.set_xlim(0, 1.05)
+        a.text(1.04, yy, f"{pct(v)} of {tools[t]['flows']}", va="center", ha="left", fontsize=9, color=MUTED)
+    a.set_xlim(0, 1.3)
+    a.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
     a.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0))
     d = r["lab_test_separate"]["detection"]
-    a.set_title(f"Attack flows flagged (mean over tools {pct(d['recall_macro_over_tools'])}; "
-                f"runs caught {d['runs_caught']})", loc="left", fontsize=11, fontweight="bold")
+    a.set_title(f"Attack flows flagged: mean over tools {pct(d['recall_macro_over_tools'])}, "
+                f"runs caught {d['runs_caught']}", loc="left", fontsize=11, fontweight="bold")
 
     yb = list(range(len(fa)))[::-1]
     v = [c["fpr"] for _, c, _ in fa]
@@ -67,18 +67,18 @@ def main() -> None:
                             [c["ci95"][1] - x for x, (_, c, _) in zip(v, fa)]],
                fmt="none", ecolor=INK, elinewidth=1, capsize=3)
     b.set_yticks(yb, [n for n, _, _ in fa])
-    top = max(c["ci95"][1] for _, c, _ in fa) * 1.35 or 0.01
+    top = max(c["ci95"][1] for _, c, _ in fa) * 1.7 or 0.01
     b.set_xlim(0, top)
     for yy, (n, c, total) in zip(yb, fa):
-        b.text(c["ci95"][1] + top * 0.02, yy + 0.28, f"{pct(c['fpr'])}  ({c['flagged']} of {total})", va="center",
+        b.text(c["ci95"][1] + top * 0.03, yy, f"{pct(c['fpr'])}  ({c['flagged']} of {total})", va="center",
                fontsize=9, color=MUTED)
     b.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=1))
-    b.set_title("Normal encrypted flows flagged (false alarms)", loc="left", fontsize=11, fontweight="bold")
+    b.set_title("False alarms on normal encrypted flows", loc="left", fontsize=11, fontweight="bold")
     h = r["headline"]["separate/lab_test+ctu27"]
     fig.text(0.01, 0.015, "TLS and QUIC metadata only, no decryption. Bars: any of four detectors (fingerprint, "
              "beacon, volume, anomaly model); lines: Wilson 95% intervals.\nPrecision if 1 flow in 1,000 were an "
              f"attack (lab test + CTU-27 false alarms): {pct(h['precision_at_1_in_1000_macro'] or 0)}. "
-             "Lab: 8 test sessions, 7 tools never used to fit anything.", fontsize=8.5, color=MUTED)
+             "Lab: 8 test sessions; attackers on their own addresses; 7 tools never used to fit anything.", fontsize=8.5, color=MUTED)
     fig.tight_layout(rect=(0, 0.07, 1, 1))
     fig.savefig(sys.argv[1], dpi=200, facecolor=SURFACE)
 

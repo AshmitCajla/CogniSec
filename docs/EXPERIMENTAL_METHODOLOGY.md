@@ -320,6 +320,16 @@ and one CTU host cannot stand for other networks. Beacons with more than about 2
    and was restarted. The first trial run failed at `docker build`, before any packet was recorded. The
    image was rebuilt from this branch after the restart and its `generate.py` was checked to be identical
    to the committed file. No recorded session was affected.
+5. **After the test (experiment bug, not a detector change):** the evaluation script paired the
+   `shared` view's recall with the `separate` view's false alarms in its headline. Each view now uses its
+   own false alarms; the evaluation was rerun, and no other number changed. The first run is not kept.
+6. **After the test (diagnostics only, nothing changed):** (a) 28% of normal TLS connections and 62% of
+   `tls_beacon_curl`'s had their ClientHello segments arrive out of order, so the parser (which joins
+   segments in arrival order) gave them no metadata and they were not scored
+   (`artifacts/experiments/encrypted/handshake-order.json`). (b) Recall without the fingerprint detector
+   (`without-fingerprint.json`). (c) The parser keeps at most 64 cipher suites, so 3 nmap hellos with 71
+   have wrong fingerprints. All are reported in [ENCRYPTED_TRAFFIC.md](ENCRYPTED_TRAFFIC.md) and left
+   unfixed, because they were found on test data.
 
 ## Requirements before the AI may block by itself
 

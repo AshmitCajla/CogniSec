@@ -237,27 +237,55 @@ def evaluate() -> dict:
         res[f"lab_test_{view}"] = {"false_alarms": rates(all_f, all_v), "detection": detection(all_f, all_v, per_session)}
 
     # headline: combined recall against false alarms on every normal encrypted flow that was not in training
-    sep = res["lab_test_separate"]
-    pools = {"lab_test": sep["false_alarms"], "ctu27": res["ctu27"]["network_baseline"],
-             "ctu27_warmup": res["ctu27"]["with_warmup"]}
-    k = pools["lab_test"]["combined"]["flagged"] + pools["ctu27"]["combined"]["flagged"]
-    n = pools["lab_test"]["normal_flows"] + pools["ctu27"]["normal_flows"]
-    pools["lab_test+ctu27"] = {"normal_flows": n, "combined": {"flagged": k, "fpr": round(k / n, 6), "ci95": wilson(k, n)}}
     head = {}
     for view in ("separate", "shared"):
+        # each view's recall goes with the same view's false alarms (in the shared view, normal flows can
+        # be flagged because they share a beacon series or a volume window with an attacker)
+        pools = {"lab_test": res[f"lab_test_{view}"]["false_alarms"], "ctu27": res["ctu27"]["network_baseline"],
+                 "ctu27_warmup": res["ctu27"]["with_warmup"]}
+        k = pools["lab_test"]["combined"]["flagged"] + pools["ctu27"]["combined"]["flagged"]
+        n = pools["lab_test"]["normal_flows"] + pools["ctu27"]["normal_flows"]
+        pools["lab_test+ctu27"] = {"normal_flows": n, "combined": {"flagged": k, "fpr": round(k / n, 6),
+                                                                    "ci95": wilson(k, n)}}
         r = res[f"lab_test_{view}"]["detection"]
         for name, pool in pools.items():
             fpr = pool["combined"]["fpr"]
             head[f"{view}/{name}"] = {"recall_macro": r["recall_macro_over_tools"], "recall_pooled": r["recall_pooled_flows"],
-                                      "fpr": fpr, "precision_at_1_in_1000_macro": precision_at(r["recall_macro_over_tools"], fpr),
+                                      "fpr": fpr, "fpr_ci95": pool["combined"]["ci95"], "precision_at_1_in_1000_macro": precision_at(r["recall_macro_over_tools"], fpr),
                                       "precision_at_1_in_1000_pooled": precision_at(r["recall_pooled_flows"], fpr)}
     res["headline"] = head
     return res
 
 
+def handshake_order(pcap: str, manifest: dict | None) -> dict:
+    """Diagnostic (added after the test, changes no result): for each TCP connection to port 443, does the
+    ClientHello's first segment arrive first? If not, the parser, which joins segments in arrival order,
+    gives that flow no metadata and it is not scored."""
+    from ngfw.capture.pcap_flows import packets
+    conns: dict = {}
+    for body, p in packets(pcap):
+        if p.proto != "tcp" or p.dport != 443:
+            continue
+        key = (p.src, p.sport, p.dst)
+        if p.syn and not p.ack:
+            conns[key] = []                                   # a new connection on this 4-tuple
+        segs = conns.get(key)
+        if segs is not None and body and len(segs) < 4:
+            segs.append(body[:6])
+    out: dict = defaultdict(Counter)
+    for (src, _, _), segs in conns.items():
+        who = "normal"
+        if manifest and src not in manifest["benign_sources"]:
+            who = next((a["tool"] for a in manifest["attacks"] if a["src_ip"] == src), "unlabelled")
+        hello = [i for i, b in enumerate(segs) if b[:3] in (b"\x16\x03\x01", b"\x16\x03\x03") and b[5:6] == b"\x01"]
+        kind = "no_data" if not segs else "hello_first" if hello[:1] == [0] else "hello_later" if hello else "no_hello_start"
+        out[who][kind] += 1
+    return {k: dict(v) for k, v in out.items()}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("step", choices=["extract", "evaluate"])
+    ap.add_argument("step", choices=["extract", "evaluate", "diagnose"])
     ap.add_argument("--parallel", type=int, default=4)
     ap.add_argument("--only", help="comma-separated capture names to extract")
     a = ap.parse_args()
@@ -266,6 +294,17 @@ def main() -> None:
         with cf.ProcessPoolExecutor(a.parallel) as ex:
             for r in ex.map(_extract_one, todo):
                 print(json.dumps(r), flush=True)
+        return
+    if a.step == "diagnose":
+        todo = [(n, p, m) for n, p, m in sources() if n.startswith("enc-")]
+        with cf.ProcessPoolExecutor(a.parallel) as ex:
+            got = dict(zip([n for n, _, _ in todo],
+                           ex.map(handshake_order, [p for _, p, _ in todo],
+                                  [json.load(open(m)) for _, _, m in todo])))
+        os.makedirs(OUT, exist_ok=True)
+        with open(os.path.join(OUT, "handshake-order.json"), "w") as f:
+            json.dump(got, f, indent=1)
+        print(json.dumps(got, indent=1))
         return
     random.seed(0)
     res = evaluate()
