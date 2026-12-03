@@ -108,6 +108,7 @@ after editing it.
 | `CAP_IFACE` | none | Interface for `capture` |
 | `CAP_FILTER` | none | tcpdump filter, for example `not port 8000` |
 | `NGFW_FLOW_IDLE` | 15 | Seconds before an unfinished flow is analysed |
+| `NGFW_ENCRYPTED_META` | 0 | `1` attaches TLS/QUIC handshake metadata to each captured flow ([ENCRYPTED_TRAFFIC.md](ENCRYPTED_TRAFFIC.md)); captures 1,600 bytes per packet instead of 256 |
 | `NGFW_POSTURE_MAX_AGE` | 86400 | Seconds before a device's posture check expires. An expired pass counts as non-compliant |
 | `NGFW_DETECTOR` | auto | `flow`: the model for real traffic. `ensemble`: the demo model, for simulated traffic only. `auto` uses `flow` unless `SIM_AUTOSTART=1` |
 | `NGFW_BACKUP_EVERY_H` | 0 | Hours between scheduled backups. `0` turns them off. The setup tool sets `24`, except for the demo |

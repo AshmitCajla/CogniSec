@@ -1,6 +1,10 @@
 """Record every lab session for the dataset: a fixed plan, so it can be repeated.
 
     python3 scripts/traffic_sessions.py OUT_DIR [--parallel 3] [--round2 | --round3 | --trial4 | --round4]
+    python3 scripts/traffic_sessions.py OUT_DIR --encrypted {normal,trial,test}
+
+The encrypted-traffic sessions use their own image (``cstest-traffic-enc``), so recording them never
+changes the image that the other rounds use.
 
 Uses only the standard library. Needs Docker. Existing sessions are kept, so it can be resumed.
 """
@@ -83,6 +87,26 @@ def plan_trial4() -> list[tuple[str, str, int, int, list[str]]]:
     return [(f"r4trial-{i + 1:02d}", "test", 49001 + i, 50, NEW_IN_ROUND_4[i * 4:(i + 1) * 4]) for i in range(2)]
 
 
+ENCRYPTED = ["tls_beacon_py", "tls_beacon_curl", "quic_beacon", "https_exfil_curl", "tls_exfil_slow_py",
+             "tls_scan_nmap", "py_tls_legacy"]
+
+
+def plan_encrypted(part: str) -> list[tuple[str, str, int, int, list[str]]]:
+    """Encrypted-traffic sessions (docs/EXPERIMENTAL_METHODOLOGY.md, "Encrypted traffic"). 180 s each.
+
+    ``normal``: six training and two calibration sessions with no attack. ``trial``: two sessions that only
+    check that each tool runs (never scored). ``test``: eight sessions with three tools each. quic_beacon
+    and tls_scan_nmap share the first attacker address, so they never meet in a session.
+    """
+    if part == "normal":
+        return ([(f"enc-train-{i + 1:02d}", "train", 61001 + i, 180, []) for i in range(6)]
+                + [(f"enc-cal-{i + 1:02d}", "calibrate", 61101 + i, 180, []) for i in range(2)])
+    if part == "trial":
+        return [("enc-trial-01", "test", 69001, 180, ENCRYPTED[:4]), ("enc-trial-02", "test", 69002, 180, ENCRYPTED[4:])]
+    return [(f"enc-test-{i + 1:02d}", "test", 62001 + i, 180, [ENCRYPTED[(i * 3 + j) % 7] for j in range(3)])
+            for i in range(8)]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
@@ -91,7 +115,9 @@ def main() -> int:
     ap.add_argument("--round3", action="store_true", help="record only the new round 3 test sessions")
     ap.add_argument("--round4", action="store_true", help="record only the new round 4 test sessions")
     ap.add_argument("--trial4", action="store_true", help="record the two round 4 trial sessions (never scored)")
+    ap.add_argument("--encrypted", choices=["normal", "trial", "test"], help="record encrypted-traffic sessions")
     a = ap.parse_args()
+    image = "cstest-traffic-enc" if a.encrypted else "cstest-traffic"
     os.makedirs(a.out, exist_ok=True)
 
     def run(s):
@@ -99,14 +125,16 @@ def main() -> int:
         if os.path.exists(os.path.join(a.out, f"{sid}.json")):
             return sid, 0, "kept"
         r = subprocess.run([os.path.join(ROOT, "scripts", "traffic_lab.sh"), a.out, sid, split, str(seed),
-                            str(seconds), ",".join(attacks)], capture_output=True, text=True)
+                            str(seconds), ",".join(attacks)], capture_output=True, text=True,
+                           env={**os.environ, "TRAFFIC_IMAGE": image})
         return sid, r.returncode, (r.stdout or r.stderr).strip()[-600:]
 
     # build the image once, before the sessions start in parallel
-    subprocess.run(["docker", "build", "-q", "-t", "cstest-traffic", os.path.join(ROOT, "lab", "traffic")], check=True)
+    subprocess.run(["docker", "build", "-q", "-t", image, os.path.join(ROOT, "lab", "traffic")], check=True)
     failed = 0
     with cf.ThreadPoolExecutor(a.parallel) as ex:
-        for sid, code, text in ex.map(run, plan_trial4() if a.trial4 else plan_round4() if a.round4 else
+        for sid, code, text in ex.map(run, plan_encrypted(a.encrypted) if a.encrypted else
+                                      plan_trial4() if a.trial4 else plan_round4() if a.round4 else
                                            plan_round3() if a.round3 else plan_round2() if a.round2 else plan()):
             failed += code != 0
             print(f"{sid}: {'FAILED ' + text if code else 'kept' if text == 'kept' else 'recorded'}", flush=True)

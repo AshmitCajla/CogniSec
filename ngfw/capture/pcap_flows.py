@@ -72,17 +72,18 @@ def packets(pcap_path: str, skipped: Counter | None = None):
 
 
 def extract(pcap_path: str, idle_timeout_s: float = 120.0, skipped: Counter | None = None,
-            as_reported: bool = False) -> list[dict]:
+            as_reported: bool = False, encrypted_meta: bool = False) -> list[dict]:
     """Turn a capture into flows with the same tracker as live monitoring.
 
     Flows are sorted by start time, or with ``as_reported`` kept in the order a live sensor would
     report them. Features that depend on earlier flows need that order.
 
     TLS handshake details are attached as ``tls`` for investigation. They are not model features,
-    because live capture does not provide them.
+    because live capture does not provide them. With ``encrypted_meta`` each TLS or QUIC flow also
+    gets ``encrypted`` (:mod:`ngfw.dataplane.tls_meta`), read by the flow tracker itself.
     """
     from ..dataplane.flowtracker import FlowTracker
-    tracker = FlowTracker(idle_timeout_s=idle_timeout_s)
+    tracker = FlowTracker(idle_timeout_s=idle_timeout_s, encrypted_meta=encrypted_meta)
     out: list[dict] = []
     hello: dict[tuple, dict] = {}
     last_prune = None
@@ -93,7 +94,7 @@ def extract(pcap_path: str, idle_timeout_s: float = 120.0, skipped: Counter | No
         if p.proto == "tcp" and p.data and len(hello) < 50_000:
             if body[:1] == b"\x16" and (info := parse_client_hello(body)):
                 hello[(p.src, p.dst, p.dport, round(p.ts, 1))] = info
-        done = tracker.observe(p)[1]
+        done = tracker.observe(p, body if encrypted_meta else None)[1]
         if done:
             out.append(done)
     out.extend(tracker.prune_idle(float("inf")))
