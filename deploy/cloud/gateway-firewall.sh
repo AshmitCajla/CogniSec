@@ -49,6 +49,9 @@ table inet cs_gateway {
   }
   chain forward {
     type filter hook forward priority 10; policy drop;
+    # Mobile and hotspot paths often carry less than 1500 bytes: keep forwarded TCP within the tunnel MTU
+    iifname "wg0" tcp flags syn tcp option maxseg size set rt mtu
+    oifname "wg0" tcp flags syn tcp option maxseg size set rt mtu
     ct state established,related accept
     iifname "wg0" oifname "$WAN" ip saddr $VPN counter accept comment "vpn-to-internet"
     iifname "wg0" oifname "cs-lab0" ip saddr $VPN ip daddr $LAB counter accept comment "vpn-to-lab"

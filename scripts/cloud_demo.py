@@ -27,6 +27,7 @@ import os
 import ssl
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -320,6 +321,64 @@ def approve(vm, a):
     verify_block(vm, a)
 
 
+def health(vm, a):
+    say(f"{B}Gateway health (on the VM){E}")
+    r = vm.sudo("bash /opt/cognisecure-cloud/cloud-gateway-verify.sh", timeout=120)
+    fails = [ln.strip() for ln in r.stdout.splitlines() if ln.strip().startswith("FAIL")]
+    for ln in r.stdout.splitlines():
+        if any(k in ln for k in ("NFQUEUE bound", "CogniSecure container", "AI enforcement", "console closed",
+                                 "target has no public", "peer mac", "peer phone")):
+            say(f"     {ln.strip()}")
+    check("RESULT: PASS" in r.stdout, "gateway checks: all passed", f"gateway checks failed: {fails}")
+    EVIDENCE["health"] = r.stdout.splitlines()[-1:] + fails
+
+
+def wait_approval(vm, a):
+    """Waits for a person to approve the request in the console. It never approves anything itself."""
+    s = Session(vm)
+    aid = state().get("approval")
+    if not aid:
+        raise Failed("no approval request: run attack first")
+    say(f"{B}Waiting for an analyst to approve {aid} in the console{E} (Response, Approvals; up to "
+        f"{a.wait:.0f} s)")
+    t0, last = time.time(), None
+    while time.time() - t0 < a.wait:
+        try:
+            rec = next((p for p in s.get("/approvals?decided=true&limit=200") if p["id"] == aid), None)
+        except Failed as e:                 # a slow or lossy link: keep waiting, but say so
+            say(f"     {D}console did not answer ({str(e)[:80]}); trying again{E}")
+            time.sleep(3)
+            continue
+        status = rec and rec.get("status")
+        if status != last:
+            say(f"     {aid}: {status}")
+            last = status
+        if status in ("approved", "executed"):
+            check(True, f"approved by {rec.get('approver')} in the console: {rec.get('result')}")
+            EVIDENCE["approval"] = rec
+            return
+        if status == "rejected":
+            raise Failed(f"{aid} was rejected, so nothing is blocked")
+        time.sleep(2)
+    raise Failed(f"nobody approved {aid} within {a.wait:.0f} s")
+
+
+def capture_during(vm, seconds=7):
+    """tcpdump on both sides of the gateway, on the VM, while the caller sends its request."""
+    out: dict = {}
+
+    def go():
+        cmd = (f"sh -c 'timeout {seconds} tcpdump -lnni wg0 -c 20 \"host {MAC_IP} and host {TARGET}\" 2>/dev/null "
+               f"| sed s/^/wg0:/ & timeout {seconds} tcpdump -lnni cs-lab0 -c 20 \"tcp port {PORT}\" 2>/dev/null "
+               f"| sed s/^/cs-lab0:/ ; wait'")
+        out["lines"] = [ln for ln in vm.sudo(cmd, timeout=seconds + 20).stdout.splitlines()
+                        if ln.split(":", 1)[-1].strip()]
+    t = threading.Thread(target=go)
+    t.start()
+    time.sleep(2.0)
+    return t, out
+
+
 def verify_block(vm, a):
     say(f"{B}Verify enforcement: kernel, counter, this Mac, the target's log{E}")
     s = Session(vm)
@@ -333,8 +392,17 @@ def verify_block(vm, a):
         say(f"     nft> {ln}")
     before = sum(k["packets"] for k in mine)
     t0 = time.time()
+    cap_thread, cap = capture_during(vm)
     ok, detail = probe(3)
+    cap_thread.join()
+    lines = cap.get("lines", [])
+    for ln in lines[:6]:
+        say(f"     {ln[:150]}")
+    seen_wg = sum(ln.startswith("wg0:") for ln in lines)
+    seen_lab = sum(ln.startswith("cs-lab0:") and f" {MAC_IP}." in ln for ln in lines)
     check(not ok, f"this Mac -> target: {detail}", f"this Mac still reached the target: {detail}")
+    check(seen_wg > 0 and seen_lab == 0, f"packet capture: {seen_wg} packets from this Mac arrived on wg0, "
+          f"0 reached the lab side (cs-lab0)", f"capture: wg0 {seen_wg}, lab side {seen_lab}")
     after = sum(k["packets"] for k in vm.kernel_rules() if k["comment"] == rid)
     check(after > before, f"kernel counter rose by {after - before} packets", "the rule's counter did not rise")
     time.sleep(1)
@@ -342,9 +410,13 @@ def verify_block(vm, a):
     check(n == 0, "the target's log shows no request from this Mac while blocked", f"the target logged {n} request(s)")
     r = vm.sudo(f"ip netns exec cslab curl -s -m 3 -o /dev/null -w %{{http_code}} http://{TARGET}:{PORT}/health")
     say(f"     target still serves others: local check from the lab answered {r.stdout or r.returncode}")
+    c = run(["curl", "-sk", "-m", "5", "-o", "/dev/null", "-w", "%{http_code}", f"{BASE}/healthz"])
+    check(c.stdout.startswith("2"), f"while blocked, the console still answers this Mac (HTTP {c.stdout}): blocks "
+          "act on forwarded traffic, never on the gateway itself", f"console unreachable while blocked: {c.stdout}")
     state(rule=rid)
     EVIDENCE["block"] = {"rule": rule, "kernel": mine, "nft": vm.nft_lines(rid), "counter_delta": after - before,
-                         "mac_probe": detail, "target_requests_while_blocked": n}
+                         "mac_probe": detail, "target_requests_while_blocked": n, "capture": lines,
+                         "console_while_blocked": c.stdout}
 
 
 def undo(vm, a):
@@ -388,21 +460,26 @@ def audit(vm, a):
     EVIDENCE["audit"] = {"verify": v, "sequence": seq}
 
 
-STEPS = {"preflight": preflight, "login": login, "normal": normal, "attack": attack, "approve": approve,
-         "verify-block": verify_block, "undo": undo, "verify-recovery": verify_recovery, "audit": audit}
+STEPS = {"preflight": preflight, "health": health, "login": login, "normal": normal, "attack": attack,
+         "approve": approve, "wait-approval": wait_approval, "verify-block": verify_block, "undo": undo,
+         "verify-recovery": verify_recovery, "audit": audit}
+TEAM = ["preflight", "health", "normal", "attack", "wait-approval", "verify-block", "undo", "audit"]
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("step", choices=[*STEPS, "all"])
+    ap.add_argument("step", choices=[*STEPS, "all", "team"])
     ap.add_argument("--host", default=os.getenv("CS_CLOUD_HOST"))
     ap.add_argument("--key", default=os.getenv("CS_CLOUD_KEY"))
     ap.add_argument("--user")
     ap.add_argument("--ports", default="1-200")
     ap.add_argument("--rate", type=float, default=40)
     ap.add_argument("--yes", action="store_true", help="attack: do not ask (only after checking the target)")
+    ap.add_argument("--wait", type=float, default=600, help="wait-approval: seconds to wait for a person")
+    ap.add_argument("--from", dest="start", choices=TEAM, help="team: start at this step (after a stop)")
     a = ap.parse_args()
-    steps = ["preflight", "normal", "attack", "approve", "undo", "audit"] if a.step == "all" else [a.step]
+    steps = (["preflight", "normal", "attack", "approve", "undo", "audit"] if a.step == "all"
+             else TEAM[TEAM.index(a.start) if a.start else 0:] if a.step == "team" else [a.step])
     result = "PASS"
     try:
         vm = VM(a.host, a.key)
@@ -411,11 +488,12 @@ def main():
     except Failed as e:
         say(f"\n{R}STOPPED:{E} {e}")
         result = "FAIL"
-    if a.step in ("all", "audit") or result == "FAIL":
+    if a.step in ("all", "team", "audit") or result == "FAIL":
         os.makedirs(os.path.join(HOME, "results"), mode=0o700, exist_ok=True)
-        path = os.path.join(HOME, "results", time.strftime("cloud-demo-%Y%m%d-%H%M%S.json"))
+        path = os.path.join(HOME, "results", time.strftime(f"{'team' if a.step == 'team' else 'cloud'}-demo-%Y%m%d-%H%M%S.json"))
         private_write(path, json.dumps({"result": result, "steps": steps, "time": time.time(), **EVIDENCE}, indent=1, default=str))
         say(f"evidence: {path}")
+        say(f"\n{G if result == 'PASS' else R}{B}RESULT: {result}{E}")
     return 0 if result == "PASS" else 1
 
 

@@ -1,0 +1,115 @@
+Waiting for an analyst to approve appr-c9ce41e3 in the console (Response, Approvals; up to 600 s)
+     appr-c9ce41e3: executed
+  PASS  approved by admin in the console: BLOCK rule r-cd4bf45c (enforced)
+Verify enforcement: kernel, counter, this Mac, the target's log
+  PASS  API: rule r-cd4bf45c enforced
+  PASS  VM kernel: 1 nftables drop rule(s) r-cd4bf45c
+     nft> ip saddr 10.66.0.2 counter packets 79 bytes 6002 drop comment "r-cd4bf45c" # handle 113
+     wg0:05:12:46.305637 IP 10.66.0.2.50443 > 10.88.0.2.8080: Flags [S], seq 2274247295, win 65535, options [mss 1340,nop,wscale 6,nop,nop,TS val 194606659
+     wg0:
+     cs-lab0:
+  PASS  this Mac -> target: no answer within 3.0s (dropped)
+  PASS  packet capture: 2 packets from this Mac arrived on wg0, 0 reached the lab side (cs-lab0)
+  PASS  kernel counter rose by 38 packets
+  PASS  the target's log shows no request from this Mac while blocked
+     target still serves others: local check from the lab answered 200
+  PASS  while blocked, the console still answers this Mac (HTTP 200): blocks act on forwarded traffic, never on the gateway itself
+  PASS  undo by admin: 1 rule removed (kernel confirmed)
+Verify recovery
+  PASS  VM kernel: no rule for 10.66.0.2
+  PASS  this Mac reaches the target again (HTTP 200 in 0.324s)
+  PASS  the target logged the Mac's request again
+  PASS  audit chain valid and keyed (1074 records)
+     10:36:12  BLOCK  awaiting_approval  Flagged as PORTSCAN, mainly because of: recent connections to the same service (low for normal traff
+     10:36:12  BLOCK  awaiting_approval  Flagged as PORTSCAN, mainly because of: recent connections to the same service (low for normal traff
+     10:36:12  BLOCK  awaiting_approval  Flagged as PORTSCAN, mainly because of: recent connections to the same service (low for normal traff
+     10:36:13  BLOCK  awaiting_approval  Flagged as PORTSCAN, mainly because of: recent connections to the same service (low for normal traff
+     10:36:13  BLOCK  awaiting_approval  Flagged as PORTSCAN, mainly because of: recent connections to the same service (low for normal traff
+     10:36:13  BLOCK  awaiting_approval  Flagged as PORTSCAN, mainly because of: recent connections to the same service (low for normal traff
+     10:36:13  BLOCK  awaiting_approval  Flagged as PORTSCAN, mainly because of: recent connections to the same service (low for normal traff
+     10:36:13  BLOCK  awaiting_approval  Flagged as PORTSCAN, mainly because of: recent connections to the same service (low for normal traff
+     10:36:14  BLOCK  awaiting_approval  Flagged as PORTSCAN, mainly because of: recent connections to the same service (low for normal traff
+     10:36:14  BLOCK  awaiting_approval  deterministic protection — port scan: 15 ports / 1 hosts failed or sent no data in 10s
+     10:36:14  BLOCK  awaiting_approval  inline protection — port scan: 15 ports of 10.88.0.2 unresolved or failed at once (awaiting analyst 
+     10:36:14  BLOCK  awaiting_approval  deterministic protection — port scan: 16 ports / 1 hosts failed or sent no data in 10s
+     10:36:14  BLOCK  awaiting_approval  deterministic protection — port scan: 17 ports / 1 hosts failed or sent no data in 10s
+     10:36:14  BLOCK  awaiting_approval  deterministic protection — port scan: 18 ports / 1 hosts failed or sent no data in 10s
+     10:36:15  BLOCK  awaiting_approval  deterministic protection — port scan: 19 ports / 1 hosts failed or sent no data in 10s
+     10:36:15  BLOCK  awaiting_approval  deterministic protection — port scan: 20 ports / 1 hosts failed or sent no data in 10s
+     10:36:15  BLOCK  awaiting_approval  deterministic protection — port scan: 21 ports / 1 hosts failed or sent no data in 10s
+     10:36:15  BLOCK  awaiting_approval  deterministic protection — port scan: 22 ports / 1 hosts failed or sent no data in 10s
+     10:36:15  BLOCK  awaiting_approval  deterministic protection — port scan: 23 ports / 1 hosts failed or sent no data in 10s
+     10:36:16  BLOCK  awaiting_approval  deterministic protection — port scan: 24 ports / 1 hosts failed or sent no data in 10s
+     10:36:16  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:16  BLOCK  awaiting_approval  deterministic protection — port scan: 26 ports / 1 hosts failed or sent no data in 10s
+     10:36:16  BLOCK  awaiting_approval  deterministic protection — port scan: 27 ports / 1 hosts failed or sent no data in 10s
+     10:36:17  BLOCK  awaiting_approval  deterministic protection — port scan: 28 ports / 1 hosts failed or sent no data in 10s
+     10:36:17  BLOCK  awaiting_approval  deterministic protection — port scan: 29 ports / 1 hosts failed or sent no data in 10s
+     10:36:18  BLOCK  awaiting_approval  deterministic protection — port scan: 30 ports / 1 hosts failed or sent no data in 10s
+     10:36:18  BLOCK  awaiting_approval  deterministic protection — port scan: 31 ports / 1 hosts failed or sent no data in 10s
+     10:36:18  BLOCK  awaiting_approval  deterministic protection — port scan: 32 ports / 1 hosts failed or sent no data in 10s
+     10:36:19  BLOCK  awaiting_approval  deterministic protection — port scan: 33 ports / 1 hosts failed or sent no data in 10s
+     10:36:19  BLOCK  awaiting_approval  deterministic protection — port scan: 34 ports / 1 hosts failed or sent no data in 10s
+     10:36:19  BLOCK  awaiting_approval  deterministic protection — port scan: 35 ports / 1 hosts failed or sent no data in 10s
+     10:36:20  BLOCK  awaiting_approval  deterministic protection — port scan: 36 ports / 1 hosts failed or sent no data in 10s
+     10:36:20  BLOCK  awaiting_approval  deterministic protection — port scan: 37 ports / 1 hosts failed or sent no data in 10s
+     10:36:21  BLOCK  awaiting_approval  deterministic protection — port scan: 38 ports / 1 hosts failed or sent no data in 10s
+     10:36:21  BLOCK  awaiting_approval  deterministic protection — port scan: 39 ports / 1 hosts failed or sent no data in 10s
+     10:36:21  BLOCK  awaiting_approval  deterministic protection — port scan: 40 ports / 1 hosts failed or sent no data in 10s
+     10:36:22  BLOCK  awaiting_approval  deterministic protection — port scan: 39 ports / 1 hosts failed or sent no data in 10s
+     10:36:22  BLOCK  awaiting_approval  deterministic protection — port scan: 37 ports / 1 hosts failed or sent no data in 10s
+     10:36:23  BLOCK  awaiting_approval  deterministic protection — port scan: 36 ports / 1 hosts failed or sent no data in 10s
+     10:36:23  BLOCK  awaiting_approval  deterministic protection — port scan: 35 ports / 1 hosts failed or sent no data in 10s
+     10:36:23  BLOCK  awaiting_approval  deterministic protection — port scan: 33 ports / 1 hosts failed or sent no data in 10s
+     10:36:24  BLOCK  awaiting_approval  deterministic protection — port scan: 32 ports / 1 hosts failed or sent no data in 10s
+     10:36:24  BLOCK  awaiting_approval  deterministic protection — port scan: 31 ports / 1 hosts failed or sent no data in 10s
+     10:36:25  BLOCK  awaiting_approval  deterministic protection — port scan: 30 ports / 1 hosts failed or sent no data in 10s
+     10:36:25  BLOCK  awaiting_approval  deterministic protection — port scan: 28 ports / 1 hosts failed or sent no data in 10s
+     10:36:25  BLOCK  awaiting_approval  deterministic protection — port scan: 27 ports / 1 hosts failed or sent no data in 10s
+     10:36:26  BLOCK  awaiting_approval  deterministic protection — port scan: 27 ports / 1 hosts failed or sent no data in 10s
+     10:36:26  BLOCK  awaiting_approval  deterministic protection — port scan: 26 ports / 1 hosts failed or sent no data in 10s
+     10:36:27  BLOCK  awaiting_approval  deterministic protection — port scan: 26 ports / 1 hosts failed or sent no data in 10s
+     10:36:27  BLOCK  awaiting_approval  deterministic protection — port scan: 26 ports / 1 hosts failed or sent no data in 10s
+     10:36:27  BLOCK  awaiting_approval  deterministic protection — port scan: 26 ports / 1 hosts failed or sent no data in 10s
+     10:36:28  BLOCK  awaiting_approval  deterministic protection — port scan: 26 ports / 1 hosts failed or sent no data in 10s
+     10:36:28  BLOCK  awaiting_approval  deterministic protection — port scan: 26 ports / 1 hosts failed or sent no data in 10s
+     10:36:29  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:29  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:29  BLOCK  awaiting_approval  deterministic protection — port scan: 26 ports / 1 hosts failed or sent no data in 10s
+     10:36:30  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:30  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:31  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:31  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:31  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:32  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:32  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:33  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:33  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:33  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:34  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:34  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:35  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:35  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:35  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:36  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:36  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:37  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:37  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:37  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:38  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:38  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:39  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:39  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:39  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:40  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:40  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:41  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:36:41  BLOCK  awaiting_approval  deterministic protection — port scan: 25 ports / 1 hosts failed or sent no data in 10s
+     10:37:17  BLOCK  awaiting_approval  Flagged as PORTSCAN, mainly because of: different ports contacted in the last 60 s (high for normal 
+     10:37:17  BLOCK  awaiting_approval  Flagged as PORTSCAN, mainly because of: data sent by the server (low for normal traffic); different 
+     10:42:03  APPROVAL_APPROVE    admin approved block_source: executed (BLOCK rule r-cd4bf45c (enforced))
+     10:43:04  SOAR_ROLLBACK    admin rolled back appr-c9ce41e3: undone, 1 rule(s) removed, 0 failed
+  PASS  detection, approval and undo are all in the audit log
+evidence: /Users/ashmitcajla/CogniSecure-cloud/results/team-demo-20261203-104315.json
+
+RESULT: PASS

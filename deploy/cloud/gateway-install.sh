@@ -106,7 +106,7 @@ AllowedIPs = ${ADDR[$c]}/32
 PrivateKey = $(cat "/etc/wireguard/clients/$c.key")
 Address = ${ADDR[$c]}/32
 DNS = 1.1.1.1, 9.9.9.9
-MTU = 1380
+MTU = 1280
 
 [Peer]
 PublicKey = $SERVER_PUB
@@ -123,6 +123,7 @@ cat > "$NEW" <<EOF
 [Interface]
 Address = 10.66.0.1/24
 ListenPort = $WGPORT
+MTU = 1280
 PrivateKey = $(cat /etc/wireguard/server.key)
 $PEERS
 EOF
