@@ -163,3 +163,22 @@ def test_a_merged_proposal_shows_the_newest_evidence_and_never_changes_the_decis
         safety.gate_rule("BLOCK", [ATT], event={"label": "PORTSCAN", "src_ip": ATT})
         decided = {p["id"]: p["status"] for p in safety.all_approvals()}
         assert decided[pa["id"]] == "rejected"
+
+
+def test_a_scoped_ai_may_act_alone_only_on_traffic_to_the_protected_networks():
+    s = SafetyController("autonomous", Guardrails(), MemoryStore(), ml_trusted=True, ml_scope="10.88.0.0/24")
+    assert s.ml_allowed({"dst_ip": "10.88.0.2"}) and not s.ml_allowed({"dst_ip": "1.0.0.1"})
+    assert not s.ml_allowed({}) and not s.ml_allowed({"dst_ip": "fd88::2"})
+    # an AI rule against the protected segment is installed; one about internet traffic is not
+    assert s.gate_rule("BLOCK", [ATT], ml=True, event={"label": "PORTSCAN", "src_ip": ATT, "dst_ip": "10.88.0.2"})[0]
+    ok, why = s.gate_rule("BLOCK", ["10.66.0.9"], ml=True, event={"label": "DOS", "src_ip": "10.66.0.9", "dst_ip": "1.0.0.1"})
+    assert not ok and why.startswith("recommendation only")
+    # playbook steps from the AI: executed inside the scope, queued for a person outside it
+    assert s.decide("block_source", {}, {"src_ip": ATT, "dst_ip": "10.88.0.2", "label": "PORTSCAN"})[0] == "execute"
+    assert s.decide("block_source", {}, {"src_ip": "10.66.0.9", "dst_ip": "1.0.0.1", "label": "DOS"})[0] == "queue"
+    # untrusted model: the scope changes nothing; supervised: everything still waits
+    assert not SafetyController("autonomous", ml_trusted=False, ml_scope="10.88.0.0/24").ml_allowed({"dst_ip": "10.88.0.2"})
+    sup = SafetyController("supervised", Guardrails(), MemoryStore(), ml_trusted=True, ml_scope="10.88.0.0/24")
+    assert sup.decide("block_source", {}, {"src_ip": ATT, "dst_ip": "10.88.0.2", "label": "PORTSCAN"})[0] == "queue"
+    # no scope: the old meaning of NGFW_ML_ENFORCE=1
+    assert SafetyController("autonomous", ml_trusted=True).ml_allowed({"dst_ip": "1.0.0.1"})

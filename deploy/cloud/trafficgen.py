@@ -5,6 +5,8 @@
   python3 trafficgen.py burst  --dst 10.88.0.2 --count 150 --rate 30 a bounded HTTP request rate
   python3 trafficgen.py scan   --dst 10.88.0.2 --ports 1-200 --rate 40
   python3 trafficgen.py malformed --dst 10.88.0.2                 five malformed HTTP requests
+  python3 trafficgen.py udpscan --dst 10.88.0.2 --count 150 --rate 15  empty UDP packets to random ports
+  python3 trafficgen.py slow   --dst 10.88.0.2 --count 40          long connections that send almost nothing
 
 Safety:
   * The destination must be inside CS_LAB_TARGETS (default 10.88.0.0/24, the private target's
@@ -23,7 +25,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 MAX_SECONDS = 60
-CAPS = {"normal": 10.0, "burst": 50.0, "scan": 100.0}
+CAPS = {"normal": 10.0, "burst": 50.0, "scan": 100.0, "udpscan": 50.0}
 
 
 def allowed(dst: str) -> None:
@@ -82,7 +84,7 @@ def summary(**kw) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("scenario", choices=["probe", "normal", "burst", "scan", "malformed"])
+    ap.add_argument("scenario", choices=["probe", "normal", "burst", "scan", "malformed", "udpscan", "slow"])
     ap.add_argument("--dst", default="10.88.0.2")
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--ports", default="1-200")
@@ -121,6 +123,53 @@ def main() -> int:
         summary(scenario=a.scenario, dst=f"{a.dst}:{a.port}", requests=sent, succeeded=good, failed=sent - good,
                 seconds=round(took, 2), achieved_rate=round(sent / took, 1) if took else None, **kinds)
         return 0 if sent and good == sent else 1
+
+    if a.scenario == "udpscan":
+        import random
+        rate = min(a.rate, CAPS["udpscan"])
+        ports = random.sample(range(1, 30000), min(a.count, 2000))
+        print(f"# scenario=udpscan dst={a.dst} ports={len(ports)} rate={rate}/s limit={limit}s", flush=True)
+        sent = answered = 0
+        fam = socket.AF_INET6 if ":" in a.dst else socket.AF_INET
+        for port, _ in zip(ports, pace(rate)):
+            if time.monotonic() > end:
+                break
+            with socket.socket(fam, socket.SOCK_DGRAM) as u:
+                u.settimeout(0.05)
+                try:
+                    u.sendto(b"", (a.dst, port))
+                    u.recv(512)
+                    answered += 1
+                except OSError:
+                    pass
+            sent += 1
+        summary(scenario="udpscan", dst=a.dst, probes=sent, answered=answered)
+        return 0 if sent else 1
+
+    if a.scenario == "slow":
+        n = min(a.count, 120)
+        print(f"# scenario=slow dst={a.dst}:{a.port} connections={n} hold=16s", flush=True)
+        fam = socket.AF_INET6 if ":" in a.dst else socket.AF_INET
+        held = []
+        for _ in range(n):
+            try:
+                c = socket.create_connection((a.dst, a.port), timeout=a.timeout)
+                c.sendall(b"POST /echo HTTP/1.1\r\nHost: lab\r\nContent-Length: 100000\r\n\r\n")
+                held.append(c)
+            except OSError:
+                pass
+        stop = time.monotonic() + min(16.0, limit)
+        while time.monotonic() < stop:
+            time.sleep(2)
+            for c in held:
+                try:
+                    c.sendall(b"a")
+                except OSError:
+                    pass
+        for c in held:
+            c.close()
+        summary(scenario="slow", dst=f"{a.dst}:{a.port}", connections=len(held))
+        return 0 if held else 1
 
     if a.scenario == "malformed":
         cases = [b"GET\r\n\r\n", b"BREW / HTCPCP/1.0\r\n\r\n", b"GET / HTTP/1.1\r\nHost: " + b"a" * 5000 + b"\r\n\r\n",

@@ -21,7 +21,7 @@ from ..security.auth import auth_enabled, live_enforcement, require, validate_st
 from ..soar.playbooks import PLAYBOOK_BY_LABEL
 
 # Configuration shown in the console. Values of secrets are never returned, only whether they are set.
-SETTINGS = ["NGFW_ENV", "NGFW_BACKEND", "NGFW_EXECUTE", "NGFW_FW_MODE", "NGFW_MGMT_CIDRS", "NGFW_MODE", "NGFW_ML_ENFORCE",
+SETTINGS = ["NGFW_ENV", "NGFW_BACKEND", "NGFW_EXECUTE", "NGFW_FW_MODE", "NGFW_MGMT_CIDRS", "NGFW_MODE", "NGFW_ML_ENFORCE", "NGFW_ML_ENFORCE_SCOPE",
             "NGFW_SEGMENTATION", "NGFW_STATE", "NGFW_STATE_PATH", "NGFW_AUDIT", "NGFW_DATAPLANE",
             "NGFW_PROTECTED_CIDRS", "NGFW_ALLOWLIST_IPS", "NGFW_SESSION_TTL", "NGFW_SESSION_IDLE",
             "NGFW_REQUIRE_MFA", "NGFW_MAX_SESSIONS", "NGFW_ANTISPOOF", "NGFW_INLINE_MAX_PPS",
@@ -214,6 +214,7 @@ def make_router(ngfw, state: dict, model_dir: str, policy_path: str, readiness) 
                 "kind": "flow" if n.flow_model else "ensemble",
                 "trained_classes": getattr(n.engine, "trained_classes", None),
                 "enforcement_allowed": bool(n.safety and n.safety.ml_trusted),
+                "enforcement_scope": [str(x) for x in n.safety.ml_scope] if n.safety else [],
                 **{k: n.engine.metrics.get(k, {}) for k in ("external_test", "external_test_cold", "test_mixed",
                                                             "test_cold")},
                 "members": n.engine.members, "threshold": n.engine.threshold,

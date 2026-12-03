@@ -250,7 +250,7 @@ function FlowResults({ d }) {
     </Card>
     <Card className="span-6" title="Real normal traffic" sub="One 2017 recording of web browsing. A similar recording was used for training, so other networks may have many more false alarms. It contains no attacks.">
       <KeyValues items={[['False alarm rate', pct(ext.false_positive_rate, 2)], ['Normal flows', num(ext.flows)], ['False alarms', num(ext.fp)],
-        ['Can act without approval', d.enforcement_allowed ? 'Yes (NGFW_ML_ENFORCE=1)' : 'No, it only recommends'], ['Alert threshold', num(d.threshold, 3)],
+        ['Can act without approval', d.enforcement_allowed ? (d.enforcement_scope?.length ? `Only on traffic to ${d.enforcement_scope.join(', ')} (and not in supervised mode); elsewhere it recommends` : 'Yes (NGFW_ML_ENFORCE=1)') : 'No, it only recommends'], ['Alert threshold', num(d.threshold, 3)],
         ['Model', d.members.map(words).join(', ')], ['Can recognise', (d.trained_classes || []).filter((c) => c !== 'BENIGN').map(words).join(', ')], ['Built', when(d.created)]]} />
       <p className="muted">It cannot recognise any other kind of attack. Models cannot be trained or replaced from here. See the AI validation report.</p>
     </Card>

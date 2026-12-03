@@ -136,11 +136,16 @@ class SafetyController:
     MODES = ("shadow", "supervised", "assisted", "autonomous")
 
     def __init__(self, mode: str = "assisted", guardrails: Guardrails | None = None, store=None,
-                 ml_trusted: bool = True):
+                 ml_trusted: bool = True, ml_scope: str | list | None = None):
         # The bundled model is trained on synthetic traffic and can misjudge real traffic. Unless
         # an operator has validated it on this network (NGFW_ML_ENFORCE=1), its verdicts are
         # recommendations in every mode: disruptive steps wait for approval.
         self.ml_trusted = ml_trusted
+        # NGFW_ML_ENFORCE_SCOPE: when set, trusted AI verdicts act alone only on traffic *to* these
+        # networks (for example a protected server segment). Everything else stays a recommendation.
+        import ipaddress
+        parts = ml_scope.split(",") if isinstance(ml_scope, str) else (ml_scope or [])
+        self.ml_scope = [ipaddress.ip_network(p.strip(), strict=False) for p in parts if str(p).strip()]
         self.trusted = lambda ip: False     # set by the pipeline: devices an administrator trusts
         self.mode = mode if mode in self.MODES else "assisted"
         self.guardrails = guardrails or Guardrails()
@@ -163,7 +168,7 @@ class SafetyController:
         with self.lock:
             if self.mode == "shadow":
                 return False, "shadow mode: decision recorded, not enforced"
-            if ml and not self.ml_trusted and self.mode != "supervised":
+            if ml and not self.ml_allowed(event or {}) and self.mode != "supervised":
                 return False, "recommendation only: the AI model has not been validated on this network"
             hit = next((ip for ip in targets if action != "MONITOR" and self.trusted(ip)), None)
             ok, why = ((False, f"{hit} is a trusted device; refusing automated {action}") if hit
@@ -236,13 +241,27 @@ class SafetyController:
         if not ok:
             self.blocked_by_guardrail.append({"action": action, "target": target, "reason": why, "ts": time.time()})
             return "skip", None
-        if (self.mode == "assisted" and action in DESTRUCTIVE) or (not self.ml_trusted and action not in HARMLESS) \
+        if (self.mode == "assisted" and action in DESTRUCTIVE) or (not self.ml_allowed(event) and action not in HARMLESS) \
                 or (self.mode == "supervised" and action not in HARMLESS):
             with self.lock:
                 return "queue", self._queue(event.get("playbook_id", "?"), action, params,
                                             {k: event.get(k) for k in
                                              ("flow_id", "label", "src_ip", "dst_ip", "user", "confidence")})
         return "execute", None
+
+    def ml_allowed(self, event: dict) -> bool:
+        """May an AI verdict about this event act without a person? Only if the model is trusted and,
+        when a scope is set, the traffic was going to a network inside it."""
+        if not self.ml_trusted:
+            return False
+        if not self.ml_scope:
+            return True
+        import ipaddress
+        try:
+            dst = ipaddress.ip_address(str(event.get("dst_ip") or ""))
+        except ValueError:
+            return False
+        return any(dst in n for n in self.ml_scope if n.version == dst.version)
 
     def _target(self, action: str, params: dict, event: dict) -> str | None:
         src = event.get("src_ip", "")

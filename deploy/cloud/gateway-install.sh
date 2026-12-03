@@ -117,6 +117,10 @@ PersistentKeepalive = 25
 EOF
   chmod 600 "/root/cognisecure-clients/$c.conf"
 done
+# peers added later with add-peer.sh (for example a second machine for live attacks) are kept
+for f in /etc/wireguard/peers.d/*.conf; do [ -f "$f" ] && PEERS+="
+$(cat "$f")
+"; done
 NEW=$(mktemp)
 cat > "$NEW" <<EOF
 # CogniSecure cloud gateway. NAT and forwarding policy: /opt/cognisecure-cloud/gateway-firewall.sh

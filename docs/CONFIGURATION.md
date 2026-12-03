@@ -57,6 +57,7 @@ after editing it.
 |---|---|---|
 | `NGFW_MODE` | assisted (setup: shadow) | Automation level at first start: shadow, supervised, assisted or autonomous. The console's choice is saved and wins after that |
 | `NGFW_ML_ENFORCE` | 0 | `1` lets AI verdicts act without approval. **Only after measuring false positives on your own traffic** |
+| `NGFW_ML_ENFORCE_SCOPE` | (empty) | With `NGFW_ML_ENFORCE=1`: comma-separated networks. AI verdicts act alone only on traffic *to* these (for example a protected lab or server segment); elsewhere they stay recommendations. Empty means everywhere |
 | `NGFW_PROTECTIONS` | 1 | `0` turns off scan, flood and brute-force rules |
 | `NGFW_PROT_SCAN_DISTINCT_PORTS` | 15 | Ports that failed or got no data, in one window, that count as a scan |
 | `NGFW_PROT_SCAN_DISTINCT_HOSTS` | 15 | The same, for hosts |

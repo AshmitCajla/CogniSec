@@ -29,7 +29,8 @@ log = logging.getLogger("ngfw.worker")
 def build_ngfw(model_dir: str, use_onnx: bool) -> NGFW:
     store = make_store(os.getenv("NGFW_STATE", "redis"))
     safety = SafetyController(mode=os.getenv("NGFW_MODE", "assisted"), guardrails=Guardrails.from_env(), store=store,
-                                  ml_trusted=os.getenv("NGFW_ML_ENFORCE", "0") == "1")
+                                  ml_trusted=os.getenv("NGFW_ML_ENFORCE", "0") == "1",
+                                  ml_scope=os.getenv("NGFW_ML_ENFORCE_SCOPE", ""))
     if use_onnx and os.path.exists(os.path.join(model_dir, "onnx", "cnn.onnx")):
         from .onnx_engine import OnnxDetectionEngine
         engine = OnnxDetectionEngine(model_dir, use_gnn=os.getenv("WORKER_GNN", "0") == "1")

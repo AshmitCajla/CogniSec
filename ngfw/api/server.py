@@ -167,7 +167,8 @@ def _build() -> NGFW:
         eng = load_engine(MODEL_DIR)
         store = state["store"]
         safety = SafetyController(mode=os.getenv("NGFW_MODE", "assisted"), guardrails=Guardrails.from_env(), store=store,
-                                  ml_trusted=os.getenv("NGFW_ML_ENFORCE", "0") == "1")
+                                  ml_trusted=os.getenv("NGFW_ML_ENFORCE", "0") == "1",
+                                  ml_scope=os.getenv("NGFW_ML_ENFORCE_SCOPE", ""))
         intel = ThreatIntel(store=store)
         if os.getenv("INTEL_STATIC") or os.getenv("TAXII_URL") or os.getenv("MISP_URL"):
             intel.start()
