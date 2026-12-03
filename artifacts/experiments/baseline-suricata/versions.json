@@ -1,0 +1,12 @@
+{
+ "image": "jasonish/suricata:8.0.2",
+ "image_digest": "sha256:8265743d05e225ed0a83c9223ec25fb2eeb019098e1f3d0c5d53a1db4d4d3559",
+ "suricata_version": "This is Suricata version 8.0.2 RELEASE",
+ "ruleset": "Emerging Threats Open",
+ "ruleset_url": "https://rules.emergingthreats.net/open/suricata-8.0.2/emerging.rules.tar.gz",
+ "ruleset_version": "11347",
+ "ruleset_sha256": "d48bc8367258ec04fc807de13751b5ed64cdadc4529b7250d40f8586de04e48e",
+ "ruleset_downloaded": "2026-12-03T09:39:59Z",
+ "suricata_update": "09:39:58 - <Info> -- Writing rules to /var/lib/suricata/rules/suricata.rules: total: 69609; enabled: 53634; added: 69609; removed 0; modified: 0",
+ "suricata_yaml": "image default (/etc/suricata/suricata.yaml)"
+}
