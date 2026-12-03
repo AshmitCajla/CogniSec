@@ -34,6 +34,8 @@ aside nav a[aria-current] { background: var(--raised); border-left-color: var(--
 .brand { display: flex; align-items: center; gap: 10px; font-size: 16px; }
 .logo { fill: var(--accent); }
 .content { padding: 0 24px 40px; min-width: 0; }
+.analytics-view:fullscreen { overflow: auto; padding: clamp(16px, 3vw, 48px); background: var(--page); }
+.analytics-view:fullscreen > h2 { font-size: clamp(24px, 3vw, 42px); margin-bottom: 16px; }
 .topbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px 0; }
 .spacer { flex: 1; }
 .menu { display: none; }
@@ -155,3 +157,42 @@ label.inline { display: inline-flex; align-items: center; gap: 8px; }
 .risk-line { fill: none; stroke: var(--warning); stroke-width: 2; } .risk-line.high { stroke: var(--critical); }
 .risk-area { fill: var(--warning); fill-opacity: .14; } .risk-area.high { fill: var(--critical); }
 .risk-dot { fill: var(--text); } .cursor { stroke: var(--muted); stroke-dasharray: 2 2; }
+
+/* live attack theatre: a presenter view, high contrast whatever the theme */
+.theatre { --t-bg: #05070a; --t-panel: #10141b; --t-line: #2a3240; --t-text: #ffffff; --t-muted: #c4ccd8; --t-red: #ff4d4d; --t-amber: #ffc233; --t-green: #3ddc84;
+  --page: var(--t-bg); --surface: var(--t-panel); --raised: #182030; --line: var(--t-line); --text: var(--t-text); --muted: var(--t-muted); --critical: var(--t-red); --warning: var(--t-amber); --serious: #ff8a4d;
+  min-height: 100vh; background: var(--t-bg); color: var(--t-text); font-size: clamp(16px, 1.25vw, 22px); }
+.theatre .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 10px 24px; background: #3a2a00; border-bottom: 3px solid var(--t-amber); font-size: 1.05em; }
+.theatre .banner b { background: var(--t-amber); color: #000; padding: 2px 10px; border-radius: 4px; letter-spacing: .08em; }
+.theatre .grow { flex: 1; }
+.theatre .live { font-weight: 700; color: var(--t-green); } .theatre .live::before { content: '●'; margin-right: 6px; animation: pulse 1.6s ease-in-out infinite; }
+.theatre .live.off { color: var(--t-amber); }
+.theatre .button, .theatre button { font-size: .85em; }
+.theatre .waiting, .theatre .quiet { padding: 10vh 24px; text-align: center; } .theatre .quiet h1 { font-size: 2.4em; } .theatre .quiet p { color: var(--t-muted); font-size: 1.3em; }
+.theatre .stage { padding: 18px 24px 24px; display: grid; gap: 18px; }
+.theatre .hero { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 18px; align-items: stretch; }
+.theatre .hero > div { background: var(--t-panel); border: 1px solid var(--t-line); border-radius: 14px; padding: 16px 20px; display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+.theatre .k { color: var(--t-muted); font-size: .95em; }
+.theatre .ip { font: 800 clamp(34px, 4vw, 72px)/1.05 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--t-red); overflow-wrap: anywhere; }
+.theatre .sev { font-size: 2.1em; font-weight: 800; }
+.theatre .ai-badge { align-self: flex-start; background: #2b1a5a; color: #e9ddff; border: 2px solid #a98bff; border-radius: 999px; padding: 4px 14px; font-weight: 800; }
+.theatre .big { font: 800 clamp(40px, 5vw, 96px)/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--t-green); transition: color .3s; }
+.theatre .rail { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; counter-reset: st; }
+.theatre .st { position: relative; background: var(--t-panel); border: 2px solid var(--t-line); border-radius: 14px; padding: 14px 12px; display: grid; gap: 4px; align-content: start; min-height: 150px;
+  opacity: .45; transition: opacity .6s ease, border-color .6s ease, background-color .6s ease, transform .6s ease; }
+.theatre .st .dot { width: 2em; height: 2em; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--t-line); transition: background-color .6s; }
+.theatre .st .nm { font-weight: 800; font-size: 1.05em; } .theatre .st .tm { font-family: ui-monospace, Menlo, monospace; color: var(--t-muted); }
+.theatre .st .dt { color: var(--t-muted); font-size: .9em; overflow-wrap: anywhere; }
+.theatre .st.done, .theatre .st.simulated { opacity: 1; border-color: var(--t-green); } .theatre .st.done .dot { background: var(--t-green); color: #000; }
+.theatre .st.simulated .dot { background: var(--t-muted); color: #000; }
+.theatre .st.now { opacity: 1; border-color: var(--t-amber); transform: translateY(-4px); animation: glow 1.6s ease-in-out infinite; } .theatre .st.now .dot { background: var(--t-amber); color: #000; }
+.theatre .st.failed, .theatre .st.refused { opacity: 1; border-color: var(--t-red); } .theatre .st.failed .dot, .theatre .st.refused .dot { background: var(--t-red); }
+.theatre .st.skipped { opacity: .3; border-style: dashed; } .theatre .st.expired { opacity: .7; }
+.theatre .why { margin: 0; font-size: 1.45em; background: var(--t-panel); border-left: 6px solid var(--t-red); border-radius: 8px; padding: 14px 18px; }
+.theatre .map { background: var(--t-panel); border: 1px solid var(--t-line); border-radius: 14px; padding: 14px; }
+.theatre .map .flow.blocked path { stroke-width: 4; transition: stroke .6s; }
+.theatre .others { display: flex; flex-wrap: wrap; gap: 8px; }
+@keyframes pulse { 50% { opacity: .3; } }
+@keyframes glow { 50% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--t-amber) 30%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .theatre *, .theatre *::before { animation: none !important; transition: none !important; } }
+@media (max-width: 900px) { .theatre .hero { grid-template-columns: 1fr; } .theatre .rail { grid-template-columns: 1fr; } .theatre .st { min-height: 0; } }

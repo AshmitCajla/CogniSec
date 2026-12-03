@@ -429,6 +429,13 @@ def analytics(hours: int = Query(24, ge=1, le=168), sources: int = Query(12, ge=
     return build(ngfw(), hours, sources, devices, edges)
 
 
+@app.get("/api/v1/theatre", tags=["dashboard"])
+def theatre(principal=Depends(current_principal)) -> dict:
+    """The story of each recent attack, stage by stage, for the presenter view."""
+    from .theatre import build
+    return build(ngfw(), principal.role in ("analyst", "admin"))
+
+
 @app.get("/api/v1/model", tags=["detection"])
 def model_info() -> dict:
     return ngfw().engine.metrics

@@ -1,5 +1,5 @@
 import * as d3 from 'd3'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { num, useApi, useWidth, words } from '../api'
 import { Card, Load, Tile } from '../ui'
 
@@ -101,7 +101,7 @@ export function GatewayTopology({ data }) {
   return (
     <div ref={ref} className="chart">
       {layout && (
-        <svg width={width} height={layout.height} role="img"
+        <svg width={width} height={layout.height} role="group"
           aria-label={`Gateway topology: ${data.nodes.length} devices, ${data.links.length} connections, ${
             data.links.filter((l) => l.state === 'blocked').length} blocked at the gateway.`}>
           {layout.boxes.map((b) => (
@@ -217,8 +217,29 @@ export function Analytics() {
   const [hours, setHours] = useState(24)
   const a = useApi(`/analytics?hours=${hours}&edges=60`, 10000)
   const [by, setBy] = useState('type')
+  const view = useRef(null)
+  const [theatre, setTheatre] = useState(false)
+  const [fullscreenError, setFullscreenError] = useState('')
+
+  useEffect(() => {
+    const update = () => setTheatre(document.fullscreenElement === view.current)
+    document.addEventListener('fullscreenchange', update)
+    return () => document.removeEventListener('fullscreenchange', update)
+  }, [])
+
+  async function toggleTheatre() {
+    setFullscreenError('')
+    try {
+      if (document.fullscreenElement === view.current) await document.exitFullscreen()
+      else await view.current.requestFullscreen()
+    } catch {
+      setFullscreenError('Full-screen mode is unavailable in this browser window.')
+    }
+  }
+
   return (
-    <>
+    <section className="analytics-view" ref={view}>
+      {theatre && <h2>Threat analytics</h2>}
       <div className="toolbar">
         <label className="inline">Time window{' '}
           <select value={hours} onChange={(e) => setHours(Number(e.target.value))} aria-label="Time window">
@@ -226,12 +247,17 @@ export function Analytics() {
           </select>
         </label>
         {a.data && <span className="muted">{num(a.data.records)} flow records from the audit log{a.data.truncated ? ' (newest 10,000 only)' : ''}. Updated every 10 seconds.</span>}
+        {document.fullscreenEnabled && <button className="ghost" onClick={toggleTheatre}>
+          {theatre ? 'Exit full screen' : 'Full screen'}
+        </button>}
       </div>
+      {fullscreenError && <p className="notice" role="status">{fullscreenError}</p>}
       <Load of={a}>{(d) => (
         <>
           <div className="tiles">
-            <Tile label="Threats in window" value={num(d.summary.threats)} sub={`from ${num(d.summary.sources)} sources`} />
-            <Tile label="Connections blocked at the gateway" value={num(d.summary.blocked_links)} kind={d.summary.blocked_links ? 'good' : undefined} />
+            <Tile label="Threats in window" value={num(d.summary.threats)} sub={`from ${num(d.summary.sources)} ${d.summary.sources === 1 ? 'source' : 'sources'}`} />
+            <Tile label={d.topology.gateway.enforcing ? 'Connections blocked at the gateway' : 'Simulated blocked connections'}
+              value={num(d.summary.blocked_links)} kind={d.summary.blocked_links ? 'good' : undefined} />
             <Tile label="Highest device risk" value={`${num(d.summary.peak_risk)} / 100`} kind={d.summary.peak_risk >= 60 ? 'critical' : d.summary.peak_risk ? 'warning' : 'good'} />
           </div>
           <div className="grid">
@@ -252,6 +278,6 @@ export function Analytics() {
           </div>
         </>)}
       </Load>
-    </>
+    </section>
   )
 }
