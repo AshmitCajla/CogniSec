@@ -1,0 +1,1306 @@
+{
+ "plan": "docs/EXPERIMENTAL_METHODOLOGY.md#encrypted-traffic",
+ "code_commit": "ecf6ee7c5c3542e55f57c1c2dee5444ad9ed17ad",
+ "data": {
+  "ctu20": {
+   "flows": 20691,
+   "encrypted_tls": 2428,
+   "tls_hello_complete": 2428,
+   "tls_ech": 0,
+   "tls13": 0,
+   "port443_tcp_no_metadata": 1844
+  },
+  "ctu27": {
+   "flows": 38303,
+   "encrypted_tls": 6339,
+   "tls_hello_complete": 6339,
+   "tls_ech": 0,
+   "tls13": 0,
+   "port443_tcp_no_metadata": 2986
+  },
+  "enc-cal-01": {
+   "flows": 3306,
+   "encrypted_tls": 401,
+   "tls_hello_complete": 401,
+   "tls_ech": 0,
+   "tls13": 401,
+   "port443_tcp_no_metadata": 405,
+   "encrypted_quic": 10
+  },
+  "enc-cal-02": {
+   "flows": 3875,
+   "encrypted_tls": 887,
+   "tls_hello_complete": 887,
+   "tls_ech": 0,
+   "tls13": 887,
+   "encrypted_quic": 14,
+   "port443_tcp_no_metadata": 6
+  },
+  "enc-test-01": {
+   "flows": 2504,
+   "port443_tcp_no_metadata": 281,
+   "encrypted_tls": 292,
+   "tls_hello_complete": 292,
+   "tls_ech": 0,
+   "tls13": 292,
+   "encrypted_quic": 59
+  },
+  "enc-test-02": {
+   "flows": 4558,
+   "encrypted_tls": 1270,
+   "tls_hello_complete": 1270,
+   "tls_ech": 0,
+   "tls13": 1214,
+   "port443_tcp_no_metadata": 12,
+   "encrypted_quic": 14
+  },
+  "enc-test-03": {
+   "flows": 3711,
+   "port443_tcp_no_metadata": 422,
+   "encrypted_tls": 455,
+   "tls_hello_complete": 455,
+   "tls_ech": 0,
+   "tls13": 435,
+   "encrypted_quic": 10
+  },
+  "enc-test-04": {
+   "flows": 2143,
+   "encrypted_tls": 622,
+   "tls_hello_complete": 622,
+   "tls_ech": 0,
+   "tls13": 622,
+   "encrypted_quic": 53,
+   "port443_tcp_no_metadata": 7
+  },
+  "enc-test-05": {
+   "flows": 3450,
+   "encrypted_tls": 989,
+   "tls_hello_complete": 989,
+   "tls_ech": 0,
+   "tls13": 920,
+   "encrypted_quic": 17,
+   "port443_tcp_no_metadata": 9
+  },
+  "enc-test-06": {
+   "flows": 2711,
+   "port443_tcp_no_metadata": 309,
+   "encrypted_tls": 296,
+   "tls_hello_complete": 296,
+   "tls_ech": 0,
+   "tls13": 296,
+   "encrypted_quic": 36
+  },
+  "enc-test-07": {
+   "flows": 3253,
+   "encrypted_tls": 410,
+   "tls_hello_complete": 410,
+   "tls_ech": 0,
+   "tls13": 340,
+   "port443_tcp_no_metadata": 368,
+   "encrypted_quic": 7
+  },
+  "enc-test-08": {
+   "flows": 3793,
+   "port443_tcp_no_metadata": 450,
+   "encrypted_quic": 27,
+   "encrypted_tls": 551,
+   "tls_hello_complete": 551,
+   "tls_ech": 0,
+   "tls13": 551
+  },
+  "enc-train-01": {
+   "flows": 3546,
+   "encrypted_tls": 718,
+   "tls_hello_complete": 718,
+   "tls_ech": 0,
+   "tls13": 718,
+   "encrypted_quic": 11,
+   "port443_tcp_no_metadata": 2
+  },
+  "enc-train-02": {
+   "flows": 3818,
+   "encrypted_tls": 407,
+   "tls_hello_complete": 407,
+   "tls_ech": 0,
+   "tls13": 407,
+   "port443_tcp_no_metadata": 372,
+   "encrypted_quic": 11
+  },
+  "enc-train-03": {
+   "flows": 4020,
+   "port443_tcp_no_metadata": 606,
+   "encrypted_tls": 659,
+   "tls_hello_complete": 659,
+   "tls_ech": 0,
+   "tls13": 659,
+   "encrypted_quic": 10
+  },
+  "enc-train-04": {
+   "flows": 5674,
+   "encrypted_tls": 1511,
+   "tls_hello_complete": 1511,
+   "tls_ech": 0,
+   "tls13": 1511,
+   "encrypted_quic": 14,
+   "port443_tcp_no_metadata": 7
+  },
+  "enc-train-05": {
+   "flows": 4195,
+   "port443_tcp_no_metadata": 533,
+   "encrypted_tls": 504,
+   "tls_hello_complete": 504,
+   "tls_ech": 0,
+   "tls13": 504,
+   "encrypted_quic": 14
+  },
+  "enc-train-06": {
+   "flows": 2397,
+   "encrypted_tls": 251,
+   "tls_hello_complete": 251,
+   "tls_ech": 0,
+   "tls13": 251,
+   "port443_tcp_no_metadata": 276,
+   "encrypted_quic": 12
+  }
+ },
+ "fit": {
+  "lab_train_flows": 4122,
+  "ctu20_fit_flows": 1556,
+  "calibration_flows": 2184,
+  "anomaly_threshold": 0.722866,
+  "baseline_fingerprints": 7,
+  "baseline_clients": 14
+ },
+ "constants": {
+  "MIN_CLIENT_FLOWS": 20,
+  "BEACON_WINDOW_S": 600.0,
+  "BEACON_MIN_CONNECTIONS": 8,
+  "BEACON_MIN_GAP_S": 2.0,
+  "BEACON_MAX_SPREAD": 0.25,
+  "VOLUME_WINDOW_S": 300.0,
+  "VOLUME_MIN_UP": 5000000,
+  "VOLUME_MIN_RATIO": 3.0,
+  "ANOMALY_FPR": 0.001
+ },
+ "in_sample": {
+  "lab_train": {
+   "normal_flows": 4122,
+   "fingerprint": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.000931
+    ]
+   },
+   "beacon": {
+    "flagged": 10,
+    "fpr": 0.002426,
+    "ci95": [
+     0.001318,
+     0.00446
+    ]
+   },
+   "volume": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.000931
+    ]
+   },
+   "anomaly": {
+    "flagged": 9,
+    "fpr": 0.002183,
+    "ci95": [
+     0.001149,
+     0.004145
+    ]
+   },
+   "combined": {
+    "flagged": 19,
+    "fpr": 0.004609,
+    "ci95": [
+     0.002953,
+     0.007188
+    ]
+   },
+   "fingerprint_new_network": 0,
+   "fingerprint_new_client": 0
+  },
+  "lab_calibrate": {
+   "normal_flows": 1312,
+   "fingerprint": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.00292
+    ]
+   },
+   "beacon": {
+    "flagged": 6,
+    "fpr": 0.004573,
+    "ci95": [
+     0.002098,
+     0.009942
+    ]
+   },
+   "volume": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.00292
+    ]
+   },
+   "anomaly": {
+    "flagged": 2,
+    "fpr": 0.001524,
+    "ci95": [
+     0.000418,
+     0.005541
+    ]
+   },
+   "combined": {
+    "flagged": 8,
+    "fpr": 0.006098,
+    "ci95": [
+     0.003093,
+     0.011986
+    ]
+   },
+   "fingerprint_new_network": 0,
+   "fingerprint_new_client": 0
+  },
+  "ctu20": {
+   "normal_flows": 2428,
+   "fingerprint": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.00158
+    ]
+   },
+   "beacon": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.00158
+    ]
+   },
+   "volume": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.00158
+    ]
+   },
+   "anomaly": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.00158
+    ]
+   },
+   "combined": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.00158
+    ]
+   },
+   "fingerprint_new_network": 0,
+   "fingerprint_new_client": 0
+  }
+ },
+ "ctu27": {
+  "network_baseline": {
+   "normal_flows": 6339,
+   "fingerprint": {
+    "flagged": 8,
+    "fpr": 0.001262,
+    "ci95": [
+     0.00064,
+     0.002489
+    ]
+   },
+   "beacon": {
+    "flagged": 1,
+    "fpr": 0.000158,
+    "ci95": [
+     2.8e-05,
+     0.000893
+    ]
+   },
+   "volume": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.000606
+    ]
+   },
+   "anomaly": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.000606
+    ]
+   },
+   "combined": {
+    "flagged": 9,
+    "fpr": 0.00142,
+    "ci95": [
+     0.000747,
+     0.002696
+    ]
+   },
+   "fingerprint_new_network": 8,
+   "fingerprint_new_client": 0
+  },
+  "with_warmup": {
+   "normal_flows": 4665,
+   "fingerprint": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.000823
+    ]
+   },
+   "beacon": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.000823
+    ]
+   },
+   "volume": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.000823
+    ]
+   },
+   "anomaly": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.000823
+    ]
+   },
+   "combined": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.000823
+    ]
+   },
+   "fingerprint_new_network": 0,
+   "fingerprint_new_client": 0
+  }
+ },
+ "lab_test_separate": {
+  "false_alarms": {
+   "normal_flows": 4473,
+   "fingerprint": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.000858
+    ]
+   },
+   "beacon": {
+    "flagged": 1,
+    "fpr": 0.000224,
+    "ci95": [
+     3.9e-05,
+     0.001265
+    ]
+   },
+   "volume": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.000858
+    ]
+   },
+   "anomaly": {
+    "flagged": 12,
+    "fpr": 0.002683,
+    "ci95": [
+     0.001535,
+     0.004684
+    ]
+   },
+   "combined": {
+    "flagged": 13,
+    "fpr": 0.002906,
+    "ci95": [
+     0.001699,
+     0.004966
+    ]
+   },
+   "fingerprint_new_network": 0,
+   "fingerprint_new_client": 0
+  },
+  "detection": {
+   "tools": {
+    "https_exfil_curl": {
+     "label": "ENC_EXFIL",
+     "flows": 31,
+     "fingerprint": 0.0,
+     "beacon": 0.1613,
+     "volume": 0.8065,
+     "anomaly": 0.0,
+     "combined": 0.8065,
+     "combined_ci95": [
+      0.637194,
+      0.908131
+     ],
+     "category_of_flagged": {
+      "EXFILTRATION": 20,
+      "C2": 5
+     },
+     "category_correct": 0.8
+    },
+    "py_tls_legacy": {
+     "label": "ENC_TOOL",
+     "flows": 47,
+     "fingerprint": 1.0,
+     "beacon": 0.0,
+     "volume": 0.0,
+     "anomaly": 0.0,
+     "combined": 1.0,
+     "combined_ci95": [
+      0.92444,
+      1.0
+     ],
+     "category_of_flagged": {
+      "UNKNOWN_CLIENT": 47
+     },
+     "category_correct": 1.0
+    },
+    "quic_beacon": {
+     "label": "ENC_C2",
+     "flows": 127,
+     "fingerprint": 0.0,
+     "beacon": 0.7795,
+     "volume": 0.0,
+     "anomaly": 0.8976,
+     "combined": 0.9921,
+     "combined_ci95": [
+      0.956745,
+      0.998609
+     ],
+     "category_of_flagged": {
+      "ANOMALOUS": 27,
+      "C2": 99
+     },
+     "category_correct": 0.7857
+    },
+    "tls_beacon_curl": {
+     "label": "ENC_C2",
+     "flows": 35,
+     "fingerprint": 0.0,
+     "beacon": 0.0857,
+     "volume": 0.0,
+     "anomaly": 0.0,
+     "combined": 0.0857,
+     "combined_ci95": [
+      0.029582,
+      0.223796
+     ],
+     "category_of_flagged": {
+      "C2": 3
+     },
+     "category_correct": 1.0
+    },
+    "tls_beacon_py": {
+     "label": "ENC_C2",
+     "flows": 62,
+     "fingerprint": 1.0,
+     "beacon": 0.4032,
+     "volume": 0.0,
+     "anomaly": 0.0,
+     "combined": 1.0,
+     "combined_ci95": [
+      0.941654,
+      1.0
+     ],
+     "category_of_flagged": {
+      "UNKNOWN_CLIENT": 37,
+      "C2": 25
+     },
+     "category_correct": 0.4032
+    },
+    "tls_exfil_slow_py": {
+     "label": "ENC_EXFIL",
+     "flows": 144,
+     "fingerprint": 1.0,
+     "beacon": 0.2708,
+     "volume": 0.0,
+     "anomaly": 0.0,
+     "combined": 1.0,
+     "combined_ci95": [
+      0.974015,
+      1.0
+     ],
+     "category_of_flagged": {
+      "UNKNOWN_CLIENT": 105,
+      "C2": 39
+     },
+     "category_correct": 0.0
+    },
+    "tls_scan_nmap": {
+     "label": "ENC_TOOL",
+     "flows": 189,
+     "fingerprint": 1.0,
+     "beacon": 0.0,
+     "volume": 0.0,
+     "anomaly": 0.0,
+     "combined": 1.0,
+     "combined_ci95": [
+      0.980079,
+      1.0
+     ],
+     "category_of_flagged": {
+      "UNKNOWN_CLIENT": 189
+     },
+     "category_correct": 1.0
+    }
+   },
+   "recall_macro_over_tools": 0.8406,
+   "recall_pooled_flows": 0.9386,
+   "recall_by_label_macro": {
+    "ENC_C2": 0.6926,
+    "ENC_EXFIL": 0.9032,
+    "ENC_TOOL": 1.0
+   },
+   "runs": [
+    {
+     "session": "enc-test-01",
+     "tool": "tls_beacon_py",
+     "exit": 0,
+     "flows": 10,
+     "flagged": 10,
+     "caught": true,
+     "seconds_to_first_alert": 0.2
+    },
+    {
+     "session": "enc-test-01",
+     "tool": "quic_beacon",
+     "exit": 0,
+     "flows": 44,
+     "flagged": 44,
+     "caught": true,
+     "seconds_to_first_alert": 0.5
+    },
+    {
+     "session": "enc-test-01",
+     "tool": "tls_beacon_curl",
+     "exit": 0,
+     "flows": 12,
+     "flagged": 0,
+     "caught": false,
+     "seconds_to_first_alert": null
+    },
+    {
+     "session": "enc-test-02",
+     "tool": "tls_scan_nmap",
+     "exit": 0,
+     "flows": 63,
+     "flagged": 63,
+     "caught": true,
+     "seconds_to_first_alert": 0.3
+    },
+    {
+     "session": "enc-test-02",
+     "tool": "https_exfil_curl",
+     "exit": 0,
+     "flows": 12,
+     "flagged": 10,
+     "caught": true,
+     "seconds_to_first_alert": 19.6
+    },
+    {
+     "session": "enc-test-02",
+     "tool": "tls_exfil_slow_py",
+     "exit": 0,
+     "flows": 60,
+     "flagged": 60,
+     "caught": true,
+     "seconds_to_first_alert": 0.1
+    },
+    {
+     "session": "enc-test-03",
+     "tool": "py_tls_legacy",
+     "exit": 0,
+     "flows": 20,
+     "flagged": 20,
+     "caught": true,
+     "seconds_to_first_alert": 0.1
+    },
+    {
+     "session": "enc-test-03",
+     "tool": "tls_beacon_curl",
+     "exit": 0,
+     "flows": 2,
+     "flagged": 0,
+     "caught": false,
+     "seconds_to_first_alert": null
+    },
+    {
+     "session": "enc-test-03",
+     "tool": "tls_beacon_py",
+     "exit": 0,
+     "flows": 5,
+     "flagged": 5,
+     "caught": true,
+     "seconds_to_first_alert": 0.1
+    },
+    {
+     "session": "enc-test-04",
+     "tool": "https_exfil_curl",
+     "exit": 0,
+     "flows": 15,
+     "flagged": 13,
+     "caught": true,
+     "seconds_to_first_alert": 7.8
+    },
+    {
+     "session": "enc-test-04",
+     "tool": "quic_beacon",
+     "exit": 0,
+     "flows": 42,
+     "flagged": 42,
+     "caught": true,
+     "seconds_to_first_alert": 0.5
+    },
+    {
+     "session": "enc-test-04",
+     "tool": "tls_exfil_slow_py",
+     "exit": 0,
+     "flows": 56,
+     "flagged": 56,
+     "caught": true,
+     "seconds_to_first_alert": 0.1
+    },
+    {
+     "session": "enc-test-05",
+     "tool": "tls_scan_nmap",
+     "exit": 0,
+     "flows": 63,
+     "flagged": 63,
+     "caught": true,
+     "seconds_to_first_alert": 0.9
+    },
+    {
+     "session": "enc-test-05",
+     "tool": "py_tls_legacy",
+     "exit": 0,
+     "flows": 13,
+     "flagged": 13,
+     "caught": true,
+     "seconds_to_first_alert": 0.4
+    },
+    {
+     "session": "enc-test-05",
+     "tool": "tls_beacon_py",
+     "exit": 0,
+     "flows": 19,
+     "flagged": 19,
+     "caught": true,
+     "seconds_to_first_alert": 1.9
+    },
+    {
+     "session": "enc-test-06",
+     "tool": "https_exfil_curl",
+     "exit": 0,
+     "flows": 4,
+     "flagged": 2,
+     "caught": true,
+     "seconds_to_first_alert": 36.6
+    },
+    {
+     "session": "enc-test-06",
+     "tool": "tls_beacon_curl",
+     "exit": 0,
+     "flows": 10,
+     "flagged": 3,
+     "caught": true,
+     "seconds_to_first_alert": 118.8
+    },
+    {
+     "session": "enc-test-06",
+     "tool": "quic_beacon",
+     "exit": 0,
+     "flows": 28,
+     "flagged": 27,
+     "caught": true,
+     "seconds_to_first_alert": 1.5
+    },
+    {
+     "session": "enc-test-07",
+     "tool": "tls_scan_nmap",
+     "exit": 0,
+     "flows": 63,
+     "flagged": 63,
+     "caught": true,
+     "seconds_to_first_alert": 0.3
+    },
+    {
+     "session": "enc-test-07",
+     "tool": "py_tls_legacy",
+     "exit": 0,
+     "flows": 14,
+     "flagged": 14,
+     "caught": true,
+     "seconds_to_first_alert": 0.1
+    },
+    {
+     "session": "enc-test-07",
+     "tool": "tls_exfil_slow_py",
+     "exit": 0,
+     "flows": 28,
+     "flagged": 28,
+     "caught": true,
+     "seconds_to_first_alert": 0.1
+    },
+    {
+     "session": "enc-test-08",
+     "tool": "tls_beacon_py",
+     "exit": 0,
+     "flows": 28,
+     "flagged": 28,
+     "caught": true,
+     "seconds_to_first_alert": 3.1
+    },
+    {
+     "session": "enc-test-08",
+     "tool": "tls_beacon_curl",
+     "exit": 0,
+     "flows": 11,
+     "flagged": 0,
+     "caught": false,
+     "seconds_to_first_alert": null
+    },
+    {
+     "session": "enc-test-08",
+     "tool": "quic_beacon",
+     "exit": 0,
+     "flows": 13,
+     "flagged": 13,
+     "caught": true,
+     "seconds_to_first_alert": 0.5
+    }
+   ],
+   "runs_caught": "21/24"
+  }
+ },
+ "lab_test_shared": {
+  "false_alarms": {
+   "normal_flows": 4473,
+   "fingerprint": {
+    "flagged": 0,
+    "fpr": 0.0,
+    "ci95": [
+     0.0,
+     0.000858
+    ]
+   },
+   "beacon": {
+    "flagged": 12,
+    "fpr": 0.002683,
+    "ci95": [
+     0.001535,
+     0.004684
+    ]
+   },
+   "volume": {
+    "flagged": 3,
+    "fpr": 0.000671,
+    "ci95": [
+     0.000228,
+     0.00197
+    ]
+   },
+   "anomaly": {
+    "flagged": 12,
+    "fpr": 0.002683,
+    "ci95": [
+     0.001535,
+     0.004684
+    ]
+   },
+   "combined": {
+    "flagged": 27,
+    "fpr": 0.006036,
+    "ci95": [
+     0.004152,
+     0.008768
+    ]
+   },
+   "fingerprint_new_network": 0,
+   "fingerprint_new_client": 0
+  },
+  "detection": {
+   "tools": {
+    "https_exfil_curl": {
+     "label": "ENC_EXFIL",
+     "flows": 31,
+     "fingerprint": 0.0,
+     "beacon": 0.0968,
+     "volume": 0.8065,
+     "anomaly": 0.0,
+     "combined": 0.8065,
+     "combined_ci95": [
+      0.637194,
+      0.908131
+     ],
+     "category_of_flagged": {
+      "EXFILTRATION": 22,
+      "C2": 3
+     },
+     "category_correct": 0.88
+    },
+    "py_tls_legacy": {
+     "label": "ENC_TOOL",
+     "flows": 47,
+     "fingerprint": 1.0,
+     "beacon": 0.0,
+     "volume": 0.0,
+     "anomaly": 0.0,
+     "combined": 1.0,
+     "combined_ci95": [
+      0.92444,
+      1.0
+     ],
+     "category_of_flagged": {
+      "UNKNOWN_CLIENT": 47
+     },
+     "category_correct": 1.0
+    },
+    "quic_beacon": {
+     "label": "ENC_C2",
+     "flows": 127,
+     "fingerprint": 0.4488,
+     "beacon": 0.7953,
+     "volume": 0.0,
+     "anomaly": 0.8976,
+     "combined": 0.9921,
+     "combined_ci95": [
+      0.956745,
+      0.998609
+     ],
+     "category_of_flagged": {
+      "UNKNOWN_CLIENT": 14,
+      "C2": 101,
+      "ANOMALOUS": 11
+     },
+     "category_correct": 0.8016
+    },
+    "tls_beacon_curl": {
+     "label": "ENC_C2",
+     "flows": 35,
+     "fingerprint": 0.3714,
+     "beacon": 0.0857,
+     "volume": 0.0,
+     "anomaly": 0.0,
+     "combined": 0.4571,
+     "combined_ci95": [
+      0.304658,
+      0.618105
+     ],
+     "category_of_flagged": {
+      "UNKNOWN_CLIENT": 13,
+      "C2": 3
+     },
+     "category_correct": 0.1875
+    },
+    "tls_beacon_py": {
+     "label": "ENC_C2",
+     "flows": 62,
+     "fingerprint": 1.0,
+     "beacon": 0.2258,
+     "volume": 0.0,
+     "anomaly": 0.0,
+     "combined": 1.0,
+     "combined_ci95": [
+      0.941654,
+      1.0
+     ],
+     "category_of_flagged": {
+      "UNKNOWN_CLIENT": 48,
+      "C2": 14
+     },
+     "category_correct": 0.2258
+    },
+    "tls_exfil_slow_py": {
+     "label": "ENC_EXFIL",
+     "flows": 144,
+     "fingerprint": 1.0,
+     "beacon": 0.1528,
+     "volume": 0.0,
+     "anomaly": 0.0,
+     "combined": 1.0,
+     "combined_ci95": [
+      0.974015,
+      1.0
+     ],
+     "category_of_flagged": {
+      "UNKNOWN_CLIENT": 122,
+      "C2": 22
+     },
+     "category_correct": 0.0
+    },
+    "tls_scan_nmap": {
+     "label": "ENC_TOOL",
+     "flows": 189,
+     "fingerprint": 1.0,
+     "beacon": 0.0,
+     "volume": 0.0,
+     "anomaly": 0.0,
+     "combined": 1.0,
+     "combined_ci95": [
+      0.980079,
+      1.0
+     ],
+     "category_of_flagged": {
+      "UNKNOWN_CLIENT": 189
+     },
+     "category_correct": 1.0
+    }
+   },
+   "recall_macro_over_tools": 0.8937,
+   "recall_pooled_flows": 0.9591,
+   "recall_by_label_macro": {
+    "ENC_C2": 0.8164,
+    "ENC_EXFIL": 0.9032,
+    "ENC_TOOL": 1.0
+   },
+   "runs": [
+    {
+     "session": "enc-test-01",
+     "tool": "tls_beacon_py",
+     "exit": 0,
+     "flows": 10,
+     "flagged": 10,
+     "caught": true,
+     "seconds_to_first_alert": 0.2
+    },
+    {
+     "session": "enc-test-01",
+     "tool": "quic_beacon",
+     "exit": 0,
+     "flows": 44,
+     "flagged": 44,
+     "caught": true,
+     "seconds_to_first_alert": 0.5
+    },
+    {
+     "session": "enc-test-01",
+     "tool": "tls_beacon_curl",
+     "exit": 0,
+     "flows": 12,
+     "flagged": 0,
+     "caught": false,
+     "seconds_to_first_alert": null
+    },
+    {
+     "session": "enc-test-02",
+     "tool": "tls_scan_nmap",
+     "exit": 0,
+     "flows": 63,
+     "flagged": 63,
+     "caught": true,
+     "seconds_to_first_alert": 0.3
+    },
+    {
+     "session": "enc-test-02",
+     "tool": "https_exfil_curl",
+     "exit": 0,
+     "flows": 12,
+     "flagged": 10,
+     "caught": true,
+     "seconds_to_first_alert": 19.6
+    },
+    {
+     "session": "enc-test-02",
+     "tool": "tls_exfil_slow_py",
+     "exit": 0,
+     "flows": 60,
+     "flagged": 60,
+     "caught": true,
+     "seconds_to_first_alert": 0.1
+    },
+    {
+     "session": "enc-test-03",
+     "tool": "py_tls_legacy",
+     "exit": 0,
+     "flows": 20,
+     "flagged": 20,
+     "caught": true,
+     "seconds_to_first_alert": 0.1
+    },
+    {
+     "session": "enc-test-03",
+     "tool": "tls_beacon_curl",
+     "exit": 0,
+     "flows": 2,
+     "flagged": 2,
+     "caught": true,
+     "seconds_to_first_alert": 12.7
+    },
+    {
+     "session": "enc-test-03",
+     "tool": "tls_beacon_py",
+     "exit": 0,
+     "flows": 5,
+     "flagged": 5,
+     "caught": true,
+     "seconds_to_first_alert": 0.1
+    },
+    {
+     "session": "enc-test-04",
+     "tool": "https_exfil_curl",
+     "exit": 0,
+     "flows": 15,
+     "flagged": 13,
+     "caught": true,
+     "seconds_to_first_alert": 7.8
+    },
+    {
+     "session": "enc-test-04",
+     "tool": "quic_beacon",
+     "exit": 0,
+     "flows": 42,
+     "flagged": 42,
+     "caught": true,
+     "seconds_to_first_alert": 0.5
+    },
+    {
+     "session": "enc-test-04",
+     "tool": "tls_exfil_slow_py",
+     "exit": 0,
+     "flows": 56,
+     "flagged": 56,
+     "caught": true,
+     "seconds_to_first_alert": 0.1
+    },
+    {
+     "session": "enc-test-05",
+     "tool": "tls_scan_nmap",
+     "exit": 0,
+     "flows": 63,
+     "flagged": 63,
+     "caught": true,
+     "seconds_to_first_alert": 0.9
+    },
+    {
+     "session": "enc-test-05",
+     "tool": "py_tls_legacy",
+     "exit": 0,
+     "flows": 13,
+     "flagged": 13,
+     "caught": true,
+     "seconds_to_first_alert": 0.4
+    },
+    {
+     "session": "enc-test-05",
+     "tool": "tls_beacon_py",
+     "exit": 0,
+     "flows": 19,
+     "flagged": 19,
+     "caught": true,
+     "seconds_to_first_alert": 1.9
+    },
+    {
+     "session": "enc-test-06",
+     "tool": "https_exfil_curl",
+     "exit": 0,
+     "flows": 4,
+     "flagged": 2,
+     "caught": true,
+     "seconds_to_first_alert": 36.6
+    },
+    {
+     "session": "enc-test-06",
+     "tool": "tls_beacon_curl",
+     "exit": 0,
+     "flows": 10,
+     "flagged": 3,
+     "caught": true,
+     "seconds_to_first_alert": 118.8
+    },
+    {
+     "session": "enc-test-06",
+     "tool": "quic_beacon",
+     "exit": 0,
+     "flows": 28,
+     "flagged": 27,
+     "caught": true,
+     "seconds_to_first_alert": 1.5
+    },
+    {
+     "session": "enc-test-07",
+     "tool": "tls_scan_nmap",
+     "exit": 0,
+     "flows": 63,
+     "flagged": 63,
+     "caught": true,
+     "seconds_to_first_alert": 0.3
+    },
+    {
+     "session": "enc-test-07",
+     "tool": "py_tls_legacy",
+     "exit": 0,
+     "flows": 14,
+     "flagged": 14,
+     "caught": true,
+     "seconds_to_first_alert": 0.1
+    },
+    {
+     "session": "enc-test-07",
+     "tool": "tls_exfil_slow_py",
+     "exit": 0,
+     "flows": 28,
+     "flagged": 28,
+     "caught": true,
+     "seconds_to_first_alert": 0.1
+    },
+    {
+     "session": "enc-test-08",
+     "tool": "tls_beacon_py",
+     "exit": 0,
+     "flows": 28,
+     "flagged": 28,
+     "caught": true,
+     "seconds_to_first_alert": 3.1
+    },
+    {
+     "session": "enc-test-08",
+     "tool": "tls_beacon_curl",
+     "exit": 0,
+     "flows": 11,
+     "flagged": 11,
+     "caught": true,
+     "seconds_to_first_alert": 5.2
+    },
+    {
+     "session": "enc-test-08",
+     "tool": "quic_beacon",
+     "exit": 0,
+     "flows": 13,
+     "flagged": 13,
+     "caught": true,
+     "seconds_to_first_alert": 0.5
+    }
+   ],
+   "runs_caught": "23/24"
+  }
+ },
+ "headline": {
+  "separate/lab_test": {
+   "recall_macro": 0.8406,
+   "recall_pooled": 0.9386,
+   "fpr": 0.002906,
+   "fpr_ci95": [
+    0.001699,
+    0.004966
+   ],
+   "precision_at_1_in_1000_macro": 0.2245,
+   "precision_at_1_in_1000_pooled": 0.2443
+  },
+  "separate/ctu27": {
+   "recall_macro": 0.8406,
+   "recall_pooled": 0.9386,
+   "fpr": 0.00142,
+   "fpr_ci95": [
+    0.000747,
+    0.002696
+   ],
+   "precision_at_1_in_1000_macro": 0.3721,
+   "precision_at_1_in_1000_pooled": 0.3982
+  },
+  "separate/ctu27_warmup": {
+   "recall_macro": 0.8406,
+   "recall_pooled": 0.9386,
+   "fpr": 0.0,
+   "fpr_ci95": [
+    0.0,
+    0.000823
+   ],
+   "precision_at_1_in_1000_macro": 1.0,
+   "precision_at_1_in_1000_pooled": 1.0
+  },
+  "separate/lab_test+ctu27": {
+   "recall_macro": 0.8406,
+   "recall_pooled": 0.9386,
+   "fpr": 0.002035,
+   "fpr_ci95": [
+    0.001344,
+    0.003079
+   ],
+   "precision_at_1_in_1000_macro": 0.2925,
+   "precision_at_1_in_1000_pooled": 0.3159
+  },
+  "shared/lab_test": {
+   "recall_macro": 0.8937,
+   "recall_pooled": 0.9591,
+   "fpr": 0.006036,
+   "fpr_ci95": [
+    0.004152,
+    0.008768
+   ],
+   "precision_at_1_in_1000_macro": 0.1291,
+   "precision_at_1_in_1000_pooled": 0.1372
+  },
+  "shared/ctu27": {
+   "recall_macro": 0.8937,
+   "recall_pooled": 0.9591,
+   "fpr": 0.00142,
+   "fpr_ci95": [
+    0.000747,
+    0.002696
+   ],
+   "precision_at_1_in_1000_macro": 0.3865,
+   "precision_at_1_in_1000_pooled": 0.4034
+  },
+  "shared/ctu27_warmup": {
+   "recall_macro": 0.8937,
+   "recall_pooled": 0.9591,
+   "fpr": 0.0,
+   "fpr_ci95": [
+    0.0,
+    0.000823
+   ],
+   "precision_at_1_in_1000_macro": 1.0,
+   "precision_at_1_in_1000_pooled": 1.0
+  },
+  "shared/lab_test+ctu27": {
+   "recall_macro": 0.8937,
+   "recall_pooled": 0.9591,
+   "fpr": 0.00333,
+   "fpr_ci95": [
+    0.002406,
+    0.004606
+   ],
+   "precision_at_1_in_1000_macro": 0.2118,
+   "precision_at_1_in_1000_pooled": 0.2238
+  }
+ }
+}

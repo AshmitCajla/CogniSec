@@ -1,0 +1,116 @@
+{
+ "enc-test-01.pcap": {
+  "ours_truncated_or_split": 281,
+  "compared": 292,
+  "ja4_equal": 292,
+  "ja3_equal": 292,
+  "alpn_equal": 292,
+  "tshark_hellos": 292,
+  "tshark_not_ours": 0,
+  "examples_of_differences": []
+ },
+ "enc-test-02.pcap": {
+  "compared": 1270,
+  "ja4_equal": 1269,
+  "ja3_equal": 1269,
+  "alpn_equal": 1270,
+  "ours_truncated_or_split": 11,
+  "tshark_hellos": 1270,
+  "tshark_not_ours": 0,
+  "examples_of_differences": [
+   {
+    "ours": [
+     "t13i641100_f7b8629c9dd3_ecd0401ec68b",
+     "f6313e06fd8dd7ad11aa0aa0605b0e4a"
+    ],
+    "tshark": [
+     "t13i711100_8f28d1f76561_ecd0401ec68b",
+     "745c078278cdc062a615392c6bdf086c"
+    ]
+   }
+  ]
+ },
+ "enc-test-03.pcap": {
+  "ours_truncated_or_split": 422,
+  "compared": 454,
+  "ja4_equal": 454,
+  "ja3_equal": 454,
+  "alpn_equal": 454,
+  "tshark_hellos": 455,
+  "tshark_not_ours": 0,
+  "examples_of_differences": []
+ },
+ "enc-test-04.pcap": {
+  "compared": 622,
+  "ja4_equal": 622,
+  "ja3_equal": 622,
+  "alpn_equal": 622,
+  "ours_truncated_or_split": 7,
+  "tshark_hellos": 622,
+  "tshark_not_ours": 0,
+  "examples_of_differences": []
+ },
+ "enc-test-05.pcap": {
+  "compared": 989,
+  "ja4_equal": 988,
+  "ja3_equal": 988,
+  "alpn_equal": 989,
+  "ours_truncated_or_split": 6,
+  "tshark_hellos": 989,
+  "tshark_not_ours": 0,
+  "examples_of_differences": [
+   {
+    "ours": [
+     "t13i641100_f7b8629c9dd3_ecd0401ec68b",
+     "f6313e06fd8dd7ad11aa0aa0605b0e4a"
+    ],
+    "tshark": [
+     "t13i711100_8f28d1f76561_ecd0401ec68b",
+     "745c078278cdc062a615392c6bdf086c"
+    ]
+   }
+  ]
+ },
+ "enc-test-06.pcap": {
+  "ours_truncated_or_split": 308,
+  "compared": 296,
+  "ja4_equal": 296,
+  "ja3_equal": 296,
+  "alpn_equal": 296,
+  "not_in_tshark": 1,
+  "tshark_hellos": 296,
+  "tshark_not_ours": 0,
+  "examples_of_differences": []
+ },
+ "enc-test-07.pcap": {
+  "compared": 410,
+  "ja4_equal": 409,
+  "ja3_equal": 409,
+  "alpn_equal": 410,
+  "ours_truncated_or_split": 366,
+  "tshark_hellos": 410,
+  "tshark_not_ours": 0,
+  "examples_of_differences": [
+   {
+    "ours": [
+     "t13i641100_f7b8629c9dd3_ecd0401ec68b",
+     "f6313e06fd8dd7ad11aa0aa0605b0e4a"
+    ],
+    "tshark": [
+     "t13i711100_8f28d1f76561_ecd0401ec68b",
+     "745c078278cdc062a615392c6bdf086c"
+    ]
+   }
+  ]
+ },
+ "enc-test-08.pcap": {
+  "ours_truncated_or_split": 449,
+  "compared": 550,
+  "ja4_equal": 550,
+  "ja3_equal": 550,
+  "alpn_equal": 550,
+  "tshark_hellos": 550,
+  "tshark_not_ours": 0,
+  "examples_of_differences": []
+ }
+}

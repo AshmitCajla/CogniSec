@@ -1,0 +1,116 @@
+{
+  "reference": "TShark (Wireshark) 4.4.19",
+  "comparison_unit": "Complete ClientHellos identified by both parsers by TCP four-tuple within capture",
+  "scope": "Eight normal lab development captures, CTU-Normal-20, and CTU-Normal-27",
+  "totals": {
+    "compared": 14102,
+    "ja4_equal": 14102,
+    "ja3_equal": 14102,
+    "alpn_equal": 14102,
+    "ours_truncated_or_split": 2223,
+    "tshark_hellos": 14116,
+    "tshark_not_ours": 13
+  },
+  "captures": {
+    "2017-04-30_win-normal.pcap": {
+      "compared": 2427,
+      "ja4_equal": 2427,
+      "ja3_equal": 2427,
+      "alpn_equal": 2427,
+      "ours_truncated_or_split": 6,
+      "tshark_hellos": 2429,
+      "tshark_not_ours": 2,
+      "examples_of_differences": []
+    },
+    "2017_04_30-normal.pcap": {
+      "compared": 6338,
+      "ja4_equal": 6338,
+      "ja3_equal": 6338,
+      "alpn_equal": 6338,
+      "ours_truncated_or_split": 12,
+      "tshark_hellos": 6349,
+      "tshark_not_ours": 11,
+      "examples_of_differences": []
+    },
+    "enc-cal-01.pcap": {
+      "compared": 401,
+      "ja4_equal": 401,
+      "ja3_equal": 401,
+      "alpn_equal": 401,
+      "ours_truncated_or_split": 405,
+      "tshark_hellos": 401,
+      "tshark_not_ours": 0,
+      "examples_of_differences": []
+    },
+    "enc-cal-02.pcap": {
+      "compared": 887,
+      "ja4_equal": 887,
+      "ja3_equal": 887,
+      "alpn_equal": 887,
+      "ours_truncated_or_split": 6,
+      "tshark_hellos": 887,
+      "tshark_not_ours": 0,
+      "examples_of_differences": []
+    },
+    "enc-train-01.pcap": {
+      "compared": 718,
+      "ja4_equal": 718,
+      "ja3_equal": 718,
+      "alpn_equal": 718,
+      "ours_truncated_or_split": 2,
+      "tshark_hellos": 718,
+      "tshark_not_ours": 0,
+      "examples_of_differences": []
+    },
+    "enc-train-02.pcap": {
+      "compared": 406,
+      "ja4_equal": 406,
+      "ja3_equal": 406,
+      "alpn_equal": 406,
+      "ours_truncated_or_split": 371,
+      "tshark_hellos": 407,
+      "tshark_not_ours": 0,
+      "examples_of_differences": []
+    },
+    "enc-train-03.pcap": {
+      "compared": 659,
+      "ja4_equal": 659,
+      "ja3_equal": 659,
+      "alpn_equal": 659,
+      "ours_truncated_or_split": 606,
+      "tshark_hellos": 659,
+      "tshark_not_ours": 0,
+      "examples_of_differences": []
+    },
+    "enc-train-04.pcap": {
+      "compared": 1511,
+      "ja4_equal": 1511,
+      "ja3_equal": 1511,
+      "alpn_equal": 1511,
+      "ours_truncated_or_split": 7,
+      "tshark_hellos": 1511,
+      "tshark_not_ours": 0,
+      "examples_of_differences": []
+    },
+    "enc-train-05.pcap": {
+      "ours_truncated_or_split": 533,
+      "compared": 504,
+      "ja4_equal": 504,
+      "ja3_equal": 504,
+      "alpn_equal": 504,
+      "tshark_hellos": 504,
+      "tshark_not_ours": 0,
+      "examples_of_differences": []
+    },
+    "enc-train-06.pcap": {
+      "compared": 251,
+      "ja4_equal": 251,
+      "ja3_equal": 251,
+      "alpn_equal": 251,
+      "ours_truncated_or_split": 275,
+      "tshark_hellos": 251,
+      "tshark_not_ours": 0,
+      "examples_of_differences": []
+    }
+  }
+}
