@@ -316,6 +316,10 @@ and one CTU host cannot stand for other networks. Beacons with more than about 2
    flows (6 beacon, 2 anomaly model) and 0 of 2,428 CTU-Normal-20 flows were flagged. The 6 beacon
    alarms are one normal user who reached one server 12 times at fairly regular gaps. **No constant was
    changed**; a stricter beacon rule would have been tuned to this sample.
+4. **Before any trial or test session existed:** Docker Desktop hung (from about 16:38 IST on 3 December)
+   and was restarted. The first trial run failed at `docker build`, before any packet was recorded. The
+   image was rebuilt from this branch after the restart and its `generate.py` was checked to be identical
+   to the committed file. No recorded session was affected.
 
 ## Requirements before the AI may block by itself
 
