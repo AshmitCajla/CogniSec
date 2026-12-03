@@ -29,7 +29,13 @@ for c in docker kind kubectl helm; do command -v $c >/dev/null || { echo "BLOCKE
 kind get clusters 2>/dev/null | grep -qx "$CLUSTER" || kind create cluster --name "$CLUSTER" --wait 180s || exit 3
 if [ "$IMAGE" = cognisecure/ngfw:k8s-smoke ]; then docker build -q -t "$IMAGE" . >/dev/null || exit 1; fi
 docker image inspect "$REDIS_IMAGE" >/dev/null 2>&1 || docker pull -q "$REDIS_IMAGE" >/dev/null
-kind load docker-image --name "$CLUSTER" "$IMAGE" "$REDIS_IMAGE" >/dev/null || exit 1
+# kind's loader can fail with Docker Desktop's containerd image store ("content digest ... not found");
+# then the image is streamed straight into the node's containerd instead.
+for img in "$IMAGE" "$REDIS_IMAGE"; do
+  kind load docker-image --name "$CLUSTER" "$img" >/dev/null 2>&1 ||
+    docker save --platform "linux/$(docker version -f '{{.Server.Arch}}')" "$img" |
+      docker exec -i "$CLUSTER-control-plane" ctr -n k8s.io images import --all-platforms - >/dev/null || exit 1
+done
 
 # Secrets are random for this run and go only into the cluster
 "${KC[@]}" create namespace $NS --dry-run=client -o yaml | "${KC[@]}" apply -f - >/dev/null
