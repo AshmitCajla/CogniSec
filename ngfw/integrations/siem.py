@@ -78,6 +78,15 @@ def _json(ev) -> str:
     return json.dumps(ev, default=str, separators=(",", ":"))
 
 
+class PartialDelivery(Exception):
+    """Some events of a batch were accepted. ``retry`` holds those worth sending again (the server was
+    busy or failing); the rest were refused for good and must not be sent twice."""
+
+    def __init__(self, message: str, delivered: int, refused: int, retry: list[dict]):
+        super().__init__(message)
+        self.delivered, self.refused, self.retry = delivered, refused, retry
+
+
 class Connector:
     name = ""
 
@@ -140,14 +149,31 @@ class Elastic(Connector):
         self.index = env.get("ELASTIC_INDEX") or index or "cognisecure-events"
         self.key = env.get("ELASTIC_API_KEY")
 
-    @staticmethod
-    def document(ev: dict) -> dict:
+    # Event types share field names with different shapes (``playbook`` is a name in one event and an
+    # object in another), so copying every field would break Elasticsearch's dynamic mapping. The whole
+    # event goes in ECS ``event.original``; these fields are copied with one fixed type each.
+    TEXT = ("type", "label", "severity", "action", "rationale", "detector", "enforcement", "rule_id", "flow_id",
+            "approval_id", "playbook", "by", "user", "proto", "status", "outcome", "reason", "zone", "category")
+    NUMBER = ("threat_score", "confidence", "src_port", "dst_port", "bytes", "packets")
+
+    @classmethod
+    def document(cls, ev: dict) -> dict:
         kind = kind_of(ev)
+        fields = {"kind": kind}
+        for k in cls.TEXT:
+            v = ev.get(k)
+            if isinstance(v, (str, int, float)) and not isinstance(v, bool):
+                fields[k] = str(v)
+        for k in cls.NUMBER:
+            v = ev.get(k)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                fields[k] = float(v)
         doc = {"@timestamp": _iso(ev.get("ts")), "message": ev.get("rationale") or ev.get("action") or ev.get("label"),
                "event": {"kind": "alert" if kind == "alert" else "event", "module": "cognisecure",
-                         "dataset": f"cognisecure.{kind}", "action": ev.get("action"), "severity_label": ev.get("severity")},
+                         "dataset": f"cognisecure.{kind}", "action": ev.get("action"), "severity_label": ev.get("severity"),
+                         "original": _json(ev)},
                "observer": {"vendor": "CogniSecure", "product": "NGFW", "type": "firewall"},
-               "cognisecure": json.loads(_json(ev))}
+               "cognisecure": fields}
         if ev.get("src_ip"):
             doc["source"] = {"ip": ev["src_ip"]}
         if ev.get("dst_ip"):
@@ -167,10 +193,15 @@ class Elastic(Connector):
         reply = json.loads(_post(self.url, ("\n".join(lines) + "\n").encode(), h,
                                  content_type="application/x-ndjson", context=self.context) or b"{}")
         if reply.get("errors"):
-            bad = [i for i in reply.get("items", []) if next(iter(i.values()), {}).get("error")]
-            first = next(iter(bad[0].values()))["error"] if bad else {}
-            raise RuntimeError(f"Elasticsearch refused {len(bad)} of {len(events)} events: "
-                               f"{first.get('type')}: {first.get('reason')}")
+            results = [next(iter(i.values()), {}) for i in reply.get("items", [])]
+            if len(results) != len(events):
+                raise RuntimeError(f"Elasticsearch reported errors for a batch of {len(events)} events")
+            bad = [(ev, r) for ev, r in zip(events, results) if r.get("error")]
+            retry = [ev for ev, r in bad if int(r.get("status") or 0) == 429 or int(r.get("status") or 0) >= 500]
+            first = bad[0][1]["error"] if bad else {}
+            raise PartialDelivery(f"Elasticsearch refused {len(bad)} of {len(events)} events: "
+                                  f"{first.get('type')}: {first.get('reason')}",
+                                  len(events) - len(bad), len(bad) - len(retry), retry)
 
 
 class Sentinel(Connector):
@@ -304,7 +335,8 @@ class SiemForwarder:
         return self.dropped + sum(c.errors for c in self.connectors)
 
     def status(self) -> dict:
-        return {"enabled": self.enabled, "sent": self.sent, "errors": self.errors, "queued": self.q.qsize(),
+        # "queued" counts every event not yet tried, including a batch being sent right now
+        return {"enabled": self.enabled, "sent": self.sent, "errors": self.errors, "queued": self.q.unfinished_tasks,
                 "dropped": self.dropped, "connectors": {c.name: c.status() for c in self.connectors}}
 
     def send(self, event: dict) -> None:
@@ -345,6 +377,20 @@ class SiemForwarder:
                 c.sent += len(batch)
                 c.last_success, c.last_error = time.time(), None
                 return
+            except PartialDelivery as e:    # never resend what was accepted or refused for good
+                c.sent += e.delivered
+                c.errors += e.refused
+                if e.delivered:
+                    c.last_success = time.time()
+                c.last_error = f"PartialDelivery: {str(e)[:300]}"
+                log.warning("%s: %s", c.name, c.last_error)
+                batch = e.retry
+                if not batch:
+                    return
+                if attempt == 2:
+                    c.errors += len(batch)
+                else:
+                    time.sleep(2)
             except Exception as e:      # one retry, then count the batch as lost; detection carries on
                 msg = getattr(e, "reason", None) or str(e)
                 c.last_error = f"{type(e).__name__}: {str(msg)[:300]}"

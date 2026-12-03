@@ -115,7 +115,34 @@ def test_elastic_partial_failure_is_reported(server, monkeypatch):
     f.send(ALERT)
     f.send(AUDIT)
     assert f.flush(10)
-    assert "mapper_parsing_exception" in f.status()["connectors"]["elastic"]["last_error"]
+    st = f.status()["connectors"]["elastic"]
+    assert "mapper_parsing_exception" in st["last_error"]
+    assert st["sent"] == 1 and st["errors"] == 1 and len(srv.got) == 1      # nothing is sent twice
+
+
+def test_elastic_retries_only_the_events_the_server_was_too_busy_for(server, monkeypatch):
+    srv, url = server
+    monkeypatch.setattr(siem.time, "sleep", lambda s: None)
+    answers = iter([(200, {"errors": True, "items": [{"create": {"status": 201}}, {"create": {
+                        "status": 429, "error": {"type": "es_rejected_execution_exception", "reason": "busy"}}}]}),
+                    (200, {"errors": False, "items": [{"create": {"status": 201}}]})])
+    srv.answer = lambda p, b: next(answers)
+    f = siem.SiemForwarder({"ELASTIC_URL": url})
+    f.send(ALERT)
+    f.send(AUDIT)
+    assert f.flush(10)
+    st = f.status()["connectors"]["elastic"]
+    assert st["sent"] == 2 and st["errors"] == 0 and len(srv.got) == 2
+    assert len(srv.got[1]["body"].decode().splitlines()) == 2       # only the refused event went again
+
+
+def test_elastic_documents_keep_one_type_per_field():
+    """A real Elasticsearch refused events whose fields changed shape (playbook as a name, then an object)."""
+    a = siem.Elastic.document({**ALERT, "playbook": "PB-02"})
+    b = siem.Elastic.document({**AUDIT, "playbook": {"id": "PB-02", "steps": [{"ms": 3}]}, "threat_score": 0.9})
+    assert a["cognisecure"]["playbook"] == "PB-02" and "playbook" not in b["cognisecure"]
+    assert b["cognisecure"]["threat_score"] == 0.9 and '"steps"' in b["event"]["original"]
+    assert all(not isinstance(v, (dict, list)) for d in (a, b) for v in d["cognisecure"].values())
 
 
 def test_sentinel_logs_ingestion_api(server):

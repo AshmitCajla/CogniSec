@@ -153,7 +153,7 @@ after editing it.
 | `SPLUNK_HEC_TOKEN` | none | HEC token. Keep it in the secrets file, not in a compose file |
 | `SPLUNK_HEC_INDEX` | the token's default | Splunk index |
 | `SPLUNK_SOURCETYPE` | cognisecure:ngfw | Splunk source type |
-| `ELASTIC_URL` | none | Elasticsearch address, for example `https://elk:9200`. Uses the `_bulk` API. An older `.../<index>/_doc` address still works |
+| `ELASTIC_URL` | none | Elasticsearch address, for example `https://elk:9200`. Uses the `_bulk` API. An older `.../<index>/_doc` address still works. The full event is in `event.original`; selected fields are under `cognisecure.*` |
 | `ELASTIC_API_KEY` | none | Encoded API key. Give it only `create_doc`, `create_index` and `auto_configure` on `cognisecure-*` |
 | `ELASTIC_INDEX` | cognisecure-events | Index or data stream. Fields follow the Elastic Common Schema where one exists |
 | `SENTINEL_DCE_URL` | none | Microsoft Sentinel through the Azure Monitor Logs Ingestion API: the data collection endpoint, for example `https://<name>.<region>.ingest.monitor.azure.com`. Not tested against Azure; see [PROPOSAL_PLATFORM.md](PROPOSAL_PLATFORM.md) |
@@ -165,7 +165,7 @@ after editing it.
 | `AZURE_AUTHORITY_HOST` | https://login.microsoftonline.com | Sign-in authority. Change it only for a national cloud |
 | `SENTINEL_WORKSPACE_ID` | none | Legacy: Log Analytics HTTP Data Collector API, which Microsoft retired. Used only when `SENTINEL_DCE_URL` is not set |
 | `SENTINEL_SHARED_KEY` | none | Legacy workspace key, with `SENTINEL_WORKSPACE_ID` |
-| `SIEM_CA_FILE` | none | Extra certificate authority (PEM) for SIEM connections, for a private CA. Certificates are still checked, and redirects are refused |
+| `SIEM_CA_FILE` | none | Extra certificate authority (PEM) for SIEM connections, for a private CA. Certificates are still checked, and redirects are refused. Checks are strict (RFC 5280): the CA needs a key-usage extension and the server certificate key identifiers. The CA that Elasticsearch 8 generates for itself fails this; use a proper CA (see `scripts/siem_lab.sh`) |
 | `ALERT_WEBHOOK_URL` | none | Receives high and critical events |
 | `INTEL_STATIC` | none | JSON file of known-bad addresses |
 | `TAXII_URL` | none | TAXII server (also install `taxii2-client`, which the image does not include) |

@@ -120,6 +120,8 @@ async def _lifespan(_app):
         state["sim"].stop()
     if "ngfw" in state and state["store"] is not None:
         state["store"].hset("ueba", "snapshot", state["ngfw"].ueba.snapshot())
+    if "ngfw" in state and not state["ngfw"].siem.flush(10):     # the last alerts and audit events of a run
+        log.warning("SIEM: some events were not delivered before shutdown")
     # Kernel rules are left in place on purpose: a restart must not open the firewall.
 
 

@@ -52,13 +52,28 @@ for t in "${targets[@]}"; do
   elastic)
     pass="$(rand)"
     docker rm -f cs-siem-es >/dev/null 2>&1 || true
+    # Elasticsearch's own generated CA has no keyUsage extension, which Python 3.13+ rejects (strict
+    # RFC 5280 checks, kept on in CogniSecure). So the lab makes a proper CA and server certificate.
+    mkdir -p "$WORK/certs"; chmod 755 "$WORK/certs"
+    openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=CogniSecure SIEM lab CA" \
+      -keyout "$WORK/certs/ca.key" -out "$WORK/certs/ca.crt" \
+      -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" -addext "subjectKeyIdentifier=hash" 2>/dev/null
+    openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout "$WORK/certs/es.key" -out "$WORK/certs/es.csr" 2>/dev/null
+    printf 'basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,IP:127.0.0.1\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n' > "$WORK/certs/ext"
+    openssl x509 -req -in "$WORK/certs/es.csr" -CA "$WORK/certs/ca.crt" -CAkey "$WORK/certs/ca.key" -CAcreateserial \
+      -days 2 -extfile "$WORK/certs/ext" -out "$WORK/certs/es.crt" 2>/dev/null
+    rm -f "$WORK/certs/ca.key"; chmod 644 "$WORK/certs/es.key"     # readable by the container's user; folder is private
+    cp "$WORK/certs/ca.crt" "$WORK/es-ca.crt"
+    docker rm -f cs-siem-es >/dev/null 2>&1 || true
     echo "== starting Elasticsearch ($ES_IMAGE) with security on"
     docker run -d --name cs-siem-es -p 127.0.0.1:9200:9200 -e discovery.type=single-node \
+      -v "$WORK/certs:/usr/share/elasticsearch/config/lab-certs:ro" \
+      -e xpack.security.enabled=true -e xpack.security.http.ssl.enabled=true \
+      -e xpack.security.http.ssl.key=lab-certs/es.key -e xpack.security.http.ssl.certificate=lab-certs/es.crt \
+      -e xpack.security.http.ssl.certificate_authorities=lab-certs/ca.crt \
       -e ELASTIC_PASSWORD="$pass" -e ES_JAVA_OPTS="-Xms1g -Xmx1g" "$ES_IMAGE" >/dev/null
     for _ in $(seq 1 90); do
-      docker exec cs-siem-es test -f /usr/share/elasticsearch/config/certs/http_ca.crt 2>/dev/null && \
-        docker cp cs-siem-es:/usr/share/elasticsearch/config/certs/http_ca.crt "$WORK/es-ca.crt" 2>/dev/null && \
-        curl -fsS --cacert "$WORK/es-ca.crt" -u "elastic:$pass" https://localhost:9200/_cluster/health >/dev/null 2>&1 && break
+      curl -fsS --cacert "$WORK/es-ca.crt" -u "elastic:$pass" https://localhost:9200/_cluster/health >/dev/null 2>&1 && break
       sleep 3
     done
     # an API key that may only write and read CogniSecure's indices

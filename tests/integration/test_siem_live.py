@@ -127,7 +127,7 @@ def test_elasticsearch_receives_alerts_and_audit_events(tmp_path):
     m = run_product(tmp_path, env)
     st = m["status"]["connectors"]["elastic"]
     assert st["errors"] == 0 and st["sent"] >= 2, st
-    ctx = ssl.create_default_context(cafile=env["SIEM_CA_FILE"])
+    ctx = ssl.create_default_context(cafile=env["SIEM_CA_FILE"])       # strict checks, as the product uses
     index = env.get("ELASTIC_INDEX", "cognisecure-events")
 
     def search(query):
@@ -141,6 +141,6 @@ def test_elasticsearch_receives_alerts_and_audit_events(tmp_path):
     assert alerts and alerts[0]["threat"]["indicator"]["type"] == "PORTSCAN", alerts
     assert alerts[0]["destination"]["ip"] == "10.20.0.1" and alerts[0]["@timestamp"].endswith("Z")
     audit = poll(lambda: search({"bool": {"filter": [{"term": {"event.dataset": "cognisecure.audit"}},
-                                                      {"match_phrase": {"cognisecure.after.reason": f"siem live test {m['run']}"}}]}}), 60)
+                                                      {"match_phrase": {"event.original": f"siem live test {m['run']}"}}]}}), 60)
     assert audit and audit[0]["user"]["name"] == "boss", audit
     print(f"ELASTICSEARCH: {len(alerts)} alerts from {m['scanner']} and {len(audit)} audit events for run {m['run']} found")
