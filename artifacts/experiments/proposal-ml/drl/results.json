@@ -1,0 +1,1428 @@
+{
+ "dataset_id": "399c35543128",
+ "detector": {
+  "version": "2fff253d71c0",
+  "threshold": 0.9201192511409534
+ },
+ "episodes": {
+  "train": {
+   "attacker": 172,
+   "normal": 306,
+   "shared": 0
+  },
+  "test_r4": {
+   "attacker": 140,
+   "normal": 212,
+   "shared": 0
+  },
+  "ctu_normal_27": {
+   "attacker": 0,
+   "normal": 5,
+   "shared": 0
+  }
+ },
+ "max_flows_per_episode": 300,
+ "train_episodes_sampled": 6000,
+ "reward_model": {
+  "missed_attack": -10.0,
+  "monitored_attack": -4.0,
+  "rate_limited_attack": -2.0,
+  "rate_limited_volumetric": 2.0,
+  "blocked_attack": 6.0,
+  "prevented_future": 1.5,
+  "allowed_benign": 1.0,
+  "monitored_benign": 0.6,
+  "rate_limited_benign": -3.0,
+  "blocked_benign": -12.0,
+  "blocked_future_benign": -2.0
+ },
+ "criticality": 0.4,
+ "plan": "A deep-reinforcement-learning firewall policy, trained offline on recorded sessions and compared with the\ngateway's fixed policy on held-out sessions (docs/PROPOSAL_ML_RESULTS.md). Advisory only: nothing here is\nloaded by the gateway.\n\n    python -m scripts.proposal_ml_drl --data DATASET_DIR --model artifacts/flow_model         --out artifacts/experiments/proposal-ml/drl\n\nEpisodes. One episode is the flows of one source address in one recorded session and one view, in the\norder they were captured (at most the first 300). Each flow carries what the gateway would see: the\nshipped flow model's class probabilities and calibrated attack score. Labels come from the session\nmanifests (who sent the traffic), as in every round.\n\n* Training episodes: the ``select`` and ``calibrate`` sessions (the shipped model was not trained on them).\n* Held-out episodes: the ten round 4 test sessions (r4test-*, eight tools never used in any training)\n  and CTU-Normal-27 (real normal traffic). Used once, after training.\n* Views: ``normal`` (each attacker has its own address) and ``mixed`` (the attacker shares a normal\n  user's address, so blocking the source also blocks the user).\n\nThe agent is the project's double DQN (``ngfw/rl/agent.py``) with its reward model unchanged, trained by\nreplaying the recorded episodes (seeds 0, 1, 2). Replay cannot show how an attacker would react to being\nblocked or rate-limited; that is a limit of offline training on recordings.\n\nPolicies compared on the same held-out episodes:\n* fixed: the gateway's threshold policy (``FlowPipeline._policy_action`` without an agent)\n* block after k alerts, k = 1, 3, 5 (simple baselines, fixed in advance)\n* DQN, and DQN with the gateway's guard-rail (never block a flow the detector calls benign)\n",
+ "policies": {
+  "fixed_gateway_policy": {
+   "test_r4": {
+    "normal": {
+     "episodes": 176,
+     "reward_per_episode": 82.48977272727272,
+     "attacker": {
+      "sources": 70,
+      "blocked": 58,
+      "blocked_share": 0.8285714285714286,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 7.0,
+      "attack_flows_let_through": 643
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 16,
+      "normal_flows_lost_to_blocks": 2250,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "mixed": {
+     "episodes": 176,
+     "reward_per_episode": 55.37045454545455,
+     "attacker": {
+      "sources": 70,
+      "blocked": 55,
+      "blocked_share": 0.7857142857142857,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 16.0,
+      "attack_flows_let_through": 822
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 21,
+      "normal_flows_lost_to_blocks": 2887,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 352,
+     "reward_per_episode": 68.93011363636364,
+     "attacker": {
+      "sources": 140,
+      "blocked": 113,
+      "blocked_share": 0.8071428571428572,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 7.799999999999997,
+      "attack_flows_let_through": 1465
+     },
+     "normal": {
+      "sources": 212,
+      "blocked": 37,
+      "normal_flows_lost_to_blocks": 5137,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   },
+   "ctu_normal_27": {
+    "normal": {
+     "episodes": 5,
+     "reward_per_episode": 76.44,
+     "normal": {
+      "sources": 5,
+      "blocked": 1,
+      "normal_flows_lost_to_blocks": 2,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 5,
+     "reward_per_episode": 76.44,
+     "normal": {
+      "sources": 5,
+      "blocked": 1,
+      "normal_flows_lost_to_blocks": 2,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   },
+   "train": {
+    "normal": {
+     "episodes": 239,
+     "reward_per_episode": 74.97405857740586,
+     "attacker": {
+      "sources": 86,
+      "blocked": 78,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 2.299999999999997,
+      "attack_flows_let_through": 1233
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 24,
+      "normal_flows_lost_to_blocks": 3154,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "mixed": {
+     "episodes": 239,
+     "reward_per_episode": 63.93305439330543,
+     "attacker": {
+      "sources": 86,
+      "blocked": 78,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 5.8999999999999915,
+      "attack_flows_let_through": 1323
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 30,
+      "normal_flows_lost_to_blocks": 3539,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 478,
+     "reward_per_episode": 69.45355648535565,
+     "attacker": {
+      "sources": 172,
+      "blocked": 156,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 4.5,
+      "attack_flows_let_through": 2556
+     },
+     "normal": {
+      "sources": 306,
+      "blocked": 54,
+      "normal_flows_lost_to_blocks": 6693,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   }
+  },
+  "block_after_1_alerts": {
+   "test_r4": {
+    "normal": {
+     "episodes": 176,
+     "reward_per_episode": 82.48977272727272,
+     "attacker": {
+      "sources": 70,
+      "blocked": 58,
+      "blocked_share": 0.8285714285714286,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 7.0,
+      "attack_flows_let_through": 643
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 16,
+      "normal_flows_lost_to_blocks": 2250,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "mixed": {
+     "episodes": 176,
+     "reward_per_episode": 55.37045454545455,
+     "attacker": {
+      "sources": 70,
+      "blocked": 55,
+      "blocked_share": 0.7857142857142857,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 16.0,
+      "attack_flows_let_through": 822
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 21,
+      "normal_flows_lost_to_blocks": 2887,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 352,
+     "reward_per_episode": 68.93011363636364,
+     "attacker": {
+      "sources": 140,
+      "blocked": 113,
+      "blocked_share": 0.8071428571428572,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 7.799999999999997,
+      "attack_flows_let_through": 1465
+     },
+     "normal": {
+      "sources": 212,
+      "blocked": 37,
+      "normal_flows_lost_to_blocks": 5137,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   },
+   "ctu_normal_27": {
+    "normal": {
+     "episodes": 5,
+     "reward_per_episode": 76.44,
+     "normal": {
+      "sources": 5,
+      "blocked": 1,
+      "normal_flows_lost_to_blocks": 2,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 5,
+     "reward_per_episode": 76.44,
+     "normal": {
+      "sources": 5,
+      "blocked": 1,
+      "normal_flows_lost_to_blocks": 2,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   },
+   "train": {
+    "normal": {
+     "episodes": 239,
+     "reward_per_episode": 74.97405857740586,
+     "attacker": {
+      "sources": 86,
+      "blocked": 78,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 2.299999999999997,
+      "attack_flows_let_through": 1233
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 24,
+      "normal_flows_lost_to_blocks": 3154,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "mixed": {
+     "episodes": 239,
+     "reward_per_episode": 63.93305439330543,
+     "attacker": {
+      "sources": 86,
+      "blocked": 78,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 5.8999999999999915,
+      "attack_flows_let_through": 1323
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 30,
+      "normal_flows_lost_to_blocks": 3539,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 478,
+     "reward_per_episode": 69.45355648535565,
+     "attacker": {
+      "sources": 172,
+      "blocked": 156,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 4.5,
+      "attack_flows_let_through": 2556
+     },
+     "normal": {
+      "sources": 306,
+      "blocked": 54,
+      "normal_flows_lost_to_blocks": 6693,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   }
+  },
+  "block_after_3_alerts": {
+   "test_r4": {
+    "normal": {
+     "episodes": 176,
+     "reward_per_episode": 110.09375,
+     "attacker": {
+      "sources": 70,
+      "blocked": 50,
+      "blocked_share": 0.7142857142857143,
+      "flows_to_block_median": 2.0,
+      "flows_to_block_p90": 8.100000000000001,
+      "attack_flows_let_through": 778
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 0,
+      "normal_flows_lost_to_blocks": 0,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "mixed": {
+     "episodes": 176,
+     "reward_per_episode": 90.38295454545454,
+     "attacker": {
+      "sources": 70,
+      "blocked": 50,
+      "blocked_share": 0.7142857142857143,
+      "flows_to_block_median": 2.0,
+      "flows_to_block_p90": 20.0,
+      "attack_flows_let_through": 961
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 2,
+      "normal_flows_lost_to_blocks": 201,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 352,
+     "reward_per_episode": 100.23835227272728,
+     "attacker": {
+      "sources": 140,
+      "blocked": 100,
+      "blocked_share": 0.7142857142857143,
+      "flows_to_block_median": 2.0,
+      "flows_to_block_p90": 11.100000000000009,
+      "attack_flows_let_through": 1739
+     },
+     "normal": {
+      "sources": 212,
+      "blocked": 2,
+      "normal_flows_lost_to_blocks": 201,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   },
+   "ctu_normal_27": {
+    "normal": {
+     "episodes": 5,
+     "reward_per_episode": 80.6,
+     "normal": {
+      "sources": 5,
+      "blocked": 0,
+      "normal_flows_lost_to_blocks": 0,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 5,
+     "reward_per_episode": 80.6,
+     "normal": {
+      "sources": 5,
+      "blocked": 0,
+      "normal_flows_lost_to_blocks": 0,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   },
+   "train": {
+    "normal": {
+     "episodes": 239,
+     "reward_per_episode": 102.88493723849372,
+     "attacker": {
+      "sources": 86,
+      "blocked": 78,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 2.0,
+      "flows_to_block_p90": 10.799999999999983,
+      "attack_flows_let_through": 1436
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 0,
+      "normal_flows_lost_to_blocks": 0,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "mixed": {
+     "episodes": 239,
+     "reward_per_episode": 92.03849372384937,
+     "attacker": {
+      "sources": 86,
+      "blocked": 78,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 2.0,
+      "flows_to_block_p90": 21.499999999999986,
+      "attack_flows_let_through": 1599
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 1,
+      "normal_flows_lost_to_blocks": 17,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 478,
+     "reward_per_episode": 97.46171548117154,
+     "attacker": {
+      "sources": 172,
+      "blocked": 156,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 2.0,
+      "flows_to_block_p90": 17.5,
+      "attack_flows_let_through": 3035
+     },
+     "normal": {
+      "sources": 306,
+      "blocked": 1,
+      "normal_flows_lost_to_blocks": 17,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   }
+  },
+  "block_after_5_alerts": {
+   "test_r4": {
+    "normal": {
+     "episodes": 176,
+     "reward_per_episode": 101.11079545454545,
+     "attacker": {
+      "sources": 70,
+      "blocked": 50,
+      "blocked_share": 0.7142857142857143,
+      "flows_to_block_median": 4.0,
+      "flows_to_block_p90": 10.100000000000001,
+      "attack_flows_let_through": 880
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 0,
+      "normal_flows_lost_to_blocks": 0,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "mixed": {
+     "episodes": 176,
+     "reward_per_episode": 83.26534090909091,
+     "attacker": {
+      "sources": 70,
+      "blocked": 50,
+      "blocked_share": 0.7142857142857143,
+      "flows_to_block_median": 4.0,
+      "flows_to_block_p90": 22.0,
+      "attack_flows_let_through": 1066
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 1,
+      "normal_flows_lost_to_blocks": 81,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 352,
+     "reward_per_episode": 92.18806818181818,
+     "attacker": {
+      "sources": 140,
+      "blocked": 100,
+      "blocked_share": 0.7142857142857143,
+      "flows_to_block_median": 4.0,
+      "flows_to_block_p90": 13.100000000000009,
+      "attack_flows_let_through": 1946
+     },
+     "normal": {
+      "sources": 212,
+      "blocked": 1,
+      "normal_flows_lost_to_blocks": 81,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   },
+   "ctu_normal_27": {
+    "normal": {
+     "episodes": 5,
+     "reward_per_episode": 80.6,
+     "normal": {
+      "sources": 5,
+      "blocked": 0,
+      "normal_flows_lost_to_blocks": 0,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 5,
+     "reward_per_episode": 80.6,
+     "normal": {
+      "sources": 5,
+      "blocked": 0,
+      "normal_flows_lost_to_blocks": 0,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   },
+   "train": {
+    "normal": {
+     "episodes": 239,
+     "reward_per_episode": 92.57322175732217,
+     "attacker": {
+      "sources": 86,
+      "blocked": 78,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 4.0,
+      "flows_to_block_p90": 12.799999999999983,
+      "attack_flows_let_through": 1595
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 0,
+      "normal_flows_lost_to_blocks": 0,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "mixed": {
+     "episodes": 239,
+     "reward_per_episode": 81.35355648535565,
+     "attacker": {
+      "sources": 86,
+      "blocked": 78,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 4.0,
+      "flows_to_block_p90": 24.699999999999974,
+      "attack_flows_let_through": 1768
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 0,
+      "normal_flows_lost_to_blocks": 0,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 478,
+     "reward_per_episode": 86.9633891213389,
+     "attacker": {
+      "sources": 172,
+      "blocked": 156,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 4.0,
+      "flows_to_block_p90": 19.5,
+      "attack_flows_let_through": 3363
+     },
+     "normal": {
+      "sources": 306,
+      "blocked": 0,
+      "normal_flows_lost_to_blocks": 0,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   }
+  },
+  "dqn_seed0": {
+   "test_r4": {
+    "normal": {
+     "episodes": 176,
+     "reward_per_episode": 110.22670454545454,
+     "attacker": {
+      "sources": 70,
+      "blocked": 50,
+      "blocked_share": 0.7142857142857143,
+      "flows_to_block_median": 1.0,
+      "flows_to_block_p90": 7.0,
+      "attack_flows_let_through": 692
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 15,
+      "normal_flows_lost_to_blocks": 2002,
+      "rate_limited_normal_flows": 241
+     }
+    },
+    "mixed": {
+     "episodes": 176,
+     "reward_per_episode": 64.85909090909091,
+     "attacker": {
+      "sources": 70,
+      "blocked": 55,
+      "blocked_share": 0.7857142857142857,
+      "flows_to_block_median": 1.0,
+      "flows_to_block_p90": 8.600000000000001,
+      "attack_flows_let_through": 792
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 19,
+      "normal_flows_lost_to_blocks": 2566,
+      "rate_limited_normal_flows": 245
+     }
+    },
+    "all": {
+     "episodes": 352,
+     "reward_per_episode": 87.54289772727273,
+     "attacker": {
+      "sources": 140,
+      "blocked": 105,
+      "blocked_share": 0.75,
+      "flows_to_block_median": 1.0,
+      "flows_to_block_p90": 7.6000000000000085,
+      "attack_flows_let_through": 1484
+     },
+     "normal": {
+      "sources": 212,
+      "blocked": 34,
+      "normal_flows_lost_to_blocks": 4568,
+      "rate_limited_normal_flows": 486
+     }
+    }
+   },
+   "ctu_normal_27": {
+    "normal": {
+     "episodes": 5,
+     "reward_per_episode": -68.16,
+     "normal": {
+      "sources": 5,
+      "blocked": 3,
+      "normal_flows_lost_to_blocks": 149,
+      "rate_limited_normal_flows": 63
+     }
+    },
+    "all": {
+     "episodes": 5,
+     "reward_per_episode": -68.16,
+     "normal": {
+      "sources": 5,
+      "blocked": 3,
+      "normal_flows_lost_to_blocks": 149,
+      "rate_limited_normal_flows": 63
+     }
+    }
+   },
+   "train": {
+    "normal": {
+     "episodes": 239,
+     "reward_per_episode": 143.45774058577408,
+     "attacker": {
+      "sources": 86,
+      "blocked": 74,
+      "blocked_share": 0.8604651162790697,
+      "flows_to_block_median": 1.0,
+      "flows_to_block_p90": 3.0,
+      "attack_flows_let_through": 957
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 10,
+      "normal_flows_lost_to_blocks": 1564,
+      "rate_limited_normal_flows": 151
+     }
+    },
+    "mixed": {
+     "episodes": 239,
+     "reward_per_episode": 113.88242677824269,
+     "attacker": {
+      "sources": 86,
+      "blocked": 74,
+      "blocked_share": 0.8604651162790697,
+      "flows_to_block_median": 1.0,
+      "flows_to_block_p90": 4.700000000000003,
+      "attack_flows_let_through": 1104
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 16,
+      "normal_flows_lost_to_blocks": 2306,
+      "rate_limited_normal_flows": 161
+     }
+    },
+    "all": {
+     "episodes": 478,
+     "reward_per_episode": 128.67008368200837,
+     "attacker": {
+      "sources": 172,
+      "blocked": 148,
+      "blocked_share": 0.8604651162790697,
+      "flows_to_block_median": 1.0,
+      "flows_to_block_p90": 4.0,
+      "attack_flows_let_through": 2061
+     },
+     "normal": {
+      "sources": 306,
+      "blocked": 26,
+      "normal_flows_lost_to_blocks": 3870,
+      "rate_limited_normal_flows": 312
+     }
+    }
+   },
+   "training": {
+    "seconds": 414.3,
+    "mean_return_last_500": 50.044
+   }
+  },
+  "dqn_seed0_with_guard_rail": {
+   "test_r4": {
+    "normal": {
+     "episodes": 176,
+     "reward_per_episode": 128.08352272727268,
+     "attacker": {
+      "sources": 70,
+      "blocked": 50,
+      "blocked_share": 0.7142857142857143,
+      "flows_to_block_median": 1.0,
+      "flows_to_block_p90": 7.100000000000001,
+      "attack_flows_let_through": 704
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 2,
+      "normal_flows_lost_to_blocks": 464,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "mixed": {
+     "episodes": 176,
+     "reward_per_episode": 92.92329545454545,
+     "attacker": {
+      "sources": 70,
+      "blocked": 55,
+      "blocked_share": 0.7857142857142857,
+      "flows_to_block_median": 1.0,
+      "flows_to_block_p90": 18.200000000000003,
+      "attack_flows_let_through": 889
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 6,
+      "normal_flows_lost_to_blocks": 920,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 352,
+     "reward_per_episode": 110.50340909090909,
+     "attacker": {
+      "sources": 140,
+      "blocked": 105,
+      "blocked_share": 0.75,
+      "flows_to_block_median": 1.0,
+      "flows_to_block_p90": 8.600000000000009,
+      "attack_flows_let_through": 1593
+     },
+     "normal": {
+      "sources": 212,
+      "blocked": 8,
+      "normal_flows_lost_to_blocks": 1384,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   },
+   "ctu_normal_27": {
+    "normal": {
+     "episodes": 5,
+     "reward_per_episode": 71.0,
+     "normal": {
+      "sources": 5,
+      "blocked": 1,
+      "normal_flows_lost_to_blocks": 2,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 5,
+     "reward_per_episode": 71.0,
+     "normal": {
+      "sources": 5,
+      "blocked": 1,
+      "normal_flows_lost_to_blocks": 2,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   },
+   "train": {
+    "normal": {
+     "episodes": 239,
+     "reward_per_episode": 132.49205020920508,
+     "attacker": {
+      "sources": 86,
+      "blocked": 74,
+      "blocked_share": 0.8604651162790697,
+      "flows_to_block_median": 1.0,
+      "flows_to_block_p90": 5.800000000000011,
+      "attack_flows_let_through": 1337
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 4,
+      "normal_flows_lost_to_blocks": 628,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "mixed": {
+     "episodes": 239,
+     "reward_per_episode": 111.17280334728044,
+     "attacker": {
+      "sources": 86,
+      "blocked": 74,
+      "blocked_share": 0.8604651162790697,
+      "flows_to_block_median": 1.0,
+      "flows_to_block_p90": 20.400000000000006,
+      "attack_flows_let_through": 1520
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 8,
+      "normal_flows_lost_to_blocks": 1028,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 478,
+     "reward_per_episode": 121.83242677824275,
+     "attacker": {
+      "sources": 172,
+      "blocked": 148,
+      "blocked_share": 0.8604651162790697,
+      "flows_to_block_median": 1.0,
+      "flows_to_block_p90": 19.0,
+      "attack_flows_let_through": 2857
+     },
+     "normal": {
+      "sources": 306,
+      "blocked": 12,
+      "normal_flows_lost_to_blocks": 1656,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   },
+   "training": {
+    "seconds": 418.8,
+    "mean_return_last_500": 50.044
+   }
+  },
+  "dqn_seed1": {
+   "test_r4": {
+    "normal": {
+     "episodes": 176,
+     "reward_per_episode": 128.14829545454543,
+     "attacker": {
+      "sources": 70,
+      "blocked": 60,
+      "blocked_share": 0.8571428571428571,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 5.200000000000003,
+      "attack_flows_let_through": 590
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 8,
+      "normal_flows_lost_to_blocks": 1153,
+      "rate_limited_normal_flows": 320
+     }
+    },
+    "mixed": {
+     "episodes": 176,
+     "reward_per_episode": 86.49602272727272,
+     "attacker": {
+      "sources": 70,
+      "blocked": 57,
+      "blocked_share": 0.8142857142857143,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 12.399999999999991,
+      "attack_flows_let_through": 801
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 12,
+      "normal_flows_lost_to_blocks": 1629,
+      "rate_limited_normal_flows": 360
+     }
+    },
+    "all": {
+     "episodes": 352,
+     "reward_per_episode": 107.3221590909091,
+     "attacker": {
+      "sources": 140,
+      "blocked": 117,
+      "blocked_share": 0.8357142857142857,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 7.0,
+      "attack_flows_let_through": 1391
+     },
+     "normal": {
+      "sources": 212,
+      "blocked": 20,
+      "normal_flows_lost_to_blocks": 2782,
+      "rate_limited_normal_flows": 680
+     }
+    }
+   },
+   "ctu_normal_27": {
+    "normal": {
+     "episodes": 5,
+     "reward_per_episode": 20.2,
+     "normal": {
+      "sources": 5,
+      "blocked": 2,
+      "normal_flows_lost_to_blocks": 4,
+      "rate_limited_normal_flows": 65
+     }
+    },
+    "all": {
+     "episodes": 5,
+     "reward_per_episode": 20.2,
+     "normal": {
+      "sources": 5,
+      "blocked": 2,
+      "normal_flows_lost_to_blocks": 4,
+      "rate_limited_normal_flows": 65
+     }
+    }
+   },
+   "train": {
+    "normal": {
+     "episodes": 239,
+     "reward_per_episode": 146.31715481171548,
+     "attacker": {
+      "sources": 86,
+      "blocked": 78,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 2.0,
+      "attack_flows_let_through": 1249
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 10,
+      "normal_flows_lost_to_blocks": 1533,
+      "rate_limited_normal_flows": 233
+     }
+    },
+    "mixed": {
+     "episodes": 239,
+     "reward_per_episode": 114.88953974895396,
+     "attacker": {
+      "sources": 86,
+      "blocked": 78,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 4.0,
+      "attack_flows_let_through": 1243
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 17,
+      "normal_flows_lost_to_blocks": 2386,
+      "rate_limited_normal_flows": 259
+     }
+    },
+    "all": {
+     "episodes": 478,
+     "reward_per_episode": 130.60334728033473,
+     "attacker": {
+      "sources": 172,
+      "blocked": 156,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 4.0,
+      "attack_flows_let_through": 2492
+     },
+     "normal": {
+      "sources": 306,
+      "blocked": 27,
+      "normal_flows_lost_to_blocks": 3919,
+      "rate_limited_normal_flows": 492
+     }
+    }
+   },
+   "training": {
+    "seconds": 369.8,
+    "mean_return_last_500": 26.805599999999995
+   }
+  },
+  "dqn_seed1_with_guard_rail": {
+   "test_r4": {
+    "normal": {
+     "episodes": 176,
+     "reward_per_episode": 115.7613636363636,
+     "attacker": {
+      "sources": 70,
+      "blocked": 58,
+      "blocked_share": 0.8285714285714286,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 7.300000000000004,
+      "attack_flows_let_through": 659
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 8,
+      "normal_flows_lost_to_blocks": 1313,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "mixed": {
+     "episodes": 176,
+     "reward_per_episode": 86.17045454545455,
+     "attacker": {
+      "sources": 70,
+      "blocked": 55,
+      "blocked_share": 0.7857142857142857,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 16.0,
+      "attack_flows_let_through": 858
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 13,
+      "normal_flows_lost_to_blocks": 1761,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 352,
+     "reward_per_episode": 100.96590909090907,
+     "attacker": {
+      "sources": 140,
+      "blocked": 113,
+      "blocked_share": 0.8071428571428572,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 9.599999999999994,
+      "attack_flows_let_through": 1517
+     },
+     "normal": {
+      "sources": 212,
+      "blocked": 21,
+      "normal_flows_lost_to_blocks": 3074,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   },
+   "ctu_normal_27": {
+    "normal": {
+     "episodes": 5,
+     "reward_per_episode": 71.0,
+     "normal": {
+      "sources": 5,
+      "blocked": 1,
+      "normal_flows_lost_to_blocks": 2,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 5,
+     "reward_per_episode": 71.0,
+     "normal": {
+      "sources": 5,
+      "blocked": 1,
+      "normal_flows_lost_to_blocks": 2,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   },
+   "train": {
+    "normal": {
+     "episodes": 239,
+     "reward_per_episode": 124.21841004184104,
+     "attacker": {
+      "sources": 86,
+      "blocked": 78,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 2.299999999999997,
+      "attack_flows_let_through": 1263
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 11,
+      "normal_flows_lost_to_blocks": 1500,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "mixed": {
+     "episodes": 239,
+     "reward_per_episode": 101.87531380753148,
+     "attacker": {
+      "sources": 86,
+      "blocked": 78,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 13.299999999999969,
+      "attack_flows_let_through": 1423
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 17,
+      "normal_flows_lost_to_blocks": 2058,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 478,
+     "reward_per_episode": 113.04686192468627,
+     "attacker": {
+      "sources": 172,
+      "blocked": 156,
+      "blocked_share": 0.9069767441860465,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 9.0,
+      "attack_flows_let_through": 2686
+     },
+     "normal": {
+      "sources": 306,
+      "blocked": 28,
+      "normal_flows_lost_to_blocks": 3558,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   },
+   "training": {
+    "seconds": 373.5,
+    "mean_return_last_500": 26.805599999999995
+   }
+  },
+  "dqn_seed2": {
+   "test_r4": {
+    "normal": {
+     "episodes": 176,
+     "reward_per_episode": 25.744886363636343,
+     "attacker": {
+      "sources": 70,
+      "blocked": 17,
+      "blocked_share": 0.24285714285714285,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 1.0,
+      "attack_flows_let_through": 4915
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 15,
+      "normal_flows_lost_to_blocks": 1975,
+      "rate_limited_normal_flows": 107
+     }
+    },
+    "mixed": {
+     "episodes": 176,
+     "reward_per_episode": 0.4749999999999917,
+     "attacker": {
+      "sources": 70,
+      "blocked": 18,
+      "blocked_share": 0.2571428571428571,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 2.3000000000000007,
+      "attack_flows_let_through": 4625
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 16,
+      "normal_flows_lost_to_blocks": 2232,
+      "rate_limited_normal_flows": 132
+     }
+    },
+    "all": {
+     "episodes": 352,
+     "reward_per_episode": 13.109943181818164,
+     "attacker": {
+      "sources": 140,
+      "blocked": 35,
+      "blocked_share": 0.25,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 2.0,
+      "attack_flows_let_through": 9540
+     },
+     "normal": {
+      "sources": 212,
+      "blocked": 31,
+      "normal_flows_lost_to_blocks": 4207,
+      "rate_limited_normal_flows": 239
+     }
+    }
+   },
+   "ctu_normal_27": {
+    "normal": {
+     "episodes": 5,
+     "reward_per_episode": -45.2,
+     "normal": {
+      "sources": 5,
+      "blocked": 3,
+      "normal_flows_lost_to_blocks": 149,
+      "rate_limited_normal_flows": 31
+     }
+    },
+    "all": {
+     "episodes": 5,
+     "reward_per_episode": -45.2,
+     "normal": {
+      "sources": 5,
+      "blocked": 3,
+      "normal_flows_lost_to_blocks": 149,
+      "rate_limited_normal_flows": 31
+     }
+    }
+   },
+   "train": {
+    "normal": {
+     "episodes": 239,
+     "reward_per_episode": 60.35523012552301,
+     "attacker": {
+      "sources": 86,
+      "blocked": 29,
+      "blocked_share": 0.3372093023255814,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 3.3999999999999986,
+      "attack_flows_let_through": 7185
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 7,
+      "normal_flows_lost_to_blocks": 1025,
+      "rate_limited_normal_flows": 61
+     }
+    },
+    "mixed": {
+     "episodes": 239,
+     "reward_per_episode": 35.612970711297116,
+     "attacker": {
+      "sources": 86,
+      "blocked": 29,
+      "blocked_share": 0.3372093023255814,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 3.599999999999998,
+      "attack_flows_let_through": 7299
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 8,
+      "normal_flows_lost_to_blocks": 1219,
+      "rate_limited_normal_flows": 65
+     }
+    },
+    "all": {
+     "episodes": 478,
+     "reward_per_episode": 47.984100418410065,
+     "attacker": {
+      "sources": 172,
+      "blocked": 58,
+      "blocked_share": 0.3372093023255814,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 3.6000000000000085,
+      "attack_flows_let_through": 14484
+     },
+     "normal": {
+      "sources": 306,
+      "blocked": 15,
+      "normal_flows_lost_to_blocks": 2244,
+      "rate_limited_normal_flows": 126
+     }
+    }
+   },
+   "training": {
+    "seconds": 450.5,
+    "mean_return_last_500": -17.595800000000008
+   }
+  },
+  "dqn_seed2_with_guard_rail": {
+   "test_r4": {
+    "normal": {
+     "episodes": 176,
+     "reward_per_episode": 54.466477272727225,
+     "attacker": {
+      "sources": 70,
+      "blocked": 17,
+      "blocked_share": 0.24285714285714285,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 2.4000000000000004,
+      "attack_flows_let_through": 4927
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 0,
+      "normal_flows_lost_to_blocks": 0,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "mixed": {
+     "episodes": 176,
+     "reward_per_episode": 26.842613636363616,
+     "attacker": {
+      "sources": 70,
+      "blocked": 16,
+      "blocked_share": 0.22857142857142856,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 21.0,
+      "attack_flows_let_through": 5290
+     },
+     "normal": {
+      "sources": 106,
+      "blocked": 0,
+      "normal_flows_lost_to_blocks": 0,
+      "rate_limited_normal_flows": 5
+     }
+    },
+    "all": {
+     "episodes": 352,
+     "reward_per_episode": 40.65454545454543,
+     "attacker": {
+      "sources": 140,
+      "blocked": 33,
+      "blocked_share": 0.2357142857142857,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 7.0000000000000036,
+      "attack_flows_let_through": 10217
+     },
+     "normal": {
+      "sources": 212,
+      "blocked": 0,
+      "normal_flows_lost_to_blocks": 0,
+      "rate_limited_normal_flows": 5
+     }
+    }
+   },
+   "ctu_normal_27": {
+    "normal": {
+     "episodes": 5,
+     "reward_per_episode": 70.84,
+     "normal": {
+      "sources": 5,
+      "blocked": 1,
+      "normal_flows_lost_to_blocks": 2,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 5,
+     "reward_per_episode": 70.84,
+     "normal": {
+      "sources": 5,
+      "blocked": 1,
+      "normal_flows_lost_to_blocks": 2,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   },
+   "train": {
+    "normal": {
+     "episodes": 239,
+     "reward_per_episode": 49.14769874476991,
+     "attacker": {
+      "sources": 86,
+      "blocked": 29,
+      "blocked_share": 0.3372093023255814,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 78.2,
+      "attack_flows_let_through": 7565
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 0,
+      "normal_flows_lost_to_blocks": 0,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "mixed": {
+     "episodes": 239,
+     "reward_per_episode": 34.398326359832744,
+     "attacker": {
+      "sources": 86,
+      "blocked": 29,
+      "blocked_share": 0.3372093023255814,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 89.2,
+      "attack_flows_let_through": 7714
+     },
+     "normal": {
+      "sources": 153,
+      "blocked": 0,
+      "normal_flows_lost_to_blocks": 0,
+      "rate_limited_normal_flows": 0
+     }
+    },
+    "all": {
+     "episodes": 478,
+     "reward_per_episode": 41.77301255230132,
+     "attacker": {
+      "sources": 172,
+      "blocked": 58,
+      "blocked_share": 0.3372093023255814,
+      "flows_to_block_median": 0.0,
+      "flows_to_block_p90": 82.00000000000004,
+      "attack_flows_let_through": 15279
+     },
+     "normal": {
+      "sources": 306,
+      "blocked": 0,
+      "normal_flows_lost_to_blocks": 0,
+      "rate_limited_normal_flows": 0
+     }
+    }
+   },
+   "training": {
+    "seconds": 455.4,
+    "mean_return_last_500": -17.595800000000008
+   }
+  }
+ },
+ "seconds": 1287.1
+}
