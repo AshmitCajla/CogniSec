@@ -1,0 +1,281 @@
+{
+ "model_version": "2fff253d71c0",
+ "threshold": 0.9201192511409534,
+ "sessions": [
+  "r2test-01",
+  "r2test-02",
+  "r2test-03",
+  "r2test-04",
+  "r2test-05",
+  "r2test-06",
+  "r2test-07",
+  "r2test-08",
+  "r3test-01",
+  "r3test-02",
+  "r3test-03",
+  "r3test-04",
+  "r3test-05",
+  "r3test-06",
+  "r3test-07",
+  "r3test-08",
+  "r3test-09",
+  "r3test-10",
+  "r4test-01",
+  "r4test-02",
+  "r4test-03",
+  "r4test-04",
+  "r4test-05",
+  "r4test-06",
+  "r4test-07",
+  "r4test-08",
+  "r4test-09",
+  "r4test-10"
+ ],
+ "session_pcap_sha256": {
+  "r2test-01": "9e7d693be68e21cb252efc17cc0b5f7dc0bebc2de68eefefb6b5b587b202e79f",
+  "r2test-02": "cbeed81a83e8f4a6ef4b28800525161c0afabdeb46cc928936ca010638636d46",
+  "r2test-03": "cc1f8ffc1b4ed7620b97cc1a1d2eee718c30ff2ea926d97d652bb6c7c439d0ed",
+  "r2test-04": "4fd77d7785f78a91ffe1b130a80d0b84f8a7eda270b8a4ebc2aee319fa8c4928",
+  "r2test-05": "0b8a8c2a5a51ea9b8a76ecd0420e50678b2280a97d4853db0847034ed768bcc0",
+  "r2test-06": "c8d092fe198f589320732227c5f2d15d671e406f7c775cd06f393ed0b3b9d928",
+  "r2test-07": "ad6dd1c2b70718818aa23017c2a78e4e6830275492a4766629aeae41dc3d75d8",
+  "r2test-08": "f8e27d8a2ab9c7ad55946b9680338efa51f364e76f79a00f62338390bc17c9db",
+  "r3test-01": "e9485555e8e9bb937dcdee3fa0dfcf947afb42750062e36b65a3a5af4ae6adf2",
+  "r3test-02": "41e62b8b2cc9cca049961b4db3a2073526328e17bc7453f49d260c1586ffd364",
+  "r3test-03": "9f78d3997c5d03bea3735e044f8cfc75fc6ebc6263c00bda8acf057ffba3e21c",
+  "r3test-04": "dc7da974b22a83293724dc7e5d9f0f16b2d2eff82f329a7623bc1054b2fc795d",
+  "r3test-05": "add63ff40f262027130c5372fca265edd0ed017af7f467d4b8852fb6b2a6e416",
+  "r3test-06": "09a6220c33769c5b4b08689b000b46655775efb49f23d40bd50cb02a178ee86a",
+  "r3test-07": "f834ecc3e26b126d4c2f6963adcf2133d78e363761bf9647f8616ba2ceea070f",
+  "r3test-08": "ddbacba472d739a8861d92b4ff828e82cdde56cf1ea978cf971a64a64d7efe99",
+  "r3test-09": "a00bda6989459e01c3c478141cf6e7d898609c64887879ba2f40179eec5e7360",
+  "r3test-10": "62cf1a4b1efe2b06fccb7ee93fdb87d9fab04425a72ba8ce3679e0774d3bc23f",
+  "r4test-01": "a44aba8e208d9752ffe144a6edd53f1d4de3ccda352e968cdeb55033f2a3c584",
+  "r4test-02": "71884192471b6771a80ad5cdea57e366f54066398bd97838b66eb3f64bf3b349",
+  "r4test-03": "cacbd45ae09e066fa5988814caf1d922a62f3dea3f8d5912bf5c092cbc9c4e30",
+  "r4test-04": "a0c3897e80e36e77eed0b0d01a8f8d1bfece648cfb732c9365266d8fd9e164a4",
+  "r4test-05": "115aab807c9df1e7efa3b7be6dabf97d92a63465fcd9cf714519b8172f38cf0f",
+  "r4test-06": "ddc5fe1ff9ed3ba7d8cc6334df6d6d8c4ce5e42f812835cbeb669eb48e663a5b",
+  "r4test-07": "8340581d1af1f709687e28b5476a8a051e769e97c5e60e3a7be4179074a208c2",
+  "r4test-08": "b9098cff54a4d136715eba2b284d4e4f7e1a77c2c25885b84c3700d4ee983c03",
+  "r4test-09": "6364b425042d3aac458c405e65560514fbcf0437c8bb7eb46e3ec536fe08cfcb",
+  "r4test-10": "18aeb9a4a0bfc21d49829733739f2cfa9dc915d387965d4dd0aa6aaa9e86b58f"
+ },
+ "view": "normal (each attacker has its own address), live order, idle timeout 15 s",
+ "check_against_round4_dataset": {
+  "sessions": 10,
+  "rows_equal": true,
+  "public_capture_rows_equal": true
+ },
+ "all_benign_flows_any_port": {
+  "alerts": 44,
+  "flows": 43067,
+  "rate": 0.0010216639190099147,
+  "interval_95_wilson": [
+   0.0007611896411120469,
+   0.0013711485391569912
+  ]
+ },
+ "services": {
+  "QUIC udp/443": {
+   "benign": {
+    "alerts": 0,
+    "flows": 171,
+    "rate": 0.0,
+    "interval_95_wilson": [
+     0.0,
+     0.021971887697207072
+    ]
+   },
+   "benign_outcomes": {
+    "answered": 171
+   },
+   "attacks_by_tool": {}
+  },
+  "SSH tcp/22": {
+   "benign": {
+    "alerts": 0,
+    "flows": 1363,
+    "rate": 0.0,
+    "interval_95_wilson": [
+     0.0,
+     0.002810567076682477
+    ]
+   },
+   "benign_outcomes": {
+    "established": 1363
+   },
+   "attacks_by_tool": {
+    "hydra_ssh": {
+     "alerts": 57,
+     "flows": 57,
+     "rate": 1.0,
+     "interval_95_wilson": [
+      0.936858991216536,
+      0.9999999999999999
+     ]
+    },
+    "medusa_ssh": {
+     "alerts": 3,
+     "flows": 76,
+     "rate": 0.039473684210526314,
+     "interval_95_wilson": [
+      0.013514390129808602,
+      0.10974967271462335
+     ]
+    },
+    "nmap_ack": {
+     "alerts": 1,
+     "flows": 5,
+     "rate": 0.2,
+     "interval_95_wilson": [
+      0.03622316096978745,
+      0.6244717358814613
+     ]
+    },
+    "nmap_connect": {
+     "alerts": 8,
+     "flows": 8,
+     "rate": 1.0,
+     "interval_95_wilson": [
+      0.6755843804891231,
+      1.0
+     ]
+    },
+    "nmap_fin": {
+     "alerts": 10,
+     "flows": 10,
+     "rate": 1.0,
+     "interval_95_wilson": [
+      0.7224598312333834,
+      1.0
+     ]
+    },
+    "nmap_syn": {
+     "alerts": 11,
+     "flows": 11,
+     "rate": 1.0,
+     "interval_95_wilson": [
+      0.7411599827511859,
+      1.0
+     ]
+    },
+    "nmap_xmas": {
+     "alerts": 10,
+     "flows": 10,
+     "rate": 1.0,
+     "interval_95_wilson": [
+      0.7224598312333834,
+      1.0
+     ]
+    },
+    "paramiko_bruteforce": {
+     "alerts": 135,
+     "flows": 156,
+     "rate": 0.8653846153846154,
+     "interval_95_wilson": [
+      0.8029661947750026,
+      0.9102398792382704
+     ]
+    },
+    "ssh_client_bruteforce": {
+     "alerts": 0,
+     "flows": 124,
+     "rate": 0.0,
+     "interval_95_wilson": [
+      0.0,
+      0.030049686487027695
+     ]
+    }
+   }
+  },
+  "TLS (HTTPS) tcp/443": {
+   "benign": {
+    "alerts": 0,
+    "flows": 10514,
+    "rate": 0.0,
+    "interval_95_wilson": [
+     2.710505431213761e-20,
+     0.00036524604059448844
+    ]
+   },
+   "benign_outcomes": {
+    "established": 10514
+   },
+   "attacks_by_tool": {
+    "nmap_syn": {
+     "alerts": 4,
+     "flows": 4,
+     "rate": 1.0,
+     "interval_95_wilson": [
+      0.5100999795960008,
+      1.0
+     ]
+    },
+    "nping_syn_flood": {
+     "alerts": 1683,
+     "flows": 1697,
+     "rate": 0.9917501473187978,
+     "interval_95_wilson": [
+      0.9861994790166042,
+      0.9950794360804867
+     ]
+    }
+   }
+  }
+ },
+ "encrypted_benign_false_alarms": {
+  "alerts": 0,
+  "flows": 12048,
+  "rate": 0.0,
+  "interval_95_wilson": [
+   0.0,
+   0.0003187562637729988
+  ]
+ },
+ "encrypted_attack_recall_flows": {
+  "alerts": 1922,
+  "flows": 2158,
+  "rate": 0.8906394810009268,
+  "interval_95_wilson": [
+   0.8767709662511594,
+   0.9031196603331382
+  ]
+ },
+ "tls_clienthello_parsed_on_tcp443": {
+  "benign_with_hello": 0,
+  "benign_without_hello": 10514,
+  "attack_with_hello": 0,
+  "attack_without_hello": 1701,
+  "note": "parsed offline for investigation; not a model input"
+ },
+ "public_benign_capture": {
+  "ctu-normal-27": {
+   "pcap_sha256": "41573eaf8775540e059e79bac4a683df02755f051646b54d368bdc5ea2390823",
+   "by_service": {
+    "TLS (HTTPS) tcp/443": {
+     "alerts": 0,
+     "flows": 9325,
+     "rate": 0.0,
+     "interval_95_wilson": [
+      0.0,
+      0.0004117981808159332
+     ]
+    },
+    "other ports": {
+     "alerts": 3,
+     "flows": 28978,
+     "rate": 0.00010352681344468218,
+     "interval_95_wilson": [
+      3.5208432388630006e-05,
+      0.0003043697122935216
+     ]
+    }
+   },
+   "tls_clienthello_parsed_on_tcp443": {
+    "with": 9264,
+    "without": 61
+   }
+  }
+ }
+}
