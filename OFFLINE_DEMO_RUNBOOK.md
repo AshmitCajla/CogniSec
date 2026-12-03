@@ -1,5 +1,12 @@
 # CogniSecure: offline demo runbook (gateway on this Mac)
 
+**Setup status (3 December):** Multipass 1.17.2 is installed and the Ubuntu 24.04 arm64 image is saved in
+`~/CogniSecure-local/noble-arm64.img` (checksum verified). The `cs-offline` VM is **not created yet**:
+the Mac had under 1 GB of free disk (Docker Desktop's disk image uses 55 GB), and the VM needs at least
+4 GB to start and up to 30 GB to grow. Free 15 GB or more, then run the [First-time setup](#first-time-setup).
+Until then, for an offline presentation, use the saved rehearsal evidence and screenshots linked in
+`Submission_Drafts/Demo_Shot_List_and_Rehearsal.md`.
+
 This is the backup to the Azure gateway (`TEAM_DEMO_RUNBOOK.md`). It does **not** need the internet: the gateway is
 an Ubuntu 24.04 VM running **on this Mac** (Multipass, arm64, 4 CPUs, 6 GB, 30 GB), installed by the
 same `deploy/cloud/gateway-install.sh` as the Azure VM. The Mac connects to it over WireGuard with a
@@ -43,7 +50,7 @@ All commands run in Terminal in the repository folder (the checkout of this bran
    Expected: `kernel rules for this Mac (10.66.0.2): none`.
 4. **Dashboard.** <https://10.66.0.1:8443>. Accept the certificate warning (this gateway made its own
    certificate). Sign in as `admin` with the offline gateway's password and authenticator code (its
-   own account, not the Azure one: see [First-time setup](#first-time-setup-already-done)).
+   own account, not the Azure one: see [First-time setup](#first-time-setup)).
 
 ## The demonstration
 
@@ -106,12 +113,19 @@ files, so a stale sign-in from one cannot be used against the other.
 | Mac is slow | The VM takes 6 GB and 4 CPUs. Close other apps; stop the VM after the demo |
 | Anything else | Deactivate **cs-local**: the Mac's own network is untouched by this tunnel anyway |
 
-## First-time setup (already done)
+## First-time setup
 
-Needs the internet once (packages and the Ubuntu image); after that, none.
+Needs the internet once (packages and the Ubuntu image); after that, none. If `create` fails with
+`Hash ... does not match` (Multipass's own download gave up on a slow network), download the image
+with curl (resumable) and run `create` again; it uses the file when it is there:
+
+```bash
+curl -fL -C - --retry 20 -o ~/CogniSecure-local/noble-arm64.img https://cloud-images.ubuntu.com/releases/server/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-arm64.img
+```
 
 ```bash
 brew install --cask multipass            # asks for your Mac password
+df -h /System/Volumes/Data               # needs 15 GB or more free
 scripts/offline-gateway.sh create        # VM cs-offline: 24.04, 4 CPUs, 6 GB, 30 GB, SSH key in ~/CogniSecure-local
 scripts/offline-gateway.sh deploy        # cloud-deploy.sh with the VM's address; asks for a NEW console password (12+)
 scripts/offline-gateway.sh ai-scope      # NGFW_ML_ENFORCE=1 with NGFW_ML_ENFORCE_SCOPE=10.88.0.0/24, as on Azure

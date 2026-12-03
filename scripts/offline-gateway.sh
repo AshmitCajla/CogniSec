@@ -34,7 +34,10 @@ case "${1:-status}" in
     install -d -m 700 "$DIR"
     [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N '' -C cognisecure-local -f "$KEY"
     printf '#cloud-config\nssh_authorized_keys:\n  - %s\n' "$(cat "$KEY.pub")" > "$DIR/cloud-init.yaml"
-    multipass launch 24.04 --name "$VM" --cpus 4 --memory 6G --disk 30G --cloud-init "$DIR/cloud-init.yaml" --timeout 900
+    # A slow network can make Multipass give up on its own download ("Hash ... does not match"); then
+    # download the image with curl (resumable) to $DIR/noble-arm64.img and it is used from there.
+    IMG=24.04; [ -f "$DIR/noble-arm64.img" ] && IMG="file://$DIR/noble-arm64.img"
+    multipass launch "$IMG" --name "$VM" --cpus 4 --memory 6G --disk 30G --cloud-init "$DIR/cloud-init.yaml" --timeout 900
     echo "VM $VM at $(vm_ip)"
     ;;
   deploy)
