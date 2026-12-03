@@ -8,6 +8,7 @@ sessions it also reports which attack sources were caught, and any normal source
 """
 import argparse
 import glob
+import inspect
 import json
 import os
 import sys
@@ -22,6 +23,8 @@ from ngfw.firewall.enforcer import Enforcer  # noqa: E402
 from ngfw.firewall.protections import ProtectionConfig, ProtectionEngine  # noqa: E402
 
 V2 = hasattr(ProtectionEngine, "resolve")
+# round 5: every DNS name of a flow, and the requests on a connection, where this code has them
+PER_FLOW = [k for k in ("dns_queries", "turns") if k in inspect.signature(ProtectionEngine.check).parameters]
 
 
 def read(path: str):
@@ -52,6 +55,7 @@ def replay(path: str) -> dict:
 
     def on_flow(f: dict) -> None:           # what the API does with each flow the sensor sends
         extra = {"outcome": f["outcome"], "dns_query": f["dns_query"]} if V2 else {}
+        extra.update({k: f.get(k) for k in PER_FLOW})
         v = api.check(f["src_ip"], f["dst_ip"], f["dst_port"], f["features"], ts=f["ts"], **extra)
         if v is not None:
             hits[("api", f["src_ip"], v.detector, v.action)] += 1
@@ -100,6 +104,7 @@ def main() -> None:
     if a.lab:
         caught, total, benign_blocked, benign_alerted, benign_sources, sessions = defaultdict(int), defaultdict(int), [], [], 0, 0
         by_rule: dict = defaultdict(Counter)
+        runs: list = []
         for mpath in sorted(glob.glob(os.path.join(a.lab, "*.json"))):
             if not os.path.basename(mpath).startswith(tuple(a.only.split(","))):
                 continue
@@ -123,11 +128,12 @@ def main() -> None:
                 total[tool] += 1
                 caught[tool] += bool(got)
                 by_rule[tool].update(f"{d}:{act}" for d, act in got)
+                runs.append({"session": m["session"], "src": src, "tool": tool, "rules": sorted(f"{d}:{a}" for d, a in got)})
         out["lab"] = {"sessions": sessions,
                       "attack_runs_caught": {t: {"caught": caught[t], "runs": total[t], "rules": dict(by_rule[t])}
                                              for t in sorted(total)},
                       "normal_source_slots": benign_sources, "normal_sources_blocked_or_limited": benign_blocked,
-                      "normal_sources_alerted_only": benign_alerted}
+                      "normal_sources_alerted_only": benign_alerted, "runs": runs}
     print(json.dumps(out, indent=1))
 
 

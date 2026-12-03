@@ -1,0 +1,27 @@
+{
+ "turns_min": 25,
+ "rate_min": 6.0,
+ "normal_max": {
+  "turns": [
+   143,
+   "2017-04-30_win-normal.pcap 10.0.2.15"
+  ],
+  "turns_per_s": [
+   8.49,
+   "2017-04-30_win-normal.pcap 10.0.2.15"
+  ],
+  "busy_flows": [
+   0.0,
+   null
+  ],
+  "reset_targets": [
+   0.0,
+   null
+  ],
+  "dns_names": [
+   12,
+   "2017-04-30_win-normal.pcap 10.0.2.15"
+  ]
+ },
+ "attack_values": {}
+}

@@ -230,7 +230,8 @@ class NGFW:
             row = df.iloc[i]
             v = self.protect.check(str(row["src_ip"]), str(row["dst_ip"]), int(row["dst_port"]),
                                    row, ts=float(row.get("ts", time.time())), outcome=row.get("outcome"),
-                                   dns_query=row.get("dns_query"))
+                                   dns_query=row.get("dns_query"), dns_queries=row.get("dns_queries"),
+                                   turns=row.get("turns"))
             if v is not None:
                 prot[i] = v
         live = [i for i in live if i not in prot]

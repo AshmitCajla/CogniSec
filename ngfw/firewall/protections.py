@@ -23,6 +23,12 @@ connections is normal (one web page can contact 30 servers); having them fail is
   and get almost nothing back (Slow POST, Slowloris). Alerts only, unless configured otherwise
 * ``BRUTEFORCE_SUSPECT`` - fewer short login sessions than ``BRUTEFORCE`` needs, over a longer time.
   Alerts only
+* ``REQUEST_FLOOD`` - several connections from one source to one service, each carrying many requests
+  quickly (a flood inside a few kept-alive connections). A request is counted when the client sends data
+  after the server has. Alerts only, unless configured otherwise: an API client with a busy connection
+  pool can look the same
+* ``ACK_SCAN`` - many targets that answered a source's mid-connection packet (no handshake, no data) with
+  a reset: they had no such connection, as in an ACK scan. Alerts only, because the source is easy to fake
 
 **Slow scans.** This is a cumulative-sum variant of Threshold Random Walk (Jung et al., IEEE S&P
 2004). Each target (host, port and protocol) counts once, on first contact: a failure (for UDP, no
@@ -31,8 +37,11 @@ Because of the changes, the paper's error guarantees do not apply here.
 
 **Known limits.** Slowloris spread over many sources, or with few connections from each, is not caught.
 Nor is a slow request that gets part of its reply. A scan split over many sources, or one that mixes in as many successful *new*
-targets as failures, is not caught. A UDP flood inside one flow is seen only when the flow ends, and a
-TCP flood inside a few kept-alive connections is not seen. Memory is bounded, so
+targets as failures, is not caught. A UDP flood inside one flow is seen only when the flow ends. A TCP
+flood inside kept-alive connections is seen only when a connection closes or reaches 10,000 packets, and
+not at all below ``request_flood_rate`` requests a second on each connection, or with fewer than
+``request_flood_turns`` requests on each. An ACK scan is seen only from inline or capture sensors (it is
+an observation, not a finished flow). Memory is bounded, so
 a flood of spoofed sources can push out older ones. NAT makes many users look like one source.
 
 State is per source and in memory. ``check`` takes finished flows (the API). ``attempt`` and
@@ -92,7 +101,7 @@ class ProtectionConfig:
     service_auth_ports: frozenset = _ports(25, 110, 143, 389, 445, 636, 1433, 3306, 5432, 6379)
     service_auth_count: int = 120
     # DNS tunnelling: distinct long names under one parent domain
-    dns_unique_names: int = 30             # a flow reports only its first name, so this counts flows
+    dns_unique_names: int = 30             # every name a flow carries counts, not only its first
     dns_window_s: float = 60.0
     # one UDP flow: packets and packets a second, with no answer
     udp_flow_flood_pkts: int = 500
@@ -109,6 +118,17 @@ class ProtectionConfig:
     # short login sessions, alert only
     brute_suspect_count: int = 6
     brute_suspect_window_s: float = 60.0
+    # many requests on kept-alive connections: a connection is busy with at least request_flood_turns
+    # requests at request_flood_rate a second or more. Alert on request_flood_conns busy connections to
+    # one service within request_flood_window_s, or one busy connection with request_flood_single requests
+    request_flood_turns: int = 25
+    request_flood_rate: float = 6.0
+    request_flood_conns: int = 3
+    request_flood_single: int = 300
+    request_flood_window_s: float = 60.0
+    request_flood_action: str = "MONITOR"  # MONITOR or RATE_LIMIT
+    # distinct targets that answered a mid-connection packet with a reset, in one sensor observation
+    ack_scan_targets: int = 15
     # enforcement
     block_ttl_s: int = 1800
     rate_limit_ttl_s: int = 600
@@ -138,9 +158,12 @@ class ProtectionConfig:
         c.slow_scan_action = e.get("NGFW_PROT_SLOW_SCAN_ACTION", c.slow_scan_action).upper()
         c.slowloris_action = e.get("NGFW_PROT_SLOWLORIS_ACTION", c.slowloris_action).upper()
         c.slow_request_action = e.get("NGFW_PROT_SLOW_REQUEST_ACTION", c.slow_request_action).upper()
+        c.request_flood_action = e.get("NGFW_PROT_REQUEST_FLOOD_ACTION", c.request_flood_action).upper()
         for name in ("slow_scan_action", "slowloris_action", "slow_request_action"):
             if getattr(c, name) not in ("MONITOR", "BLOCK"):
                 raise ValueError(f"NGFW_PROT_{name.upper()} must be MONITOR or BLOCK")
+        if c.request_flood_action not in ("MONITOR", "RATE_LIMIT"):
+            raise ValueError("NGFW_PROT_REQUEST_FLOOD_ACTION must be MONITOR or RATE_LIMIT")
         return c
 
 
@@ -155,6 +178,7 @@ class _SrcState:
     pending: dict = field(default_factory=dict)   # open handshakes: key -> (dst, port)
     targets: dict = field(default_factory=dict)   # (dst, port) -> deque of new-connection times
     slow: dict = field(default_factory=dict)      # (dst, port) -> deque of slow-connection end times
+    busy: dict = field(default_factory=dict)      # (dst, port) -> deque of busy-connection end times
     suspect: deque = field(default_factory=deque) # ts of short login sessions, for the alert tier
     ports: dict = field(default_factory=dict)     # dst -> Counter of ports being probed or pending
     last: float = 0.0
@@ -190,7 +214,7 @@ class ProtectionEngine:
         self.stats = {"PORTSCAN": 0, "SLOW_SCAN": 0, "SYN_FLOOD": 0, "CONN_FLOOD": 0, "UDP_FLOOD": 0,
                       "BRUTEFORCE": 0, "AUTH_CHURN": 0, "DNS_TUNNEL": 0, "SLOWLORIS": 0, "ICMP_FLOOD": 0,
                       "STEALTH_SCAN": 0, "UDP_FLOW_FLOOD": 0, "TARGET_FLOOD": 0, "SLOW_REQUEST": 0,
-                      "BRUTEFORCE_SUSPECT": 0}
+                      "BRUTEFORCE_SUSPECT": 0, "REQUEST_FLOOD": 0, "ACK_SCAN": 0}
 
     # -- state ---------------------------------------------------------------------------
     def _state(self, src: str, ts: float) -> _SrcState:
@@ -291,6 +315,26 @@ class ProtectionEngine:
                              f"slow requests: {cfg.slow_request_count} long connections to {dst} port {port} that "
                              f"sent and received almost nothing, in {cfg.slow_request_window_s:.0f}s")
 
+    def _request_flood(self, st: _SrcState, dst: str, port: int, turns: int, secs: float, ts: float) -> Verdict | None:
+        cfg = self.cfg
+        if turns < cfg.request_flood_turns or turns / max(secs, 0.001) < cfg.request_flood_rate:
+            return None
+        dq = st.busy.get((dst, port))
+        if dq is None:
+            if len(st.busy) >= cfg.max_targets:
+                st.busy.pop(next(iter(st.busy)))
+            dq = st.busy[(dst, port)] = deque(maxlen=cfg.max_window)
+        dq.append(ts)
+        self._prune(dq, ts - cfg.request_flood_window_s)
+        if len(dq) < cfg.request_flood_conns and turns < cfg.request_flood_single:
+            return None
+        n = len(dq)
+        dq.clear()
+        what = (f"{n} connections" if n >= cfg.request_flood_conns else "one connection") + f" to {dst} port {port}"
+        return self._verdict("REQUEST_FLOOD", cfg.request_flood_action, "DOS",
+                             f"request flood: {what}, each with at least {cfg.request_flood_turns} requests at "
+                             f"{cfg.request_flood_rate:g} or more a second (last: {turns} in {secs:.1f}s)")
+
     def _slow_scan(self, src: str, dst: str, port: int, failed: bool, ts: float, udp: bool = False) -> Verdict | None:
         cfg = self.cfg
         if not cfg.slow_scan_failures:
@@ -377,11 +421,12 @@ class ProtectionEngine:
 
     # -- finished flows ------------------------------------------------------------------
     def check(self, src: str, dst: str, port: int, feats, ts: float | None = None, outcome: str | None = None,
-              dns_query: str | None = None) -> Verdict | None:
+              dns_query: str | None = None, dns_queries=None, turns: int | None = None) -> Verdict | None:
         """Record one finished flow and return the most severe verdict it triggers, if any.
 
         ``outcome`` comes from our own sensors. Without it (other collectors) it is estimated
-        from packet counts.
+        from packet counts. ``dns_queries`` lists every distinct name the flow asked, as (time, name),
+        and ``turns`` is how many requests it carried (both from our own sensors).
         """
         if not self.cfg.enabled:
             return None
@@ -452,10 +497,18 @@ class ProtectionEngine:
                             if action == "MONITOR":
                                 dq.clear()
             found.append(flood)
+            requests = _num({"t": turns}, "t")
+            if requests >= 1 and not (half_open or probe):
+                found.append(self._request_flood(st, dst, port, int(requests), _num(feats, "duration_ms") / 1000.0, ts))
             if failed is not None:
                 found.append(self._slow_scan(src, dst, port, failed, ts))
-        if isinstance(dns_query, str) and dns_query and port == 53:
-            found.append(self._dns(st, dns_query, ts))
+        if port == 53:
+            names = [(ts, dns_query)] if isinstance(dns_query, str) and dns_query else []
+            if isinstance(dns_queries, (list, tuple)) and dns_queries:
+                names = [(_num({"t": q[0]}, "t", ts), q[1]) for q in dns_queries[:256]
+                         if isinstance(q, (list, tuple)) and len(q) == 2 and isinstance(q[1], str) and q[1]]
+            for when, name in names:
+                found.append(self._dns(st, name[:255], when))
         order = {"BLOCK": 0, "RATE_LIMIT": 1, "MONITOR": 2}
         verdicts = [v for v in found if v is not None]
         return min(verdicts, key=lambda v: order[v.action]) if verdicts else None
@@ -472,6 +525,9 @@ class ProtectionEngine:
         if kind == "odd_flags" and count >= cfg.odd_flags_count:
             return self._verdict("STEALTH_SCAN", "MONITOR", "PORTSCAN", f"possible FIN, NULL or Xmas scan: {count} "
                                  f"packets with impossible TCP flags in {seconds:.0f}s")
+        if kind == "reset_probes" and count >= cfg.ack_scan_targets:
+            return self._verdict("ACK_SCAN", "MONITOR", "PORTSCAN", f"possible ACK scan: {count} targets answered "
+                                 f"packets of connections that never started with a reset, in {seconds:.0f}s")
         if kind == "icmp" and count / seconds >= cfg.icmp_flood_pps:
             return self._verdict("ICMP_FLOOD", "RATE_LIMIT", "DOS", f"ICMP flood: {count / seconds:.0f} packets a second")
         return None
@@ -480,7 +536,8 @@ class ProtectionEngine:
         """Drop sources whose windows have fully aged out. Returns number pruned."""
         now = time.time() if now is None else now
         cutoff = now - max(self.cfg.window_s, self.cfg.brute_force_window_s, self.cfg.dns_window_s,
-                           self.cfg.slow_request_window_s, self.cfg.brute_suspect_window_s)
+                           self.cfg.slow_request_window_s, self.cfg.brute_suspect_window_s,
+                           self.cfg.request_flood_window_s)
         dead = [s for s, st in self._src.items() if st.last < cutoff and not st.pending]
         for s in dead:
             del self._src[s]
