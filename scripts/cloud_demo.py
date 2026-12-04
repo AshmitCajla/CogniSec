@@ -274,6 +274,9 @@ def login(vm, a):
 def normal(vm, a):
     say(f"{B}Normal traffic from this Mac{E}")
     s = Session(vm)
+    # count the sensor's flows before sending: with a lab-only tunnel nothing else crosses the gateway
+    # afterwards, so a count taken after the requests can miss flows that were already reported
+    before = sum(int(x.get("stats", {}).get("flows_sent", 0)) for x in s.get("/sensors"))
     since = time.time()
     rc, res, text = gen("normal", "--dst", TARGET, "--count", "20", "--rate", "4")
     check(rc == 0, f"{res.get('succeeded')}/{res.get('requests')} requests ({res.get('GET')} GET, {res.get('POST')} POST) "
@@ -289,8 +292,6 @@ def normal(vm, a):
               f"HTTPS through the tunnel failed: {r.stdout} {r.stderr}")
         r = run(["dscacheutil", "-q", "host", "-a", "name", "example.com"])
         check("ip_address" in r.stdout, "DNS lookup works through the tunnel", "DNS lookup failed")
-    before = sum(int(x.get("stats", {}).get("flows_sent", 0)) for x in s.get("/sensors"))
-    time.sleep(1)
     after = wait(lambda: sum(int(x.get("stats", {}).get("flows_sent", 0)) for x in s.get("/sensors")) > before, 40, 3)
     check(bool(after), "the inline sensor on the gateway reported flows (packets observed)",
           "the sensor reported no new flows")
