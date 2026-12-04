@@ -1,0 +1,176 @@
+{
+ "enc-cal-01": {
+  "normal": {
+   "hello_first": 401,
+   "hello_later": 405
+  }
+ },
+ "enc-cal-02": {
+  "normal": {
+   "hello_first": 887,
+   "hello_later": 6
+  }
+ },
+ "enc-test-01": {
+  "normal": {
+   "hello_later": 254,
+   "hello_first": 270
+  },
+  "tls_beacon_py": {
+   "hello_first": 10,
+   "hello_later": 9
+  },
+  "tls_beacon_curl": {
+   "hello_first": 12,
+   "hello_later": 18
+  }
+ },
+ "enc-test-02": {
+  "normal": {
+   "hello_first": 1135,
+   "hello_later": 9
+  },
+  "https_exfil_curl": {
+   "hello_first": 12
+  },
+  "tls_exfil_slow_py": {
+   "hello_first": 60,
+   "hello_later": 2
+  },
+  "tls_scan_nmap": {
+   "no_data": 1,
+   "hello_first": 49,
+   "no_hello_start": 14
+  }
+ },
+ "enc-test-03": {
+  "normal": {
+   "hello_later": 403,
+   "hello_first": 428
+  },
+  "py_tls_legacy": {
+   "hello_first": 20
+  },
+  "tls_beacon_py": {
+   "hello_first": 5,
+   "hello_later": 8
+  },
+  "tls_beacon_curl": {
+   "hello_later": 10,
+   "hello_first": 2
+  }
+ },
+ "enc-test-04": {
+  "normal": {
+   "hello_first": 551,
+   "hello_later": 6
+  },
+  "https_exfil_curl": {
+   "hello_first": 15
+  },
+  "tls_exfil_slow_py": {
+   "hello_first": 56,
+   "hello_later": 1
+  }
+ },
+ "enc-test-05": {
+  "normal": {
+   "hello_first": 894,
+   "hello_later": 6
+  },
+  "tls_scan_nmap": {
+   "no_data": 1,
+   "hello_first": 49,
+   "no_hello_start": 14
+  },
+  "py_tls_legacy": {
+   "hello_first": 13
+  },
+  "tls_beacon_py": {
+   "hello_first": 19
+  }
+ },
+ "enc-test-06": {
+  "normal": {
+   "hello_later": 296,
+   "hello_first": 282
+  },
+  "tls_beacon_curl": {
+   "hello_later": 10,
+   "hello_first": 10
+  },
+  "https_exfil_curl": {
+   "hello_later": 3,
+   "hello_first": 4
+  }
+ },
+ "enc-test-07": {
+  "normal": {
+   "hello_first": 305,
+   "hello_later": 329
+  },
+  "tls_exfil_slow_py": {
+   "hello_first": 28,
+   "hello_later": 38
+  },
+  "tls_scan_nmap": {
+   "no_data": 1,
+   "hello_first": 49,
+   "no_hello_start": 14
+  },
+  "py_tls_legacy": {
+   "hello_first": 14
+  }
+ },
+ "enc-test-08": {
+  "normal": {
+   "hello_later": 409,
+   "hello_first": 512
+  },
+  "tls_beacon_py": {
+   "hello_later": 22,
+   "hello_first": 27
+  },
+  "tls_beacon_curl": {
+   "hello_later": 18,
+   "hello_first": 11
+  }
+ },
+ "enc-train-01": {
+  "normal": {
+   "hello_first": 718,
+   "hello_later": 2
+  }
+ },
+ "enc-train-02": {
+  "normal": {
+   "hello_first": 407,
+   "hello_later": 371
+  }
+ },
+ "enc-train-03": {
+  "normal": {
+   "hello_later": 606,
+   "hello_first": 659
+  }
+ },
+ "enc-train-04": {
+  "normal": {
+   "hello_first": 1511,
+   "hello_later": 7
+  }
+ },
+ "enc-train-05": {
+  "normal": {
+   "hello_later": 532,
+   "hello_first": 504,
+   "no_hello_start": 1
+  }
+ },
+ "enc-train-06": {
+  "normal": {
+   "hello_first": 252,
+   "hello_later": 275
+  }
+ }
+}

@@ -278,6 +278,142 @@ affected. AI blocking stays off (`NGFW_ML_ENFORCE=0`) whatever the result.
    of the model's dataset, and counts their runs as **not detected** by the model. A fault in the
    experiment code, not a change to any rule, limit or model.
 
+## Encrypted traffic (planned before any of its test data was recorded)
+
+**Why.** The proposal promised a module that classifies TLS 1.3 and QUIC flows **without decryption**,
+from handshake fields, certificate-independent metadata and packet timing. Until now only flow sizes and
+times existed. This experiment measures the new module ([ENCRYPTED_TRAFFIC.md](ENCRYPTED_TRAFFIC.md)):
+`ngfw/dataplane/tls_meta.py` reads the clear-text handshake, and `ngfw/models/encrypted.py` judges it. It
+is separate from the flow model, which does not change, and **it never blocks anything.**
+
+**Questions.** (E1) How many encrypted attack flows does the module flag, per tool? (E2) How many normal
+encrypted flows does it flag, in the lab and in the CTU captures? (E3) What precision would that give if
+1 flow in 1,000 were an attack?
+
+**What counts as an encrypted flow.** A flow whose first client packets hold a TLS ClientHello (any port),
+or a UDP flow whose client sends a QUIC long-header packet with a known version. Flows to port 443 with
+no visible handshake (the capture joined them partway) are counted and left out.
+
+**Data** (each capture belongs to one split; sessions are 180 s, recorded one at a time)
+
+| Split | Captures | Used for |
+|---|---|---|
+| `train` | `enc-train-01`..`06` (seeds 61001-61006, **normal traffic only**), and CTU-Normal-20 before 70% of its duration | Fitting the anomaly model; the fingerprint baseline |
+| `calibrate` | `enc-cal-01`, `02` (61101, 61102, normal only), and the last 30% of CTU-Normal-20 | The anomaly threshold; the fingerprint baseline |
+| `trial` | `enc-trial-01`, `02` (69001, 69002) | Only checking that each tool runs (exit code, packets). **Never scored**, and no detector is run on them |
+| `test` | `enc-test-01`..`08` (62001-62008), three attack tools each, with normal users | Reported once |
+| `external_test` | CTU-Normal-27 | False alarms only |
+
+- The fingerprint baseline is everything the network did normally before the test: `train`, `calibrate`
+  and all of CTU-Normal-20. It is frozen after that.
+- No model sees an attack before the test. Every detector is fitted, or set by hand, on normal traffic only.
+- CTU-Normal-27 was scored in rounds 1-4 for the **flow** model, so it is not unseen data. Its encrypted
+  metadata has not been analysed: only the number of TLS and QUIC flows in it was counted, to check that
+  the parser read it.
+- `enc-*` sessions keep 1,600 bytes of each packet (earlier rounds kept 256, which cuts most
+  ClientHellos). Live capture does the same with `NGFW_ENCRYPTED_META=1`.
+- In `enc-*` sessions normal users also upload over HTTPS (half of their uploads), so that not every
+  encrypted upload is data theft. Normal activity is otherwise as in round 4.
+
+**Attack tools** (all new; each runs for about 150 s, from the isolated lab's attacker namespace)
+
+| Tool | Label | What it does |
+|---|---|---|
+| `tls_beacon_py` | `ENC_C2` | Python `ssl` client: a small HTTPS request every 3, 5, 8 or 12 s, with 0, 10% or 30% random jitter |
+| `tls_beacon_curl` | `ENC_C2` | The same with **curl, the program normal users use**, so its fingerprint is normal |
+| `quic_beacon` | `ENC_C2` | The same over QUIC with aioquic, the normal users' QUIC client |
+| `https_exfil_curl` | `ENC_EXFIL` | curl uploads of 0.5-3 MB, 8-30 MB in all, at irregular times (1-12 s apart) |
+| `tls_exfil_slow_py` | `ENC_EXFIL` | Python `ssl`: "low and slow" uploads of 20-120 KB every 0.5-4 s |
+| `tls_scan_nmap` | `ENC_TOOL` | `nmap --script ssl-enum-ciphers,ssl-cert`: a TLS scanner with many unusual handshakes |
+| `py_tls_legacy` | `ENC_TOOL` | Python `ssl` limited to TLS 1.2 and three ciphers, connecting at random times |
+
+Each test session runs three of them side by side: `enc-test-0i` uses tools `3i-3`, `3i-2` and `3i-1`
+(counting from 0, modulo 7) in the order above, so each tool runs three or four times.
+`quic_beacon` and `tls_scan_nmap` cannot choose their source address, so they never meet in a session.
+
+**Stated in advance:** the fingerprint detector *cannot* catch `tls_beacon_curl`, `quic_beacon` or
+`https_exfil_curl`, because they use the normal users' own programs. Only timing and volume can.
+
+**Detectors** (constants in `ngfw/models/encrypted.py`, fixed by the commit that adds this section)
+
+1. *Fingerprint.* JA4-style hash of a complete ClientHello; for QUIC, version, connection-ID lengths and
+   the first Initial size (to 50 bytes). Flags `new_network` (never seen in the baseline) and
+   `new_client` (never seen from this address, if the address has at least 20 baseline flows).
+2. *Beacon.* Per client, server, port and protocol, over the last 600 s: at least 8 connections, a median
+   gap between connection starts of 2 s to 1 hour, and a median absolute deviation of the gaps at most
+   0.25 of the median. Flows are taken in order of start time.
+3. *Volume.* Per client and server, over the last 300 s: at least 5 MB sent, and at least 3 times what
+   came back.
+4. *Anomaly model.* Isolation Forest (300 trees, 512 samples, seed 0) on 29 fields: payload bytes,
+   packets, duration and gaps in each direction, handshake fields (TLS 1.3, cipher and extension counts,
+   ALPN, server-name length, session-ID length, key shares, handshake time) and the first 8 packet sizes.
+   Fitted on `train`. Threshold: the lowest score that flags at most 0.1% of `calibrate` flows.
+
+A flow is **anomalous** if any detector fires. Its advisory category is C2 (beacon), EXFILTRATION
+(volume, or the anomaly model with more than 80% of bytes sent by the client), UNKNOWN_CLIENT
+(fingerprint) or ANOMALOUS, in that order.
+
+**Views.** `separate`: each attack has its own address. `shared`: each attacker address is given to a
+normal user of the same IP version, as on a compromised computer (as round 2's mixed view); this changes
+which baseline and which beacon series a flow is judged against. For CTU-Normal-27, also a `warm-up`
+view: its first 25% (by time) joins the fingerprint baseline and only the rest is scored.
+
+**Reported, whatever they show**
+
+- For each tool, label and detector, and combined: share of attack flows flagged (recall), with Wilson
+  95% intervals; the mean over tools; whether each run was caught (any flow flagged) and how many
+  seconds after it started; and whether the category matched the label.
+- False alarms (normal flows flagged), per detector and combined, with Wilson intervals, on: the normal
+  flows of the test sessions, CTU-Normal-27 (both views), and both pooled. `train`, `calibrate` and
+  CTU-Normal-20 are reported as in-sample results only.
+- Precision if 1 flow in 1,000 were an attack: `0.001 R / (0.001 R + 0.999 F)`, with combined recall R
+  (mean over tools, and pooled over flows) and each false-alarm rate F.
+- The parser's JA4 and JA3, compared with Wireshark 4.4's on every ClientHello in the captures used.
+
+**Rules.** Before the test sessions are recorded, the constants may be changed **only** because of
+`train`, `calibrate` or CTU-Normal-20 (all normal), and each change is listed below with its reason.
+Once a test session exists, nothing is changed to improve a score; a bug in the *experiment* is fixed, all
+is rerun, and that is listed too. A test session whose tcpdump drops packets, or where a tool fails to
+run, is recorded again with the same seed before anything is scored, and this is reported. AI blocking
+stays off, and no existing threshold or rule changes.
+
+**Known limits, stated in advance.** The lab has very few TLS clients (curl, Python, aioquic, nmap), so
+"new fingerprint" is far easier there than on a real network with many browsers and updates. The CTU
+captures are from 2017: TLS 1.2 and Google QUIC, no TLS 1.3, no ECH, and no attacks. One normal network
+and one CTU host cannot stand for other networks. Beacons with more than about 25% jitter, or fewer than
+8 connections in 10 minutes, are outside what the beacon detector is built to see.
+
+**Changes to the encrypted-traffic plan**
+
+1. **Before any test or trial session existed:** normal sessions recorded at 1,600 bytes per packet
+   dropped packets (3 to 20% in four of eight), also when recorded one at a time. Following the rule,
+   they were recorded again with the same seeds. `enc-*` sessions now capture to memory inside the
+   container with a 128 MB buffer, and are copied out at the end. The dropped recordings are kept outside
+   the dataset and never used.
+2. **Before any test or trial session existed:** the first parse of CTU-Normal-20 counted 3,784 "QUIC"
+   flows. They were DNS and other UDP packets whose first bit happens to be set: CTU-Normal-20 has no UDP
+   port 443 at all. A packet now counts as QUIC only with a known QUIC version (`known_quic_version`).
+3. **Development check, before any test or trial session existed** (normal data only, as allowed above):
+   with the constants as committed and the sessions then free of drops (`enc-train-01`, `03`, `06` and both
+   `calibrate` sessions), 1 of 1,661 `train` flows (anomaly model), 8 of 1,312 `calibrate`
+   flows (6 beacon, 2 anomaly model) and 0 of 2,428 CTU-Normal-20 flows were flagged. The 6 beacon
+   alarms are one normal user who reached one server 12 times at fairly regular gaps. **No constant was
+   changed**; a stricter beacon rule would have been tuned to this sample.
+4. **Before any trial or test session existed:** Docker Desktop hung (from about 16:38 IST on 3 December)
+   and was restarted. The first trial run failed at `docker build`, before any packet was recorded. The
+   image was rebuilt from this branch after the restart and its `generate.py` was checked to be identical
+   to the committed file. No recorded session was affected.
+5. **After the test (experiment bug, not a detector change):** the evaluation script paired the
+   `shared` view's recall with the `separate` view's false alarms in its headline. Each view now uses its
+   own false alarms; the evaluation was rerun, and no other number changed. The first run is not kept.
+6. **After the test (diagnostics only, nothing changed):** (a) 28% of normal TLS connections and 62% of
+   `tls_beacon_curl`'s had their ClientHello segments arrive out of order, so the parser (which joins
+   segments in arrival order) gave them no metadata and they were not scored
+   (`artifacts/experiments/encrypted/handshake-order.json`). (b) Recall without the fingerprint detector
+   (`without-fingerprint.json`). (c) The parser keeps at most 64 cipher suites, so 3 nmap hellos with 71
+   have wrong fingerprints. All are reported in [ENCRYPTED_TRAFFIC.md](ENCRYPTED_TRAFFIC.md) and left
+   unfixed, because they were found on test data.
+
 ## Requirements before the AI may block by itself
 
 **All** must be met. Missing evidence means "no".

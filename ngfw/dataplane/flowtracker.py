@@ -79,10 +79,13 @@ class _Flow:
     queries: dict = field(default_factory=dict)             # every distinct DNS name the client asked: name -> time
     turns: int = 0          # times the client sent data after the server had (requests on a kept-alive connection)
     said: int = 0           # who sent the last data: 1 client, -1 server, 0 nobody yet
+    enc: object = None      # tls_meta.EncryptedMeta, only with FlowTracker(encrypted_meta=True)
 
 
 class FlowTracker:
-    def __init__(self, idle_timeout_s: float = 120.0, max_flows: int = 200_000, signals: bool = False):
+    def __init__(self, idle_timeout_s: float = 120.0, max_flows: int = 200_000, signals: bool = False,
+                 encrypted_meta: bool = False):
+        self.encrypted_meta = encrypted_meta   # read TLS/QUIC handshake metadata from payloads given to observe()
         self.signals: list[tuple] | None = [] if signals else None    # (kind, key, ts); key[:2] is src, dst
         self._handshakes: "OrderedDict[tuple, float]" = OrderedDict()
         self.idle_timeout_s = idle_timeout_s
@@ -156,8 +159,12 @@ class FlowTracker:
             return False
         return any(p.ts - self._closed.get(k, -1e18) < LATE_PACKET_S for k in (key, rkey))
 
-    def observe(self, p: Packet) -> tuple[bool, dict | None]:
-        """Record a packet. Returns (is_new_flow, completed_flow_features_or_None)."""
+    def observe(self, p: Packet, payload: bytes | None = None) -> tuple[bool, dict | None]:
+        """Record a packet. Returns (is_new_flow, completed_flow_features_or_None).
+
+        ``payload`` (the bytes after the TCP/UDP header) is only read with ``encrypted_meta``, and
+        only the clear-text TLS/QUIC handshake fields of each flow's first packets are kept.
+        """
         if p.proto == "tcp" and (not (p.ack or p.syn or p.rst) or p.syn and (p.fin or p.rst)):
             if p.src in self.odd or len(self.odd) < 10_000:     # bound memory
                 self.odd[p.src] += 1
@@ -212,6 +219,10 @@ class FlowTracker:
             if direction > 0 and f.said < 0:
                 f.turns += 1
             f.said = direction
+        if self.encrypted_meta and payload and (f.enc is None or not f.enc.done):
+            from .tls_meta import EncryptedMeta
+            f.enc = f.enc or EncryptedMeta()
+            f.enc.add(direction, payload, p.ts, p.proto)
         if p.proto == "udp":
             f.data[0 if direction > 0 else 1] += p.data
         if p.proto == "tcp":
@@ -322,9 +333,12 @@ class FlowTracker:
             "proto_tcp": float(f.proto == "tcp"), "proto_udp": float(f.proto == "udp"),
             "fwd_data_bytes": float(f.data[0]), "bwd_data_bytes": float(f.data[1]),
         }
-        return {"src_ip": f.src, "dst_ip": f.dst, "dst_port": int(f.dport), "ts": f.first, "features": feat,
+        out = {"src_ip": f.src, "dst_ip": f.dst, "dst_port": int(f.dport), "ts": f.first, "features": feat,
                 "outcome": FlowTracker.outcome(f), "dns_query": f.dns_query,
                 "dns_queries": [[t, q] for q, t in f.queries.items()] if len(f.queries) > 1 else None,
                 "turns": f.turns,
                 "packet_sizes": [float(s) for s in f.sizes[:SEQ_LEN]],
                 "packet_iats_ms": [max(0.0, float(g)) for g in f.gaps[:SEQ_LEN]]}
+        if f.enc is not None and (enc := f.enc.summary()) is not None:
+            out["encrypted"] = enc
+        return out

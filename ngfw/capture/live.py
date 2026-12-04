@@ -5,6 +5,8 @@ could make a server look like the source of a connection.
 
 Environment: ``CAP_IFACE`` (required), ``CAP_FILTER`` (a tcpdump filter), ``NGFW_FLOW_IDLE``
 (seconds before an unfinished flow is scored), ``NGFW_API_KEY`` and ``NGFW_INLINE_ML_POST``.
+``NGFW_ENCRYPTED_META=1`` attaches TLS/QUIC handshake metadata to each flow (off by default). It needs
+1,600 captured bytes per packet instead of 256, because a ClientHello is usually 500 to 2,000 bytes.
 """
 from __future__ import annotations
 
@@ -24,12 +26,16 @@ from ..dataplane.sender import Sender
 log = logging.getLogger("ngfw.capture")
 
 
+ENCRYPTED_META = os.getenv("NGFW_ENCRYPTED_META", "0") == "1"
+
+
 def command(iface: str, bpf: str) -> list[str]:
     if not re.fullmatch(r"[A-Za-z0-9_.:@-]{1,32}", iface) or iface.startswith("-"):
         raise SystemExit("CAP_IFACE is not a valid interface name")
     # Headers and the TLS ClientHello are enough; whole payloads are never captured. "--" stops
     # the filter from being read as options, some of which could run programs.
-    return ["tcpdump", "-i", iface, "-n", "-s", "256", "-U", "-Z", "root", "-w", "-", "--", *bpf.split()]
+    snap = "1600" if ENCRYPTED_META else "256"
+    return ["tcpdump", "-i", iface, "-n", "-s", snap, "-U", "-Z", "root", "-w", "-", "--", *bpf.split()]
 
 
 def run() -> int:
@@ -37,7 +43,7 @@ def run() -> int:
     seen: Counter = Counter()
     icmp: Counter = Counter()
     post = Sender(url, "capture", stats=lambda: seen.copy())
-    tracker = FlowTracker(idle_timeout_s=float(os.getenv("NGFW_FLOW_IDLE", "15")))
+    tracker = FlowTracker(idle_timeout_s=float(os.getenv("NGFW_FLOW_IDLE", "15")), encrypted_meta=ENCRYPTED_META)
     lock = threading.Lock()
     proc = subprocess.Popen(command(os.environ["CAP_IFACE"], os.getenv("CAP_FILTER", "")), stdout=subprocess.PIPE)
     stopping = threading.Event()
@@ -85,7 +91,7 @@ def run() -> int:
                     continue
                 parsed += 1
                 with lock:
-                    _, done = tracker.observe(p)
+                    _, done = tracker.observe(p, ip if ENCRYPTED_META else None)
                 if done:
                     post(done)
             except CaptureError:        # every packet would fail in the same way: stop and say so

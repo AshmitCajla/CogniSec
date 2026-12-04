@@ -1,0 +1,14 @@
+{
+ "note": "Post-hoc diagnostic, separate view: recall and lab false alarms with the fingerprint detector left out (beacon, volume and anomaly model only). Not part of the pre-registered results.",
+ "recall": {
+  "https_exfil_curl": 0.8065,
+  "py_tls_legacy": 0.0,
+  "quic_beacon": 0.9921,
+  "tls_beacon_curl": 0.0857,
+  "tls_beacon_py": 0.4032,
+  "tls_exfil_slow_py": 0.2708,
+  "tls_scan_nmap": 0.0,
+  "mean_over_tools": 0.3655,
+  "normal_flagged": "13/4473"
+ }
+}

@@ -15,6 +15,7 @@ import concurrent.futures as cf
 import json
 import os
 import random
+import shutil
 import signal
 import socket
 import subprocess
@@ -56,7 +57,12 @@ ATTACKS = {
     "dns_tunnel_oneport_slow": ("DNS_TUNNEL", True), "dig_tunnel_fixed_port": ("DNS_TUNNEL", True),
     "dns_tunnel_oneport_mx": ("DNS_TUNNEL", True),
     "nmap_null": ("PORTSCAN", True), "hping_icmp_flood": ("DOS", True), "py_tls_conn_flood": ("DOS", True),
+    # encrypted-traffic sessions (enc-*): command and control, data theft and unusual TLS clients
+    "tls_beacon_py": ("ENC_C2", True), "tls_beacon_curl": ("ENC_C2", True), "quic_beacon": ("ENC_C2", True),
+    "https_exfil_curl": ("ENC_EXFIL", True), "tls_exfil_slow_py": ("ENC_EXFIL", True),
+    "tls_scan_nmap": ("ENC_TOOL", True), "py_tls_legacy": ("ENC_TOOL", True),
 }
+ENCRYPTED = {a for a, (label, _) in ATTACKS.items() if label.startswith("ENC_")}
 
 
 def sh(cmd, check=True):
@@ -221,8 +227,11 @@ class User(threading.Thread):
     def download(self):
         return self.curl("--limit-rate", f"{self.rng.randint(800, 6000)}k", self.url("https", "x"))
 
+    HTTPS_UPLOADS = False       # enc-* sessions: normal uploads also use HTTPS, so not every encrypted upload is theft
+
     def upload(self):
-        return self.curl("-X", "POST", "--data-binary", f"@/srv/www/{self.rng.choice('ml')}", self.url("http", "up"))
+        scheme = self.rng.choice(["http", "https"]) if self.HTTPS_UPLOADS else "http"
+        return self.curl("-X", "POST", "--data-binary", f"@/srv/www/{self.rng.choice('ml')}", self.url(scheme, "up"))
 
     def dns(self):
         code = 0
@@ -394,6 +403,88 @@ asyncio.run(asyncio.wait_for(main(), 15))
 
 
 # ---------------------------------------------------------------- attacks
+# Encrypted attacks. Each runs for about SECONDS and then stops by itself.
+TLS_BEACON = """
+import random, socket, ssl, sys, time
+ip, dst, secs, every, jitter = sys.argv[1:]; end = time.time() + float(secs); ok = 0
+c = ssl.create_default_context(); c.check_hostname = False; c.verify_mode = ssl.CERT_NONE
+host = '[%s]' % dst if ':' in dst else dst
+while time.time() < end:
+    try:
+        with socket.create_connection((dst, 443), 5, source_address=(ip, 0)) as raw, c.wrap_socket(raw) as s:
+            s.sendall(b'GET /s?id=%d HTTP/1.1\\r\\nHost: %s\\r\\nConnection: close\\r\\n\\r\\n' % (random.randint(1, 9999), host.encode()))
+            while s.recv(4096): pass
+            ok += 1
+    except OSError: pass
+    time.sleep(float(every) * (1 + random.uniform(-1, 1) * float(jitter)))
+sys.exit(0 if ok > 2 else 1)
+"""
+CURL_BEACON = """
+import random, subprocess, sys, time
+ip, dst, secs, every, jitter = sys.argv[1:]; end = time.time() + float(secs); ok = 0
+url = 'https://[%s]/s' % dst if ':' in dst else 'https://%s/s' % dst
+while time.time() < end:
+    ok += subprocess.run(['curl', '-sk', '--interface', ip, '-o', '/dev/null', '-m', '5', url]).returncode == 0
+    time.sleep(float(every) * (1 + random.uniform(-1, 1) * float(jitter)))
+sys.exit(0 if ok > 2 else 1)
+"""
+QUIC_BEACON = """
+import asyncio, random, ssl, sys, time
+from aioquic.asyncio import connect
+from aioquic.quic.configuration import QuicConfiguration
+ip, dst, secs, every, jitter = sys.argv[1:]; end = time.time() + float(secs); ok = 0
+async def once():
+    c = QuicConfiguration(is_client=True, alpn_protocols=['lab'], verify_mode=ssl.CERT_NONE)
+    async with connect(dst, 443, configuration=c) as q:
+        r, w = await q.create_stream(); w.write(b'300'); w.write_eof(); await asyncio.wait_for(r.read(), 5)
+while time.time() < end:
+    try: asyncio.run(asyncio.wait_for(once(), 8)); ok += 1
+    except Exception: pass
+    time.sleep(float(every) * (1 + random.uniform(-1, 1) * float(jitter)))
+sys.exit(0 if ok > 2 else 1)
+"""
+CURL_EXFIL = """
+import os, random, subprocess, sys, time
+ip, dst, secs, total = sys.argv[1:]; end = time.time() + float(secs); sent = 0; ok = 0
+url = 'https://[%s]/up' % dst if ':' in dst else 'https://%s/up' % dst
+while time.time() < end and sent < int(total):
+    n = random.randint(500_000, 3_000_000)
+    with open('/tmp/loot', 'wb') as f: f.write(os.urandom(n))
+    ok += subprocess.run(['curl', '-sk', '--interface', ip, '-o', '/dev/null', '-m', '20', '-X', 'POST',
+                          '--data-binary', '@/tmp/loot', url]).returncode == 0
+    sent += n; time.sleep(random.uniform(1, 12))
+sys.exit(0 if ok > 0 else 1)
+"""
+SLOW_EXFIL = """
+import os, random, socket, ssl, sys, time
+ip, dst, secs, lo, hi = sys.argv[1:]; end = time.time() + float(secs); ok = 0
+c = ssl.create_default_context(); c.check_hostname = False; c.verify_mode = ssl.CERT_NONE
+while time.time() < end:
+    body = os.urandom(random.randint(int(lo), int(hi)))
+    try:
+        with socket.create_connection((dst, 443), 5, source_address=(ip, 0)) as raw, c.wrap_socket(raw) as s:
+            s.sendall(b'POST /up HTTP/1.1\\r\\nHost: lab\\r\\nConnection: close\\r\\nContent-Length: %d\\r\\n\\r\\n' % len(body) + body)
+            while s.recv(4096): pass
+            ok += 1
+    except OSError: pass
+    time.sleep(random.uniform(0.5, 4))
+sys.exit(0 if ok > 2 else 1)
+"""
+LEGACY_TLS = """
+import random, socket, ssl, sys, time
+ip, dst, n = sys.argv[1:]; ok = 0
+c = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT); c.check_hostname = False; c.verify_mode = ssl.CERT_NONE
+c.maximum_version = ssl.TLSVersion.TLSv1_2; c.set_ciphers('ECDHE-RSA-AES128-GCM-SHA256:AES128-SHA:AES256-SHA')
+for _ in range(int(n)):
+    try:
+        with socket.create_connection((dst, 443), 5, source_address=(ip, 0)) as raw, c.wrap_socket(raw) as s:
+            s.sendall(b'GET /m HTTP/1.0\\r\\n\\r\\n')
+            while s.recv(4096): pass
+            ok += 1
+    except OSError: pass
+    time.sleep(random.expovariate(1 / 6))
+sys.exit(0 if ok > 2 else 1)
+"""
 CONNECT_SCAN = """
 import random, socket, sys, time
 ip, dst, n = sys.argv[1:]
@@ -692,22 +783,42 @@ def attack(name, ip, rng):
                              dst],
         "py_tls_conn_flood": ["python", "-c", TLS_CONN_FLOOD, ip, dst, str(n(300, 900))],
     }
+    secs = str(ENC_SECONDS)
+    beat = lambda: (str(rng.choice([3, 5, 8, 12])), str(rng.choice([0, 0.1, 0.3])))  # noqa: E731
+    cmds.update({
+        "tls_beacon_py": ["python", "-c", TLS_BEACON, ip, dst, secs, *beat()],
+        "tls_beacon_curl": ["python", "-c", CURL_BEACON, ip, dst, secs, *beat()],
+        # the QUIC server replies from the first server address, so clients use that one
+        "quic_beacon": ["python", "-c", QUIC_BEACON, ip, SERVERS6[0] if v6 else SERVERS4[0], secs, *beat()],
+        "https_exfil_curl": ["python", "-c", CURL_EXFIL, ip, dst, secs, str(n(8, 30) * 1_000_000)],
+        "tls_exfil_slow_py": ["python", "-c", SLOW_EXFIL, ip, dst, secs, "20000", str(n(40, 120) * 1000)],
+        "tls_scan_nmap": [*nm, "-sT", "-p", "443", "--script", "ssl-enum-ciphers,ssl-cert", "--host-timeout",
+                          f"{ENC_SECONDS}s", dst],
+        "py_tls_legacy": ["python", "-c", LEGACY_TLS, ip, dst, str(n(8, 25))],
+    })
     return dst, cmds[name]
+
+
+ENC_SECONDS = 150      # how long each encrypted attack runs in an enc-* session
 
 
 # Tools that cannot choose a source address, or have no IPv6 support
 IPV4_ONLY = {"hping_syn_flood", "hping_udp_flood", "nping_syn_flood", "nping_udp_flood", "medusa_ssh", "hping_ack_scan",
              "nping_ack_scan", "hping_icmp_flood", "dig_tunnel_fixed_port"}
-PRIMARY_SOURCE = {"nmap_connect", "hydra_ssh", "medusa_ssh"}
+# (aioquic cannot bind a source address, and nmap scripts use the system's sockets)
+PRIMARY_SOURCE = {"nmap_connect", "hydra_ssh", "medusa_ssh", "quic_beacon", "tls_scan_nmap"}
 
 
 def main():
     sid, split, seed, seconds = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
-    chosen = sys.argv[5].split(",")
-    if sid.startswith(("r3", "r4", "r5")):    # rounds 3-5 also have normal activity that was not used before
+    chosen = [a for a in sys.argv[5].split(",") if a]       # none: a session of normal traffic only
+    if sid.startswith(("r3", "r4", "r5", "enc")):    # rounds 3-5 and enc also have normal activity not used before
         User.MIX = (*User.MIX, ("longpoll", 2), ("ssh_jobs", 2))
     if sid.startswith("r5"):            # round 5: normal activity that looks like its new attacks
         User.MIX = (*User.MIX, ("page_keepalive", 2), ("dns_oneport", 2))
+    encrypted = sid.startswith("enc")
+    if encrypted:
+        User.HTTPS_UPLOADS = True
     for a in chosen:
         if ATTACKS[a][1] and split != "test":
             raise SystemExit(f"{a} is held out for test sessions")
@@ -719,8 +830,14 @@ def main():
     with open("/tmp/words", "w") as f:
         f.write("\n".join(f"wrong-{rng.random()}" for _ in range(rng.randint(25, 60))))
     pcap = f"{OUT}/{sid}.pcap"
+    # enc-* sessions capture 1,600 bytes per packet. Writing that straight to a shared folder dropped
+    # packets, so they write to memory (/tmp is a tmpfs) with a larger buffer, and are copied at the end.
+    write = f"/tmp/{sid}.pcap" if encrypted else pcap
     # the same capture settings as live monitoring, on the server side of the gateway
-    dump = subprocess.Popen(["tcpdump", "-i", "gws", "-n", "-s", "256", "-U", "-Z", "root", "-B", "16384", "-w", pcap],
+    # enc-* sessions keep 1,600 bytes, as live capture with NGFW_ENCRYPTED_META=1 does: a ClientHello needs it
+    snap = "1600" if encrypted else "256"
+    dump = subprocess.Popen(["tcpdump", "-i", "gws", "-n", "-s", snap, "-U", "-Z", "root", "-B",
+                             "131072" if encrypted else "16384", "-w", write],
                             stderr=subprocess.PIPE, text=True)
     time.sleep(1.5)
     stop, log = threading.Event(), []
@@ -733,14 +850,17 @@ def main():
     runs = []
 
     def launch(i, name):
-        wait = i * max(1, (seconds - 25) / max(1, len(chosen))) + rng.random() * 2
+        if encrypted:       # encrypted attacks run side by side for most of the session
+            wait = 5 + i * 4 + rng.random() * 3
+        else:
+            wait = i * max(1, (seconds - 25) / max(1, len(chosen))) + rng.random() * 2
         time.sleep(wait)
         v6 = name not in IPV4_ONLY and (seed + i) % 2 == 1
         # tools that cannot set their source always use the first address, so it is theirs alone
         ip = ((ATTACK6 if v6 else ATTACK4)[0] if name in PRIMARY_SOURCE else next(used6 if v6 else used4))
         dst, cmd = attack(name, ip, rng)
         t0 = time.time()
-        code, _ = ns("attacker", cmd, timeout=40)
+        code, _ = ns("attacker", cmd, timeout=ENC_SECONDS + 20 if name in ENCRYPTED else 40)
         runs.append({"tool": name, "label": ATTACKS[name][0], "held_out": ATTACKS[name][1], "src_ip": ip,
                      "dst_ip": dst, "start": t0, "end": time.time(), "exit": code})
 
@@ -753,6 +873,9 @@ def main():
     time.sleep(2)
     dump.send_signal(signal.SIGINT)
     stats = dump.communicate(timeout=10)[1]
+    if write != pcap:
+        shutil.copyfile(write, pcap)
+        os.remove(write)
     quic.kill()
     activity = {}
     for kind, code in log:
