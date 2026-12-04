@@ -1,0 +1,775 @@
+{
+ "dataset": "cic",
+ "provenance": {
+  "files": {
+   "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv": {
+    "sha256": "6ff1580f5f81c0ae28a26f7631721018577f5f7c5e0feac28b795fcfe7b411ee",
+    "rows": 225745,
+    "test_rows": 65000
+   },
+   "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv": {
+    "sha256": "ca1824c51bfbb7b3c72290a11be04366ba8815878c6a1cc5c44cb1cee269e99b",
+    "rows": 286467,
+    "test_rows": 85000
+   },
+   "Friday-WorkingHours-Morning.pcap_ISCX.csv": {
+    "sha256": "53a41c24d570ea83b7ac55b2e94df94e7a8216aeb80a2af0246b6bc8bb543000",
+    "rows": 191033,
+    "test_rows": 55000
+   },
+   "Monday-WorkingHours.pcap_ISCX.csv": {
+    "sha256": "852c4beb34eda186f32561fa79df7a0747e92e1a6535b01270820dd9ffe17f34",
+    "rows": 529918,
+    "test_rows": 155000
+   },
+   "Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv": {
+    "sha256": "6bcda3857c2504676034e3ea57762d38393cc734cb377a726bd5cb153961b1b5",
+    "rows": 288602,
+    "test_rows": 85000
+   },
+   "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv": {
+    "sha256": "d67066211fb1689c78406f1506f4c44704ecb92088353d5c96d96d6474eb819d",
+    "rows": 170366,
+    "test_rows": 50000
+   },
+   "Tuesday-WorkingHours.pcap_ISCX.csv": {
+    "sha256": "52b8692ae8c7d2ed04671fe2b98335693c0a92c7ab157d8c8b534d6523080851",
+    "rows": 445909,
+    "test_rows": 130909
+   },
+   "Wednesday-workingHours.pcap_ISCX.csv": {
+    "sha256": "893c27dc968bf7a8adef1689f90be55ca4a4dc3088fb63d6ff247ac56856df2a",
+    "rows": 692703,
+    "test_rows": 205000
+   }
+  },
+  "split": "blocks of 5,000 consecutive rows per file; index % 10 in {3,6,9} -> test"
+ },
+ "classes": [
+  "BENIGN",
+  "Bot",
+  "DDoS",
+  "DoS GoldenEye",
+  "DoS Hulk",
+  "DoS Slowhttptest",
+  "DoS slowloris",
+  "FTP-Patator",
+  "Heartbleed",
+  "Infiltration",
+  "PortScan",
+  "SSH-Patator",
+  "Web Attack - Brute Force",
+  "Web Attack - Sql Injection",
+  "Web Attack - XSS"
+ ],
+ "features": [
+  "Destination Port",
+  "Flow Duration",
+  "Total Fwd Packets",
+  "Total Backward Packets",
+  "Total Length of Fwd Packets",
+  "Total Length of Bwd Packets",
+  "Fwd Packet Length Max",
+  "Fwd Packet Length Min",
+  "Fwd Packet Length Mean",
+  "Fwd Packet Length Std",
+  "Bwd Packet Length Max",
+  "Bwd Packet Length Min",
+  "Bwd Packet Length Mean",
+  "Bwd Packet Length Std",
+  "Flow Bytes/s",
+  "Flow Packets/s",
+  "Flow IAT Mean",
+  "Flow IAT Std",
+  "Flow IAT Max",
+  "Flow IAT Min",
+  "Fwd IAT Total",
+  "Fwd IAT Mean",
+  "Fwd IAT Std",
+  "Fwd IAT Max",
+  "Fwd IAT Min",
+  "Bwd IAT Total",
+  "Bwd IAT Mean",
+  "Bwd IAT Std",
+  "Bwd IAT Max",
+  "Bwd IAT Min",
+  "Fwd PSH Flags",
+  "Bwd PSH Flags",
+  "Fwd URG Flags",
+  "Bwd URG Flags",
+  "Fwd Header Length",
+  "Bwd Header Length",
+  "Fwd Packets/s",
+  "Bwd Packets/s",
+  "Min Packet Length",
+  "Max Packet Length",
+  "Packet Length Mean",
+  "Packet Length Std",
+  "Packet Length Variance",
+  "FIN Flag Count",
+  "SYN Flag Count",
+  "RST Flag Count",
+  "PSH Flag Count",
+  "ACK Flag Count",
+  "URG Flag Count",
+  "CWE Flag Count",
+  "ECE Flag Count",
+  "Down/Up Ratio",
+  "Average Packet Size",
+  "Avg Fwd Segment Size",
+  "Avg Bwd Segment Size",
+  "Fwd Header Length.1",
+  "Fwd Avg Bytes/Bulk",
+  "Fwd Avg Packets/Bulk",
+  "Fwd Avg Bulk Rate",
+  "Bwd Avg Bytes/Bulk",
+  "Bwd Avg Packets/Bulk",
+  "Bwd Avg Bulk Rate",
+  "Subflow Fwd Packets",
+  "Subflow Fwd Bytes",
+  "Subflow Bwd Packets",
+  "Subflow Bwd Bytes",
+  "Init_Win_bytes_forward",
+  "Init_Win_bytes_backward",
+  "act_data_pkt_fwd",
+  "min_seg_size_forward",
+  "Active Mean",
+  "Active Std",
+  "Active Max",
+  "Active Min",
+  "Idle Mean",
+  "Idle Std",
+  "Idle Max",
+  "Idle Min"
+ ],
+ "plan": "Public-benchmark results for the proposal's ML objective (docs/PROPOSAL_ML_RESULTS.md).\n\n    python -m scripts.proposal_ml_benchmarks --dataset unsw --data DIR --out artifacts/experiments/proposal-ml/unsw-nb15\n    python -m scripts.proposal_ml_benchmarks --dataset cic --data DIR --out artifacts/experiments/proposal-ml/cic-ids2017\n\nThese are results on each dataset's own published CSV features. They are separate from the shipped\ngateway model, which uses CogniSecure's own flow features (flow-v2.0) and is not changed here.\n\nPlan, fixed before any test row was scored:\n* Split. UNSW-NB15: the official training and testing sets (175,341 and 82,332 records; the distributed\n  file names are the other way round, so files are identified by record count and SHA-256).\n  CIC-IDS2017 publishes no split. Each day file is cut, in file order, into consecutive blocks of 5,000\n  rows, and blocks with index % 10 in {3, 6, 9} are the test set (30%). Neighbouring flows stay together,\n  which a random row split would not do.\n* Training rows: at most 60,000 per class (seed 0). 20% of them, stratified (seed 0), are validation:\n  half (val-A) picks each network's best epoch, the other half (val-B) fits the learned aggregation layer\n  and the secondary alert threshold. Nothing is chosen on the test set.\n* Decision: the class with the highest probability. \"Attack\" = any class except normal traffic.\n  Secondary operating point: alert if P(attack) is above a threshold set on val-B at 1% FPR.\n* Models: CNN, LSTM, Transformer, GNN, autoencoder, the learned aggregation of the five, and the\n  project's gradient-boosting configuration, all on the same training rows.\n* Leakage checks: duplicates within and across splits, identical features with different labels, results\n  without test rows also seen in training, the strongest single feature (chosen on validation), and\n  for UNSW-NB15 the result without the TTL features that the literature flags as a shortcut.\n",
+ "cap_per_class": 60000,
+ "rows": {
+  "fit": {
+   "BENIGN": 48000,
+   "Bot": 1301,
+   "DDoS": 48000,
+   "DoS GoldenEye": 5089,
+   "DoS Hulk": 48000,
+   "DoS Slowhttptest": 3828,
+   "DoS slowloris": 3328,
+   "FTP-Patator": 4417,
+   "Infiltration": 20,
+   "PortScan": 48000,
+   "SSH-Patator": 3390,
+   "Web Attack - Brute Force": 822,
+   "Web Attack - Sql Injection": 17,
+   "Web Attack - XSS": 359
+  },
+  "valA": {
+   "BENIGN": 6000,
+   "Bot": 162,
+   "DDoS": 6000,
+   "DoS GoldenEye": 636,
+   "DoS Hulk": 6000,
+   "DoS Slowhttptest": 478,
+   "DoS slowloris": 416,
+   "FTP-Patator": 552,
+   "Infiltration": 3,
+   "PortScan": 6000,
+   "SSH-Patator": 424,
+   "Web Attack - Brute Force": 103,
+   "Web Attack - Sql Injection": 2,
+   "Web Attack - XSS": 45
+  },
+  "valB": {
+   "BENIGN": 6000,
+   "Bot": 163,
+   "DDoS": 6000,
+   "DoS GoldenEye": 636,
+   "DoS Hulk": 6000,
+   "DoS Slowhttptest": 479,
+   "DoS slowloris": 416,
+   "FTP-Patator": 552,
+   "Infiltration": 2,
+   "PortScan": 6000,
+   "SSH-Patator": 424,
+   "Web Attack - Brute Force": 103,
+   "Web Attack - Sql Injection": 2,
+   "Web Attack - XSS": 45
+  },
+  "test": {
+   "BENIGN": 663172,
+   "Bot": 340,
+   "DDoS": 40685,
+   "DoS GoldenEye": 3932,
+   "DoS Hulk": 70589,
+   "DoS Slowhttptest": 714,
+   "DoS slowloris": 1636,
+   "FTP-Patator": 2417,
+   "Heartbleed": 11,
+   "Infiltration": 11,
+   "PortScan": 45061,
+   "SSH-Patator": 1659,
+   "Web Attack - Brute Force": 479,
+   "Web Attack - XSS": 203
+  }
+ },
+ "epochs": {
+  "cnn": 12,
+  "lstm": 8,
+  "transformer": 8,
+  "gnn": 15
+ },
+ "gnn_bank": 40000,
+ "leakage": {
+  "train_rows": 1999834,
+  "train_duplicate_rows": 197519,
+  "train_feature_vectors_with_more_than_one_label": 538,
+  "train_rows_with_conflicting_labels": 4631,
+  "test_rows": 830909,
+  "test_duplicate_rows": 59117,
+  "test_feature_vectors_with_more_than_one_label": 39,
+  "test_rows_also_in_train": 105188,
+  "test_rows_also_in_train_with_a_different_label": 193,
+  "by_class": {
+   "BENIGN": {
+    "test_rows": 663172,
+    "also_in_train": 60458
+   },
+   "Bot": {
+    "test_rows": 340,
+    "also_in_train": 0
+   },
+   "DDoS": {
+    "test_rows": 40685,
+    "also_in_train": 5
+   },
+   "DoS GoldenEye": {
+    "test_rows": 3932,
+    "also_in_train": 1
+   },
+   "DoS Hulk": {
+    "test_rows": 70589,
+    "also_in_train": 17670
+   },
+   "DoS Slowhttptest": {
+    "test_rows": 714,
+    "also_in_train": 0
+   },
+   "DoS slowloris": {
+    "test_rows": 1636,
+    "also_in_train": 72
+   },
+   "FTP-Patator": {
+    "test_rows": 2417,
+    "also_in_train": 643
+   },
+   "Heartbleed": {
+    "test_rows": 11,
+    "also_in_train": 0
+   },
+   "Infiltration": {
+    "test_rows": 11,
+    "also_in_train": 0
+   },
+   "PortScan": {
+    "test_rows": 45061,
+    "also_in_train": 25530
+   },
+   "SSH-Patator": {
+    "test_rows": 1659,
+    "also_in_train": 791
+   },
+   "Web Attack - Brute Force": {
+    "test_rows": 479,
+    "also_in_train": 18
+   },
+   "Web Attack - XSS": {
+    "test_rows": 203,
+    "also_in_train": 0
+   }
+  }
+ },
+ "seeds": [
+  0
+ ],
+ "environment": {
+  "python": "3.13.7",
+  "torch": "2.11.0",
+  "machine": "arm64",
+  "cpus": 8
+ },
+ "by_seed": {
+  "0": {
+   "results": {
+    "ensemble": {
+     "rows": 830909,
+     "accuracy_multiclass": 0.9956722095921454,
+     "macro_f1": 0.7396659282339682,
+     "accuracy_binary": 0.9965760390126958,
+     "detection_rate": 0.9971503007684649,
+     "false_positive_rate": 0.003569209797759857,
+     "precision_binary": 0.9860457712850624,
+     "precision_at_1_in_1000": 0.21853955727650873,
+     "roc_auc_binary": 0.9997545243690225,
+     "tp": 167259,
+     "fp": 2367,
+     "fn": 478,
+     "tn": 660805,
+     "at_validation_threshold": {
+      "threshold": 0.08208990823098407,
+      "detection_rate": 0.9977583955835624,
+      "false_positive_rate": 0.011170556054839468,
+      "accuracy_binary": 0.9906319464586375,
+      "precision_at_1_in_1000": 0.08207177641828975
+     },
+     "per_class": {
+      "BENIGN": {
+       "recall": 0.9964307902022401,
+       "precision": 0.9992771627276068,
+       "f1": 0.9978519466497541,
+       "test_rows": 663172
+      },
+      "Bot": {
+       "recall": 0.9852941176470589,
+       "precision": 0.26131045241809675,
+       "f1": 0.4130702836004932,
+       "test_rows": 340
+      },
+      "DDoS": {
+       "recall": 0.9983532014255868,
+       "precision": 0.9986723052714398,
+       "f1": 0.9985127278537802,
+       "test_rows": 40685
+      },
+      "DoS GoldenEye": {
+       "recall": 0.9771108850457783,
+       "precision": 0.9498145859085291,
+       "f1": 0.9632693995236304,
+       "test_rows": 3932
+      },
+      "DoS Hulk": {
+       "recall": 0.9949142217625976,
+       "precision": 0.9872360763586269,
+       "f1": 0.9910602778581357,
+       "test_rows": 70589
+      },
+      "DoS Slowhttptest": {
+       "recall": 0.9971988795518207,
+       "precision": 0.5540856031128405,
+       "f1": 0.7123561780890445,
+       "test_rows": 714
+      },
+      "DoS slowloris": {
+       "recall": 0.7169926650366748,
+       "precision": 0.9974489795918368,
+       "f1": 0.8342816500711238,
+       "test_rows": 1636
+      },
+      "FTP-Patator": {
+       "recall": 1.0,
+       "precision": 0.9934237566789971,
+       "f1": 0.996701030927835,
+       "test_rows": 2417
+      },
+      "Heartbleed": {
+       "recall": 0.0,
+       "precision": 0.0,
+       "f1": 0.0,
+       "test_rows": 11
+      },
+      "Infiltration": {
+       "recall": 0.7272727272727273,
+       "precision": 0.4444444444444444,
+       "f1": 0.5517241379310345,
+       "test_rows": 11
+      },
+      "PortScan": {
+       "recall": 0.9996893100463816,
+       "precision": 0.998669829516483,
+       "f1": 0.999179309732943,
+       "test_rows": 45061
+      },
+      "SSH-Patator": {
+       "recall": 0.9879445449065702,
+       "precision": 0.972123368920522,
+       "f1": 0.9799701046337818,
+       "test_rows": 1659
+      },
+      "Web Attack - Brute Force": {
+       "recall": 0.9874739039665971,
+       "precision": 0.6805755395683454,
+       "f1": 0.8057921635434412,
+       "test_rows": 479
+      },
+      "Web Attack - Sql Injection": {
+       "recall": 0.0,
+       "precision": 0.0,
+       "f1": 0.0,
+       "test_rows": 0
+      },
+      "Web Attack - XSS": {
+       "recall": 0.06896551724137931,
+       "precision": 0.2916666666666667,
+       "f1": 0.11155378486055777,
+       "test_rows": 203
+      }
+     },
+     "without_test_rows_seen_in_training": {
+      "rows": 725721,
+      "accuracy_multiclass": 0.995565789056676,
+      "macro_f1": 0.7377483134020312,
+      "accuracy_binary": 0.9966006220021193,
+      "detection_rate": 0.9961303015275553,
+      "false_positive_rate": 0.0033033909947338207,
+      "precision_binary": 0.9840108575191533,
+      "precision_at_1_in_1000": 0.2318621456110083,
+      "roc_auc_binary": 0.9997420103938204,
+      "tp": 122531,
+      "fp": 1991,
+      "fn": 476,
+      "tn": 600723
+     },
+     "validation_B": {
+      "accuracy_multiclass": 0.9973529192453956,
+      "detection_rate": 0.999567764864086,
+      "false_positive_rate": 0.0026666666666666666
+     }
+    },
+    "gradient_boosting": {
+     "rows": 830909,
+     "accuracy_multiclass": 0.9972391681880928,
+     "macro_f1": 0.7864947942366236,
+     "accuracy_binary": 0.9981562361221265,
+     "detection_rate": 0.9976153144505983,
+     "false_positive_rate": 0.0017069478204749296,
+     "precision_binary": 0.9932806629112775,
+     "precision_at_1_in_1000": 0.36909670562943037,
+     "roc_auc_binary": 0.9999643710032972,
+     "tp": 167337,
+     "fp": 1132,
+     "fn": 400,
+     "tn": 662040,
+     "at_validation_threshold": {
+      "threshold": 0.003049104342613185,
+      "detection_rate": 0.999964229716759,
+      "false_positive_rate": 0.009992882691066572,
+      "accuracy_binary": 0.9920171763694942,
+      "precision_at_1_in_1000": 0.09104775737240464
+     },
+     "per_class": {
+      "BENIGN": {
+       "recall": 0.998293052179525,
+       "precision": 0.9993961717287604,
+       "f1": 0.998844307384061,
+       "test_rows": 663172
+      },
+      "Bot": {
+       "recall": 0.9970588235294118,
+       "precision": 0.4822190611664296,
+       "f1": 0.6500479386385427,
+       "test_rows": 340
+      },
+      "DDoS": {
+       "recall": 0.9991397320879931,
+       "precision": 0.9993608024387846,
+       "f1": 0.9992502550361967,
+       "test_rows": 40685
+      },
+      "DoS GoldenEye": {
+       "recall": 0.9796541200406917,
+       "precision": 0.9930394431554525,
+       "f1": 0.9863013698630136,
+       "test_rows": 3932
+      },
+      "DoS Hulk": {
+       "recall": 0.9946450580118715,
+       "precision": 0.9911907955106939,
+       "f1": 0.9929149225025455,
+       "test_rows": 70589
+      },
+      "DoS Slowhttptest": {
+       "recall": 0.9985994397759104,
+       "precision": 0.6167820069204152,
+       "f1": 0.7625668449197861,
+       "test_rows": 714
+      },
+      "DoS slowloris": {
+       "recall": 0.7536674816625917,
+       "precision": 0.9770206022187005,
+       "f1": 0.8509316770186336,
+       "test_rows": 1636
+      },
+      "FTP-Patator": {
+       "recall": 1.0,
+       "precision": 0.9979355904211396,
+       "f1": 0.9989667286629469,
+       "test_rows": 2417
+      },
+      "Heartbleed": {
+       "recall": 0.0,
+       "precision": 0.0,
+       "f1": 0.0,
+       "test_rows": 11
+      },
+      "Infiltration": {
+       "recall": 0.7272727272727273,
+       "precision": 0.6666666666666666,
+       "f1": 0.6956521739130435,
+       "test_rows": 11
+      },
+      "PortScan": {
+       "recall": 0.999866847162735,
+       "precision": 0.9995341201526311,
+       "f1": 0.9997004559725751,
+       "test_rows": 45061
+      },
+      "SSH-Patator": {
+       "recall": 1.0,
+       "precision": 0.9981949458483754,
+       "f1": 0.999096657633243,
+       "test_rows": 1659
+      },
+      "Web Attack - Brute Force": {
+       "recall": 0.7411273486430062,
+       "precision": 0.6787762906309751,
+       "f1": 0.7085828343313373,
+       "test_rows": 479
+      },
+      "Web Attack - Sql Injection": {
+       "recall": 0.0,
+       "precision": 0.0,
+       "f1": 0.0,
+       "test_rows": 0
+      },
+      "Web Attack - XSS": {
+       "recall": 0.4088669950738916,
+       "precision": 0.3346774193548387,
+       "f1": 0.36807095343680707,
+       "test_rows": 203
+      }
+     },
+     "without_test_rows_seen_in_training": {
+      "rows": 725721,
+      "accuracy_multiclass": 0.9972730567256562,
+      "macro_f1": 0.7853212148759579,
+      "accuracy_binary": 0.9983230470111792,
+      "detection_rate": 0.9968375783491996,
+      "false_positive_rate": 0.0013737859084076362,
+      "precision_binary": 0.9932926137744439,
+      "precision_at_1_in_1000": 0.42073977174809063,
+      "roc_auc_binary": 0.9999730287248884,
+      "tp": 122618,
+      "fp": 828,
+      "fn": 389,
+      "tn": 601886
+     },
+     "validation_B": {
+      "accuracy_multiclass": 0.9976511818656327,
+      "detection_rate": 0.9996638171165114,
+      "false_positive_rate": 0.001
+     }
+    },
+    "cnn": {
+     "rows": 830909,
+     "accuracy_multiclass": 0.9812049213572124,
+     "macro_f1": 0.6413283432278608,
+     "accuracy_binary": 0.9824649871405894,
+     "detection_rate": 0.9967747127944342,
+     "false_positive_rate": 0.021154391319295748,
+     "precision_binary": 0.9225879431645744,
+     "precision_at_1_in_1000": 0.045041761792752134,
+     "roc_auc_binary": 0.9996485986289984,
+     "tp": 167196,
+     "fp": 14029,
+     "fn": 541,
+     "tn": 649143,
+     "at_validation_threshold": {
+      "threshold": 0.8006452918052673,
+      "detection_rate": 0.9948013855023042,
+      "false_positive_rate": 0.010130101994655987,
+      "accuracy_binary": 0.9908654256964361,
+      "precision_at_1_in_1000": 0.08950262507438783
+     }
+    },
+    "lstm": {
+     "rows": 830909,
+     "accuracy_multiclass": 0.9243996635010573,
+     "macro_f1": 0.45723878476749424,
+     "accuracy_binary": 0.9261459437796438,
+     "detection_rate": 0.9914628257331418,
+     "false_positive_rate": 0.09037474441019826,
+     "precision_binary": 0.7350854627186294,
+     "precision_at_1_in_1000": 0.010862270972168244,
+     "roc_auc_binary": 0.9952093159844575,
+     "tp": 166305,
+     "fp": 59934,
+     "fn": 1432,
+     "tn": 603238,
+     "at_validation_threshold": {
+      "threshold": 0.9541084170341492,
+      "detection_rate": 0.9339978657064333,
+      "false_positive_rate": 0.009026315948200466,
+      "accuracy_binary": 0.9794718795921094,
+      "precision_at_1_in_1000": 0.09385698743986884
+     }
+    },
+    "transformer": {
+     "rows": 830909,
+     "accuracy_multiclass": 0.9847672849854797,
+     "macro_f1": 0.6572972532139366,
+     "accuracy_binary": 0.9860032807443414,
+     "detection_rate": 0.9983426435431658,
+     "false_positive_rate": 0.01711773114667085,
+     "precision_binary": 0.936513972854019,
+     "precision_at_1_in_1000": 0.05516023356733931,
+     "roc_auc_binary": 0.9997854409317575,
+     "tp": 167459,
+     "fp": 11352,
+     "fn": 278,
+     "tn": 651820,
+     "at_validation_threshold": {
+      "threshold": 0.866347074508667,
+      "detection_rate": 0.9980385961356171,
+      "false_positive_rate": 0.007257544045888548,
+      "accuracy_binary": 0.9938115966971113,
+      "precision_at_1_in_1000": 0.12099894030367979
+     }
+    },
+    "gnn": {
+     "rows": 830909,
+     "accuracy_multiclass": 0.9828657530487694,
+     "macro_f1": 0.6544028885496426,
+     "accuracy_binary": 0.9838297575306081,
+     "detection_rate": 0.9974066544650256,
+     "false_positive_rate": 0.019604265560065864,
+     "precision_binary": 0.9278936013266557,
+     "precision_at_1_in_1000": 0.04845998258959686,
+     "roc_auc_binary": 0.9997079194718881,
+     "tp": 167302,
+     "fp": 13001,
+     "fn": 435,
+     "tn": 650171,
+     "at_validation_threshold": {
+      "threshold": 0.732990026473999,
+      "detection_rate": 0.9970966453436034,
+      "false_positive_rate": 0.010020024970897445,
+      "accuracy_binary": 0.9914166292578369,
+      "precision_at_1_in_1000": 0.09058666689643453
+     }
+    },
+    "autoencoder": {
+     "note": "anomaly score only; alert threshold set on val-B at 1% FPR",
+     "detection_rate": 0.38723716293960186,
+     "false_positive_rate": 0.010538744096554137,
+     "accuracy_binary": 0.8678892634452148,
+     "precision_at_1_in_1000": 0.0354760846748421,
+     "roc_auc_binary": 0.9412186279800869
+    }
+   },
+   "training": {
+    "gradient_boosting": 187.7,
+    "cnn": {
+     "val_macro_recall_by_epoch": [
+      0.8464,
+      0.8272,
+      0.8861,
+      0.9015,
+      0.8885,
+      0.8636,
+      0.8645,
+      0.8646,
+      0.8681,
+      0.8656,
+      0.8639,
+      0.8645
+     ],
+     "best_val_macro_recall": 0.9015099829233184,
+     "seconds": 2092.4
+    },
+    "lstm": {
+     "val_macro_recall_by_epoch": [
+      0.6689,
+      0.7222,
+      0.646,
+      0.7768,
+      0.772,
+      0.8028,
+      0.8066,
+      0.8073
+     ],
+     "best_val_macro_recall": 0.8072719770665708,
+     "seconds": 824.2
+    },
+    "transformer": {
+     "val_macro_recall_by_epoch": [
+      0.7666,
+      0.8316,
+      0.8499,
+      0.8447,
+      0.8668,
+      0.8853,
+      0.8514,
+      0.8876
+     ],
+     "best_val_macro_recall": 0.8875561667676414,
+     "seconds": 1663.7
+    },
+    "gnn": {
+     "val_macro_recall_by_epoch": [
+      0.8163,
+      0.8698,
+      0.8461,
+      0.8833,
+      0.8379,
+      0.921,
+      0.8858,
+      0.8862,
+      0.8885,
+      0.8889,
+      0.8876,
+      0.8898,
+      0.8879,
+      0.9247,
+      0.8896
+     ],
+     "best_val_macro_recall": 0.9247300362787856,
+     "seconds": 25.5
+    },
+    "autoencoder": 5.7
+   }
+  }
+ },
+ "leakage_probes": {
+  "strongest_single_feature": {
+   "feature": "Total Length of Fwd Packets",
+   "chosen_on": "val-A multiclass accuracy (30 boosting rounds on 30,000 training rows)",
+   "early_stopping": false,
+   "val_A_accuracy": 0.7900152865292122,
+   "top_10_on_val_A": {
+    "Total Length of Fwd Packets": 0.7900152865292122,
+    "Subflow Fwd Bytes": 0.7900152865292122,
+    "Max Packet Length": 0.7771895156780135,
+    "Bwd Packet Length Mean": 0.7682040192386562,
+    "Avg Bwd Segment Size": 0.7682040192386562,
+    "Bwd Packet Length Max": 0.7535886059431043,
+    "Bwd Header Length": 0.7531784795496067,
+    "Fwd Packet Length Mean": 0.6996383430893702,
+    "Avg Fwd Segment Size": 0.6996383430893702,
+    "Packet Length Std": 0.6969538794228403
+   },
+   "test": {
+    "rows": 830909,
+    "accuracy_multiclass": 0.7633796240021471,
+    "macro_f1": 0.28276142039040736,
+    "accuracy_binary": 0.7941555573474351,
+    "detection_rate": 0.9535165169282865,
+    "false_positive_rate": 0.24615182788175616,
+    "precision_binary": 0.4948929547219669,
+    "precision_at_1_in_1000": 0.003862592707196045,
+    "roc_auc_binary": 0.9369651371961706,
+    "tp": 159940,
+    "fp": 163241,
+    "fn": 7797,
+    "tn": 499931
+   }
+  }
+ },
+ "seconds": 353.7
+}
