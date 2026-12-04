@@ -46,3 +46,19 @@ not worked around; the phone hotspot is used instead.
 - No local VM (Multipass or UTM). It would avoid the Wi-Fi problem but cannot take the phone, and was
   not needed for the P0 items.
 - IPv6 is not tunnelled; the demo is IPv4 only.
+
+## Update 2026-12-05: merged demo branch deployed (6480f58)
+
+- All work branches (Suricata baseline, round 5 rules, objectives, encrypted traffic, proposal ML, platform,
+  offline demo) were merged into `demo/tonight-live-prototype` at `6480f58`. Unit tests: 301 passed.
+  Security and integration tests: 203 passed, 3 skipped, 5 failed. Of the 5 failures, four are in
+  `test_v2_regressions.py` (also failing at `282fd5a` before the merges and listed in `docs/KNOWN_ISSUES.md`;
+  they began with the round 4 rules), and one is the flaky outbound redirect test.
+- Deployed as an overlay, as for `50d6a6e`: `ngfw/` and the rebuilt dashboard from `6480f58` over the
+  `cloud-base-for-50d6a6e` image, built on the VM as `cognisecure/ngfw:cloud-6480f58-patch` and tagged
+  `cognisecure/ngfw:cloud`. The previous image is kept as `cognisecure/ngfw:cloud-50d6a6e-deployed`, and
+  `cs.env` was backed up to `cs.env.bak-before-6480f58`. Settings are unchanged: supervised mode, rules on,
+  AI enforcement scoped to 10.88.0.0/24.
+- `cloud-gateway-verify.sh` PASS on every check. A first run, started while the container was still starting,
+  failed the NFQUEUE and readyz checks; the second run passed them. The audit chain is intact (1429 records).
+- Not yet done: a full `scripts/team-demo.sh` rehearsal on the new image. It needs a console sign-in (password and TOTP).
