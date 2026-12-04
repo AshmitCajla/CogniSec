@@ -16,5 +16,5 @@ wpa_passphrase=__PASSPHRASE__
 
 # Keep clients reachable to each other through the host IP stack so the firewall's forward chain
 # can inspect east-west traffic. Set ap_isolate=1 to forbid client-to-client entirely (then an
-# attacker must sit on the uplink side — see WIFI_AP_DEPLOY.md for the two topologies).
+# attacker must sit on the uplink side — see docs/lab/WIFI_AP_DEPLOY.md for the two topologies).
 ap_isolate=0

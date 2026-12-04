@@ -30,7 +30,7 @@ demo-down:        ## stop the demo (its data is kept)
 	docker compose down
 
 # ---- live lab: real packets, real detection, human approval, real kernel enforcement, undo.
-# Isolated Docker networks only. Runbook: docs/TONIGHT_LIVE_DEMO.md. (demo-up above is the simulated demo.)
+# Isolated Docker networks only. Runbook: docs/TONIGHT_LIVE_DEMO.md (kept locally; docs/ is not in git). (demo-up above is the simulated demo.)
 LIVE = $(PY) scripts/live_demo.py
 live-up:          ## LIVE LAB: build, configure on first start, start, wait for health
 	$(LIVE) up

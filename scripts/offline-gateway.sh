@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The offline CogniSecure gateway: an Ubuntu 24.04 VM on this Mac (Multipass), so the team demo does not
 # need the internet. Same installer as the Azure gateway (deploy/cloud/gateway-install.sh, through
-# scripts/cloud-deploy.sh); only the host changes. See OFFLINE_DEMO_RUNBOOK.md.
+# scripts/cloud-deploy.sh); only the host changes. See docs/demo/OFFLINE_DEMO_RUNBOOK.md.
 #
 #   scripts/offline-gateway.sh create     make the VM (arm64 Ubuntu 24.04, 4 CPUs, 6 GB, 30 GB); needs internet once
 #   scripts/offline-gateway.sh deploy     install or update CogniSecure on it (asks for the console password

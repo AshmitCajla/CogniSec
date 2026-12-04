@@ -1,7 +1,0 @@
-1 web page: 20 successful HTTPS connections, 20 servers    dropped=24 rules=[('BLOCK', 'port scan: 1 ports / 15 hosts in 10s')]
-2 110 successful connections to one web server in 9 s      dropped=44 rules=[('BLOCK', 'SYN flood: 100 half-open conns in 10s')]
-3 14 successful PostgreSQL connections in 14 s             dropped=12 rules=[('BLOCK', 'brute force: 12 auth-port attempts in 30s')]
-4 same as 3, from a host the administrator trusted         dropped=12 rules=[('BLOCK', 'brute force: 12 auth-port attempts in 30s')]
-5 slow API (3 s): longest time packets were held in the packet path = 3.01s
-ML post failed (2 flows): <urlopen error [Errno 111] Connection refused>
-6 API down: 2 flows submitted; kept for retry = [0]

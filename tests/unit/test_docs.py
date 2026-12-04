@@ -7,7 +7,7 @@ import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DOCS = [p for p in glob.glob(os.path.join(ROOT, "docs", "*.md")) + [os.path.join(ROOT, "README.md")]
-        if os.path.basename(p) not in ("ENGINEERING_AUDIT.md", "V1_2_0_DELIVERY_REPORT.md")]   # describe old versions
+        if os.path.basename(p) not in ("ENGINEERING_AUDIT.md", "V1_2_0_DELIVERY_REPORT.md")]   # describe old versions (removed)
 
 
 def text(*parts):

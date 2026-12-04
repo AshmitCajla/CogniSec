@@ -14,7 +14,7 @@
 # audit chain. Evidence goes to ~/CogniSecure-cloud/results/ (outside the repository).
 #
 # Settings come from ~/CogniSecure-cloud/demo.env (CS_CLOUD_HOST, CS_CLOUD_KEY), never from the repo.
-# Offline gateway on this Mac (OFFLINE_DEMO_RUNBOOK.md): CS_DEMO_ENV=~/CogniSecure-local/demo.env scripts/team-demo.sh
+# Offline gateway on this Mac (docs/demo/OFFLINE_DEMO_RUNBOOK.md): CS_DEMO_ENV=~/CogniSecure-local/demo.env scripts/team-demo.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # CS_DEMO_ENV picks another gateway's settings, e.g. the offline one: CS_DEMO_ENV=~/CogniSecure-local/demo.env

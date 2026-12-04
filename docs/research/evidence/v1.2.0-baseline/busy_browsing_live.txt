@@ -1,7 +1,0 @@
-Live gateway, inline mode, autonomous safety mode, real packets (tests/e2e, test_busy_browsing_is_never_blocked).
-240 connections to 40 servers (20 IPv4, 20 IPv6), 20 at a time. The servers answer every request.
-
-v1.2.0 image (4c0e65401b7a):  17 of 240 succeeded. The client was blocked on IPv4 and IPv6 as a "port scan".
-v2 development build:        240 of 240 succeeded, with no rules, in both inline and passive capture modes.
-
-Reproduce: PRODUCT=<image> SKIP_BUILD=1 ./scripts/e2e_lab.sh -s tests/e2e -k busy_browsing

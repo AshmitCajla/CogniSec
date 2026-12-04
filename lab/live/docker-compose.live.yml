@@ -1,4 +1,4 @@
-# CogniSecure live demonstration lab. Start it with `make live-up` (see docs/TONIGHT_LIVE_DEMO.md).
+# CogniSecure live demonstration lab. Start it with `make live-up` (see docs/TONIGHT_LIVE_DEMO.md (kept locally; docs/ is not in git)).
 #
 #   client 10.66.1.20 ─┐                                   ┌─ target 10.66.2.10:8080 (HTTP)
 #                      ├─ clients (no NAT) ─── gateway ─── servers (no NAT)

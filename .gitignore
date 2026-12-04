@@ -42,3 +42,6 @@ alert-webhook-url
 
 # live-demo lab: this terminal's session token, the console CA and demo state
 lab/live/.private/
+
+# all documentation, runbooks, reports and demo evidence live here and are kept out of git
+/docs/

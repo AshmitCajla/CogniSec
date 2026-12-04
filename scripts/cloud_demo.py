@@ -421,7 +421,9 @@ def verify_block(vm, a):
     for ln in vm.nft_lines(rid):
         say(f"     nft> {ln}")
     before = sum(k["packets"] for k in mine)
-    t0 = time.time()
+    # Count the target's log from the VM's own clock, taken after the rule is enforced: a Mac-side time
+    # minus a margin could include the pre-approval probe when approval comes within a second.
+    t0 = float(vm.sudo("date +%s.%N").stdout.strip() or time.time())
     cap_thread, cap = capture_during(vm)
     ok, detail = probe(3)
     cap_thread.join()
@@ -436,7 +438,7 @@ def verify_block(vm, a):
     after = sum(k["packets"] for k in vm.kernel_rules() if k["comment"] == rid)
     check(after > before, f"kernel counter rose by {after - before} packets", "the rule's counter did not rise")
     time.sleep(1)
-    n = vm.target_requests(t0 - 0.5, MAC_IP)
+    n = vm.target_requests(t0, MAC_IP)
     check(n == 0, "the target's log shows no request from this Mac while blocked", f"the target logged {n} request(s)")
     r = vm.sudo(f"ip netns exec cslab curl -s -m 3 -o /dev/null -w %{{http_code}} http://{TARGET}:{PORT}/health")
     say(f"     target still serves others: local check from the lab answered {r.stdout or r.returncode}")
@@ -463,11 +465,11 @@ def verify_recovery(vm, a):
     rid = state().get("rule")
     check(not mac_rules(vm) and not any(k["comment"] == rid for k in vm.kernel_rules()),
           f"VM kernel: no rule for {MAC_IP}", "a kernel rule is still there")
-    t0 = time.time()
+    t0 = float(vm.sudo("date +%s.%N").stdout.strip() or time.time())   # the VM's clock, as in verify_block
     ok = wait(lambda: probe()[0], 6)
     ok, detail = probe()
     check(ok, f"this Mac reaches the target again ({detail})", f"still failing: {detail}")
-    check(vm.target_requests(t0 - 0.5, MAC_IP) >= 1, "the target logged the Mac's request again", "nothing in the target's log")
+    check(vm.target_requests(t0, MAC_IP) >= 1, "the target logged the Mac's request again", "nothing in the target's log")
     EVIDENCE["recovery"] = {"mac_probe": detail}
 
 

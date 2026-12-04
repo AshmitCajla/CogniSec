@@ -12,7 +12,7 @@
                        macOS, or the tunnel's own packets are routed into it.
   --lab-only           route only the gateway (10.66.0.1/32) and the lab (10.88.0.0/24) through the
                        tunnel, and drop the DNS line, so the Mac keeps its own (or no) internet. Used
-                       for the offline gateway on this Mac (OFFLINE_DEMO_RUNBOOK.md).
+                       for the offline gateway on this Mac (docs/demo/OFFLINE_DEMO_RUNBOOK.md).
 
 The result still sends every other IPv4 address through the gateway. It is written with mode 600.
 """
