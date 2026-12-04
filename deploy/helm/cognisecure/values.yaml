@@ -12,6 +12,17 @@ config:
   segmentation: monitor     # monitor | enforce (with this chart, rules are only simulated)
   extraEnv: {}              # more non-secret NGFW_* settings
 
+# Optional Redis for state. Off: state is in SQLite on the data volume. On: add REDIS_PASSWORD and
+# REDIS_URL (redis://:<password>@<release>-redis:6379/0) to the Secret. The audit log always stays on
+# the data volume, and there is still one CogniSecure replica (see docs/KUBERNETES_DEPLOYMENT.md).
+redis:
+  enabled: false
+  image: redis:7.4-alpine
+  size: 2Gi
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+
 persistence:
   size: 10Gi
   storageClass: ""          # blank uses the cluster's default

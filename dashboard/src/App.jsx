@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, setSignedOutHandler, useApi, useEvents } from './api'
+import { Analytics } from './pages/analytics'
+import { Theatre } from './pages/theatre'
 import { Audit, Backups, Configuration, Health, MfaSetup, Users } from './pages/admin'
 import { Firewall, Model, Response, ZeroTrust } from './pages/control'
 import { Devices, enforcementState, Investigation, Network, Overview, Threats } from './pages/monitor'
@@ -7,7 +9,7 @@ import { Badge, Field, Icon, Session, UiProvider } from './ui'
 
 const GROUPS = {
   Monitor: { overview: ['Security overview', Overview], network: ['Live network', Network], threats: ['Threat detection', Threats],
-    investigation: ['Investigation', Investigation] },
+    analytics: ['Threat analytics', Analytics], investigation: ['Investigation', Investigation] },
   Control: { firewall: ['Firewall', Firewall], devices: ['Devices', Devices], access: ['Zero Trust', ZeroTrust],
     model: ['AI model', Model], response: ['Response (SOAR)', Response] },
   Manage: { audit: ['Audit and compliance', Audit], health: ['System health', Health], backups: ['Backup and recovery', Backups],
@@ -88,6 +90,7 @@ function Shell({ me, onSignOut, theme, toggleTheme }) {
           <Badge kind={kind}>{text}</Badge>
           {me.environment !== 'prod' && <Badge kind="warning">Non-production</Badge>}
           <span className="spacer" />
+          <a className="ghost button" href="#/theatre">Presenter view</a>
           <button className="ghost" onClick={toggleTheme}>{theme === 'dark' ? 'Light' : 'Dark'} theme</button>
           <span className="muted">{me.username} ({me.role})</span>
           {me.auth_enabled && <button className="ghost" onClick={onSignOut}>Sign out</button>}
@@ -100,8 +103,20 @@ function Shell({ me, onSignOut, theme, toggleTheme }) {
   )
 }
 
+function useTheatre() {
+  const read = () => location.hash.startsWith('#/theatre')
+  const [on, set] = useState(read)
+  useEffect(() => {
+    const f = () => set(read())
+    addEventListener('hashchange', f)
+    return () => removeEventListener('hashchange', f)
+  }, [])
+  return on
+}
+
 export default function App() {
   const [theme, toggleTheme] = useTheme()
+  const theatre = useTheatre()
   const [me, setMe] = useState(undefined)         // undefined: checking; null: signed out
   const [error, setError] = useState('')
   const check = () => api('/auth/me').then((m) => { setMe(m); setError('') })
@@ -125,8 +140,7 @@ export default function App() {
   }
   return (
     <Session.Provider value={me}><UiProvider>
-      <Shell me={me} theme={theme} toggleTheme={toggleTheme}
-        onSignOut={signOut} />
+      {theatre ? <Theatre /> : <Shell me={me} theme={theme} toggleTheme={toggleTheme} onSignOut={signOut} />}
     </UiProvider></Session.Provider>
   )
 }

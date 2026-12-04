@@ -120,6 +120,8 @@ async def _lifespan(_app):
         state["sim"].stop()
     if "ngfw" in state and state["store"] is not None:
         state["store"].hset("ueba", "snapshot", state["ngfw"].ueba.snapshot())
+    if "ngfw" in state and not state["ngfw"].siem.flush(10):     # the last alerts and audit events of a run
+        log.warning("SIEM: some events were not delivered before shutdown")
     # Kernel rules are left in place on purpose: a restart must not open the firewall.
 
 
@@ -419,6 +421,21 @@ def heatmap() -> list[dict]:
 @app.get("/api/v1/topology", tags=["dashboard"])
 def topology(limit: int = Query(150, ge=1, le=1000)) -> dict:
     return ngfw().topology(limit)
+
+
+@app.get("/api/v1/analytics", tags=["dashboard"])
+def analytics(hours: int = Query(24, ge=1, le=168), sources: int = Query(12, ge=1, le=50),
+              devices: int = Query(8, ge=1, le=30), edges: int = Query(120, ge=1, le=500)) -> dict:
+    """Threat heatmaps (type and source by time), the gateway topology and per-device risk timelines."""
+    from .analytics import build
+    return build(ngfw(), hours, sources, devices, edges)
+
+
+@app.get("/api/v1/theatre", tags=["dashboard"])
+def theatre(principal=Depends(current_principal)) -> dict:
+    """The story of each recent attack, stage by stage, for the presenter view."""
+    from .theatre import build
+    return build(ngfw(), principal.role in ("analyst", "admin"))
 
 
 @app.get("/api/v1/model", tags=["detection"])

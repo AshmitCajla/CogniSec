@@ -1,0 +1,122 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "dcrName": {
+      "type": "string",
+      "defaultValue": "cognisecure-dcr"
+    },
+    "location": {
+      "type": "string"
+    },
+    "workspaceResourceId": {
+      "type": "string"
+    },
+    "dataCollectionEndpointId": {
+      "type": "string"
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Insights/dataCollectionRules",
+      "apiVersion": "2023-03-11",
+      "name": "[parameters('dcrName')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "dataCollectionEndpointId": "[parameters('dataCollectionEndpointId')]",
+        "streamDeclarations": {
+          "Custom-CogniSecure_CL": {
+            "columns": [
+              {
+                "name": "TimeGenerated",
+                "type": "datetime"
+              },
+              {
+                "name": "Kind",
+                "type": "string"
+              },
+              {
+                "name": "EventType",
+                "type": "string"
+              },
+              {
+                "name": "Severity",
+                "type": "string"
+              },
+              {
+                "name": "Label",
+                "type": "string"
+              },
+              {
+                "name": "Action",
+                "type": "string"
+              },
+              {
+                "name": "SrcIp",
+                "type": "string"
+              },
+              {
+                "name": "DstIp",
+                "type": "string"
+              },
+              {
+                "name": "DstPort",
+                "type": "int"
+              },
+              {
+                "name": "UserName",
+                "type": "string"
+              },
+              {
+                "name": "Rationale",
+                "type": "string"
+              },
+              {
+                "name": "Enforcement",
+                "type": "string"
+              },
+              {
+                "name": "Confidence",
+                "type": "real"
+              },
+              {
+                "name": "FlowId",
+                "type": "string"
+              },
+              {
+                "name": "Detail",
+                "type": "dynamic"
+              }
+            ]
+          }
+        },
+        "destinations": {
+          "logAnalytics": [
+            {
+              "workspaceResourceId": "[parameters('workspaceResourceId')]",
+              "name": "sentinelWorkspace"
+            }
+          ]
+        },
+        "dataFlows": [
+          {
+            "streams": [
+              "Custom-CogniSecure_CL"
+            ],
+            "destinations": [
+              "sentinelWorkspace"
+            ],
+            "transformKql": "source",
+            "outputStream": "Custom-CogniSecure_CL"
+          }
+        ]
+      }
+    }
+  ],
+  "outputs": {
+    "immutableId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Insights/dataCollectionRules', parameters('dcrName'))).immutableId]"
+    }
+  }
+}

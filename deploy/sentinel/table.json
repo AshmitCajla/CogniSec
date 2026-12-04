@@ -1,0 +1,71 @@
+{
+  "properties": {
+    "schema": {
+      "name": "CogniSecure_CL",
+      "columns": [
+        {
+          "name": "TimeGenerated",
+          "type": "datetime"
+        },
+        {
+          "name": "Kind",
+          "type": "string"
+        },
+        {
+          "name": "EventType",
+          "type": "string"
+        },
+        {
+          "name": "Severity",
+          "type": "string"
+        },
+        {
+          "name": "Label",
+          "type": "string"
+        },
+        {
+          "name": "Action",
+          "type": "string"
+        },
+        {
+          "name": "SrcIp",
+          "type": "string"
+        },
+        {
+          "name": "DstIp",
+          "type": "string"
+        },
+        {
+          "name": "DstPort",
+          "type": "int"
+        },
+        {
+          "name": "UserName",
+          "type": "string"
+        },
+        {
+          "name": "Rationale",
+          "type": "string"
+        },
+        {
+          "name": "Enforcement",
+          "type": "string"
+        },
+        {
+          "name": "Confidence",
+          "type": "real"
+        },
+        {
+          "name": "FlowId",
+          "type": "string"
+        },
+        {
+          "name": "Detail",
+          "type": "dynamic"
+        }
+      ]
+    },
+    "retentionInDays": 90,
+    "plan": "Analytics"
+  }
+}

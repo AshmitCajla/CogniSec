@@ -1,0 +1,80 @@
+{{- if .Values.redis.enabled }}
+{{- $secret := required "existingSecret is required: create the Secret first, then pass its name" .Values.existingSecret }}
+{{- $name := .Release.Name }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}-redis
+  annotations: { helm.sh/resource-policy: keep }     # rules and sessions survive an uninstall
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources: { requests: { storage: {{ .Values.redis.size }} } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}-redis
+  labels: { app.kubernetes.io/name: cognisecure-redis, app.kubernetes.io/instance: {{ $name }} }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: cognisecure-redis, app.kubernetes.io/instance: {{ $name }} }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: cognisecure-redis, app.kubernetes.io/instance: {{ $name }} }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: redis
+          image: {{ .Values.redis.image }}
+          # A password, append-only persistence, and no eviction: evicting keys could delete firewall rules.
+          command: ["sh", "-c", "exec redis-server --requirepass \"$REDIS_PASSWORD\" --appendonly yes --maxmemory-policy noeviction --dir /data --protected-mode yes"]
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: REDIS_PASSWORD } }
+          ports: [{ name: redis, containerPort: 6379 }]
+          readinessProbe: { tcpSocket: { port: redis }, periodSeconds: 10 }
+          livenessProbe: { tcpSocket: { port: redis }, periodSeconds: 20 }
+          resources: {{- toYaml .Values.redis.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts: [{ name: data, mountPath: /data }]
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: {{ $name }}-redis }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: {{ $name }}-redis }
+spec:
+  type: ClusterIP
+  selector: { app.kubernetes.io/name: cognisecure-redis, app.kubernetes.io/instance: {{ $name }} }
+  ports: [{ name: redis, port: 6379, targetPort: redis }]
+{{- if .Values.networkPolicy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: {{ $name }}-redis }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: cognisecure-redis, app.kubernetes.io/instance: {{ $name }} }
+  policyTypes: [Ingress, Egress]
+  ingress:      # only CogniSecure may connect
+    - from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: cognisecure, app.kubernetes.io/instance: {{ $name }} } } }]
+      ports: [{ port: 6379, protocol: TCP }]
+  egress: []    # Redis needs no outbound connections
+{{- end }}
+{{- end }}

@@ -48,7 +48,14 @@ spec:
             {{- end }}
             # Listed last so extraEnv cannot turn enforcement on: a pod does not own the node's network.
             - { name: NGFW_ENV, value: prod }
+            {{- if .Values.redis.enabled }}
+            # State (rules, sessions, users) in the chart's Redis. The audit log stays on the volume.
+            - { name: NGFW_STATE, value: redis }
+            - name: REDIS_URL
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: REDIS_URL } }
+            {{- else }}
             - { name: NGFW_STATE, value: sqlite }
+            {{- end }}
             - { name: NGFW_BACKEND, value: dryrun }
             - { name: NGFW_EXECUTE, value: "0" }
             - { name: NGFW_MODE, value: {{ .Values.config.mode | quote }} }
@@ -102,6 +109,10 @@ spec:
       ports: [{ port: http }]
   egress:
     - ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    {{- if .Values.redis.enabled }}
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: cognisecure-redis, app.kubernetes.io/instance: {{ $name }} } } }]
+      ports: [{ port: 6379, protocol: TCP }]
+    {{- end }}
     {{- with .Values.networkPolicy.extraEgress }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

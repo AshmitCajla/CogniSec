@@ -21,7 +21,7 @@ if os.getenv("CS_FRONTEND_LAB") == "1":
 BASE = "http://127.0.0.1:8077"
 PW = "Console-Test-Phrase-42"
 PAGES = {"overview": "Security overview", "network": "Live network", "threats": "Threat detection",
-         "investigation": "Investigation", "firewall": "Firewall", "devices": "Devices", "access": "Zero Trust",
+         "analytics": "Threat analytics", "investigation": "Investigation", "firewall": "Firewall", "devices": "Devices", "access": "Zero Trust",
          "model": "AI model", "response": "Response (SOAR)", "audit": "Audit and compliance",
          "health": "System health", "backups": "Backup and recovery", "users": "Users and roles",
          "config": "Configuration"}
@@ -89,7 +89,8 @@ print(i.issue_api_key('sensor', 'collector'))"""
 @pytest.fixture(scope="module")
 def browser():
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path="/usr/bin/chromium", args=["--no-sandbox"])
+        # the test image's Chromium; set CS_CHROMIUM="" to use Playwright's own browser outside the image
+        b = p.chromium.launch(executable_path=os.getenv("CS_CHROMIUM", "/usr/bin/chromium") or None, args=["--no-sandbox"])
         yield b
         b.close()
 
@@ -190,7 +191,7 @@ def test_a_session_ended_elsewhere_returns_to_sign_in(open_as, product):
 @pytest.mark.parametrize("user", ["boss", "ann", "vic"])
 def test_every_page_loads_with_real_data_and_no_errors(open_as, user):
     pg = open_as(user)
-    assert pg.get_by_role("navigation", name="Main").get_by_role("link").count() == 14
+    assert pg.get_by_role("navigation", name="Main").get_by_role("link").count() == 15
     for page in PAGES:
         visit(pg, page)
         expect(pg.locator("main [aria-busy=true]")).to_have_count(0)
@@ -355,6 +356,132 @@ def test_alert_is_investigated_and_shown_in_the_timeline(open_as):
     pg.get_by_label("IP address").fill("192.0.2.250")
     pg.get_by_role("button", name="Show timeline").click()
     expect(pg.get_by_text("No records mention 192.0.2.250.")).to_be_visible()
+
+
+# --------------------------------------------------------------------- threat analytics
+def test_full_screen_analytics_keeps_the_view(open_as):
+    pg = open_as("vic", "analytics")
+    pg.get_by_label("Time window").select_option("1")
+    pg.get_by_role("button", name="By source").click()
+    pg.get_by_role("button", name="Full screen").click()
+    expect(pg.locator(".analytics-view > h2")).to_have_text("Threat analytics")
+    assert pg.evaluate("document.fullscreenElement?.className") == "analytics-view"
+    expect(pg.get_by_label("Time window")).to_have_value("1")
+    expect(pg.get_by_role("button", name="By source")).to_have_attribute("aria-pressed", "true")
+    expect(pg.get_by_text("Simulated blocked connections")).to_be_visible()
+    expect(pg.get_by_role("group", name=re.compile("^Gateway topology"))).to_be_visible()
+    if os.getenv("SHOTS"):
+        pg.screenshot(path=f"{os.environ['SHOTS']}/analytics-full-screen.png")
+    pg.get_by_role("button", name="Exit full screen").click()
+    expect(pg.get_by_role("button", name="Full screen")).to_be_focused()
+    for _ in range(50):     # the console's CSP forbids eval, so wait_for_function cannot be used here
+        if pg.evaluate("() => document.fullscreenElement === null"):
+            break
+        pg.wait_for_timeout(100)
+    assert pg.evaluate("() => document.fullscreenElement === null")
+    expect(pg.get_by_label("Time window")).to_have_value("1")
+
+
+def test_threat_analytics_heatmap_topology_and_risk_match_the_api(open_as):
+    """The heatmaps, the gateway topology and the risk timelines show what the API reports."""
+    api = call("/analytics?hours=1&edges=60", token=admin_token())
+    assert "PORTSCAN" in api["heatmap"]["types"] and SCANNER in api["heatmap"]["sources"]
+    pg = open_as("vic", "analytics")
+    pg.get_by_label("Time window").select_option("1")
+    heat = pg.get_by_role("img", name=re.compile("^Threats by attack type and time"))
+    expect(heat).to_contain_text("Portscan")
+    expect(heat).to_have_attribute("aria-label", re.compile(r"Busiest: Portscan at "))
+    pg.get_by_role("button", name="By source").click()
+    expect(pg.get_by_role("button", name="By source")).to_have_attribute("aria-pressed", "true")
+    expect(pg.get_by_role("img", name=re.compile("^Threats by source and time"))).to_contain_text(SCANNER)
+    # hovering a filled cell explains it
+    pg.locator(".heat-cell.hot").first.hover()
+    expect(pg.locator(".tooltip").first).to_contain_text("threat")
+
+    topo = pg.get_by_role("group", name=re.compile("^Gateway topology"))
+    blocked = sum(1 for link in api["topology"]["links"] if link["state"] == "blocked")
+    expect(topo).to_have_attribute("aria-label", re.compile(
+        rf"{len(api['topology']['nodes'])} devices, {len(api['topology']['links'])} connections, {blocked} blocked"))
+    scanner_links = [link for link in api["topology"]["links"] if link["source"] == SCANNER]
+    assert scanner_links and {link["state"] for link in scanner_links} <= {"blocked", "pending", "threat"}
+    for state in {link["state"] for link in scanner_links}:
+        assert pg.locator(f"g.flow.{state}").count() >= 1
+    node = pg.get_by_role("button", name=re.compile(rf"^{re.escape(SCANNER)} in "))
+    node.focus()
+    expect(pg.locator(".tooltip:not([role=status])")).to_contain_text(f"{SCANNER}internet")
+    node.press("Enter")                                  # highlights its connections, dims the others
+    expect(pg.locator("g.flow[opacity='0.07']").first).to_be_attached()
+
+    risk = next(r for r in api["risk"] if r["ip"] == SCANNER)
+    expect(pg.get_by_role("img", name=f"Risk of {SCANNER}: peak {risk['peak']:g} of 100", exact=False)).to_be_visible()
+    if os.getenv("SHOTS"):
+        pg.get_by_role("button", name="By attack type").click()
+        pg.mouse.move(0, 0)
+        pg.screenshot(path=f"{os.environ['SHOTS']}/threat-analytics.png", full_page=True)
+
+
+def test_live_attack_theatre_follows_an_incident_from_packet_to_recovery(open_as, product):
+    """The presenter view tells the real story: detection, approval, rule, undo and recovery."""
+    attacker = "198.51.100.77"
+    admin = admin_token()
+    call("/safety/mode?mode=supervised", {}, token=admin)
+    shots = os.getenv("SHOTS")
+    try:
+        call("/flows", [{"src_ip": attacker, "dst_ip": "10.20.0.3", "dst_port": 3000 + i, "outcome": "refused",
+                         "features": {"proto_tcp": 1, "fwd_pkts": 1, "bwd_pkts": 1, "syn_cnt": 1, "rst_cnt": 1}}
+                        for i in range(25)], key=product["key"])
+        pg = open_as("ann", "overview")
+        pg.get_by_role("link", name="Presenter view").click()
+        expect(pg.locator(".theatre .banner")).to_contain_text("DEMO MODE")
+        expect(pg.locator(".theatre .banner")).to_contain_text("simulation, nothing is blocked")
+        expect(pg.locator(".theatre .banner")).to_contain_text("Automation: supervised")
+        expect(pg.get_by_test_id("attacker")).to_have_text(attacker)
+        rail = pg.get_by_role("list", name="Incident stages")
+        expect(rail.locator("li[aria-current=step]")).to_contain_text("Awaiting approval")
+        expect(rail.get_by_label(re.compile("^Detected: done, Rule: "))).to_be_visible()
+        expect(pg.get_by_label("Why it was blocked")).to_contain_text("Why:")
+        expect(pg.locator(".theatre")).to_contain_text("no kernel counter (simulation)")   # honest: no kernel here
+        expect(pg.locator(".ai-badge")).to_have_count(0)                                  # a rule detected it
+        if shots:
+            pg.screenshot(path=f"{shots}/theatre-1-awaiting-approval.png")
+        pending = next(a for a in call("/approvals", token=admin) if a["event"]["src_ip"] == attacker)
+        ann = call("/auth/token", {"username": "ann", "password": PW})["access_token"]
+        call(f"/approvals/{pending['id']}/approve", {}, token=ann)
+        expect(rail.get_by_label("Approved: done", exact=True)).to_be_visible(timeout=10000)
+        expect(rail).to_contain_text("Approved by ann")
+        expect(rail.get_by_label(re.compile(r"^Kernel rule enforced: simulated, r-[0-9a-f]{8} · recorded, not in a kernel"))).to_be_visible()
+        expect(rail).to_contain_text("Rule simulated (no kernel)")       # never claims a kernel rule that is not there
+        expect(pg.locator(".theatre g.flow.blocked").first).to_be_attached(timeout=10000)     # the edge turns red
+        if shots:
+            pg.wait_for_timeout(700)
+            pg.screenshot(path=f"{shots}/theatre-2-blocked.png")
+        call(f"/soar/rollback/{pending['id']}", {}, token=ann)
+        expect(rail.get_by_label(re.compile("^Undone: done"))).to_be_visible(timeout=10000)
+        # the rule is gone, but the story still shows it was in force, and when it was removed
+        expect(rail.get_by_label(re.compile(r"^Kernel rule enforced: simulated, r-[0-9a-f]{8} · recorded, not in a kernel · removed"))).to_be_visible(timeout=10000)
+        call("/flows", [{"src_ip": attacker, "dst_ip": "10.20.0.2", "dst_port": 443, "outcome": "established",
+                         "features": {"proto_tcp": 1, "fwd_pkts": 9, "bwd_pkts": 9, "fwd_bytes": 2000, "bwd_bytes": 9000,
+                                      "duration_ms": 400, "fwd_data_bytes": 1500, "bwd_data_bytes": 8500}}], key=product["key"])
+        expect(rail.get_by_label(re.compile("^Recovered: done"))).to_be_visible(timeout=10000)
+        if shots:
+            pg.wait_for_timeout(700)
+            pg.screenshot(path=f"{shots}/theatre-3-recovered.png")
+        pg.get_by_role("link", name="Exit").click()
+        expect(pg.locator("header.topbar h1")).to_have_text("Security overview")
+    finally:
+        call("/safety/mode?mode=assisted", {}, token=admin)
+        cleanup_rules()
+
+
+def test_the_theatre_says_when_nothing_is_happening_and_when_the_link_is_slow(open_as):
+    pg = open_as("vic", "overview")
+    pg.route("**/api/v1/theatre", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(
+        {"generated": time.time() - 60, "mode": {"safety": "assisted", "environment": "dev", "enforcing": False, "suspended": False,
+                                                 "backend": "dryrun", "fw_mode": "forward", "ai_acts_alone": False, "ai_scope": []},
+         "kernel": {"available": False, "error": None, "packets_total": 0}, "incidents": []})))
+    pg.goto(f"{BASE}/#/theatre")
+    expect(pg.get_by_role("heading", name="No attack in the last 30 minutes")).to_be_visible()
+    expect(pg.locator(".theatre .live")).to_have_text("Reconnecting…")      # the data is a minute old
 
 
 # --------------------------------------------------------------------- zero trust
@@ -723,5 +850,6 @@ def test_every_response_stage_is_explained_and_matches_the_api(open_as, product)
     alert = next(a for a in call("/alerts?limit=200", token=admin_token()) if a["src_ip"] == SCANNER)
     want = {"simulated": "Simulated", "enforced": "Enforced", "failed": "Failed",
             "awaiting_approval": "Recommended"}.get(alert.get("enforcement"), "Detected")
+    pg.get_by_label("Search").fill(SCANNER)          # other tests add alerts, which can push it to page 2
     expect(row(pg, "Alerts", SCANNER).first).to_contain_text(want)
     assert want != "Enforced"           # this server only simulates
