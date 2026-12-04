@@ -89,6 +89,13 @@ after editing it.
 | `NGFW_PROT_SLOW_REQUEST_ACTION` | MONITOR | `MONITOR` alerts. `BLOCK` also blocks, which can affect long polling by many people behind one address |
 | `NGFW_PROT_BRUTE_SUSPECT_COUNT` | 6 | Short sessions to SSH, RDP, FTP, Telnet or VNC that raise an alert (not a block) |
 | `NGFW_PROT_BRUTE_SUSPECT_WINDOW_S` | 60 | The window for that alert, in seconds |
+| `NGFW_PROT_REQUEST_FLOOD_TURNS` | 25 | Requests one kept-alive connection must carry to count as busy (a request is the client sending data after the server has) |
+| `NGFW_PROT_REQUEST_FLOOD_RATE` | 6 | Requests a second a busy connection must carry |
+| `NGFW_PROT_REQUEST_FLOOD_CONNS` | 3 | Busy connections from one source to one service that raise the request-flood alert |
+| `NGFW_PROT_REQUEST_FLOOD_SINGLE` | 300 | Requests on one busy connection that raise it alone |
+| `NGFW_PROT_REQUEST_FLOOD_WINDOW_S` | 60 | The window for that rule, in seconds |
+| `NGFW_PROT_REQUEST_FLOOD_ACTION` | MONITOR | `MONITOR` alerts. `RATE_LIMIT` also limits the source, which can affect an API client with a busy connection pool |
+| `NGFW_PROT_ACK_SCAN_TARGETS` | 15 | Targets that answer a source's mid-connection packets (no handshake) with a reset, in one sensor report, that raise an ACK-scan alert (never a block) |
 | `NGFW_PROT_DNS_WINDOW_S` | 60 | The window for the DNS rule, in seconds |
 | `NGFW_PROT_BLOCK_TTL_S` | 1800 | How long an automatic block lasts, in seconds |
 | `NGFW_PROT_RATE_LIMIT_TTL_S` | 600 | How long an automatic rate limit lasts, in seconds |

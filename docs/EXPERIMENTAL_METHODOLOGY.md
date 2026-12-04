@@ -195,6 +195,89 @@ fewer), and caught by either. Flow-level results stay the main AI measure.
 **Reported whatever they show,** including any tool at 0% and any normal source affected. AI blocking
 stays off (`NGFW_ML_ENFORCE=0`) whatever the result.
 
+## Round 5 (planned before any of its test data was recorded)
+
+**Why.** Round 4's rules missed three kinds of attack: a flood inside a few kept-alive TCP connections
+(`http_keepalive_flood`, 0/5), the nmap ACK scan (0/5), and a DNS tunnel that keeps one source port
+(`dns_tunnel_txt`, 0/5, because a flow reported only its first name). Rules for them were designed on
+rounds 1-4, **which are all studied now** (`r4test-*` included), so their scores there are development
+results only. Round 5 measures them on tools that have never been recorded.
+
+**What changed in the rules** (this commit; limits chosen with `scripts/rule_maxima.py` on studied data,
+saved in `artifacts/experiments/round-5/design-*`):
+
+| Gap | Rule | Limit | Largest normal value (rounds 1-4 lab, CTU-20 and 27) | Round 4 attack values |
+|---|---|---|---|---|
+| Kept-alive flood | `REQUEST_FLOOD`: a connection is busy with at least 25 requests (the client sending data after the server has) at 6 or more a second. Alert on 3 busy connections from one source to one service in 60 s, or one busy connection with 300 requests | 25 requests, 6 a second, 3 connections | Lab: 12 requests on one connection. CTU: 143 requests at 2.5 a second; with 20 or more requests, at most 4.9 a second. **No busy connection at all** | 30-96 requests a connection, 8.3-4,700 a second |
+| ACK scan | `ACK_SCAN`: distinct targets where a source's first packet (no handshake, no data) got only a reset back, in one 5-second sensor report | 15 | **0** | 141-300 (nmap FIN and Xmas scans also reach 81-335) |
+| DNS tunnel on one port | `DNS_TUNNEL` now counts every distinct name a flow carries (up to 256 a flow), each at its own time. Limit unchanged | 30 names in 60 s | Lab 0, CTU 12 | 96-178 |
+
+- `REQUEST_FLOOD` alerts only by default (`NGFW_PROT_REQUEST_FLOOD_ACTION`), because an API client with a
+  busy connection pool can look the same. `ACK_SCAN` only alerts, as for FIN and Xmas scans: the
+  source of such packets is easy to fake. The DNS rule alerts only, as before.
+- Replayed on all 56 sessions of rounds 1-4 and both CTU captures, the new rules affect **no** normal
+  source (0 of 2,240) and make **no** decision on the CTU captures, and catch every round 4 run of the
+  three tools (development result, `design-replay-*`).
+- New inputs from the sensor: `turns` and `dns_queries` for each flow, and a `reset_probes`
+  observation. Model features are unchanged.
+
+**Data**
+
+| Split | Sessions | Attack tools |
+|---|---|---|
+| `test` | **Ten new sessions** (`r5test-01` to `-10`, seeds 55001-55010, 70 s), recorded after this plan is committed | 2 known tools each, and 5 of **12 tools never recorded for any split** (each 4 or 5 times) |
+
+The 12 new tools (`NEW_IN_ROUND_5` in `scripts/traffic_sessions.py`, commands in `lab/traffic/generate.py`):
+
+| Group | Tools |
+|---|---|
+| Kept-alive flood | `ab_keepalive_flood` (ApacheBench `-k`, one request at a time on 2-8 connections), `py_tls_keepalive_flood` (HTTPS, one request at a time on 2-6 connections), `curl_keepalive_flood` (curl reusing 3-8 connections) |
+| ACK scan | `hping_ack_scan` (hping3 `--scan -A`), `nping_ack_scan`, `nmap_maimon` (FIN/ACK probes, which no earlier tool sent) |
+| DNS tunnel on one port | `dns_tunnel_oneport_slow` (about one query a second, A/AAAA/TXT), `dig_tunnel_fixed_port` (a new `dig` process for each query, all from one source port), `dns_tunnel_oneport_mx` (hex in 63-character labels, MX/CNAME/NULL) |
+| Other | `nmap_null`, `hping_icmp_flood`, `py_tls_conn_flood` (many short TLS handshakes) |
+
+- **Expected weak points, stated now:** one request at a time per connection is limited by the round
+  trip, so over the lab's slowest paths (up to 240 ms) a kept-alive flood can stay under 6 requests a
+  second per connection and will then be missed; a flood that keeps its connections open past the end of
+  the session is judged only when they close. `dns_tunnel_oneport_slow` is close to the 30-name limit
+  if its queries slow down.
+- **New normal activity** that resembles the attacks, in every round 5 session: `page_keepalive` (a
+  browser-like load of 20-150 resources from one server over 4-6 kept-alive connections) and
+  `dns_oneport` (10-40 ordinary lookups from one source port), as well as rounds 3-4's idle
+  connections and bursts of short SSH commands. Flagging any of these counts as a false alarm.
+- Three short trial sessions (`r5trial-*`, seeds 59001-59003, kept outside `lab-v2`) only check that
+  each new tool runs: exit code and packets sent from its address (`traffic_sessions.py --check`). No
+  rule or model is run on them. A tool that fails there may be fixed before the test sessions are
+  recorded, and the fix is listed below.
+- A failed or dropping test session is recorded again with the same seed before anything is scored.
+
+**Rules.** Replayed **once** on the new sessions (`scripts/replay_rules.py`): the rules before (commit
+`282fd5a`, the same rule code as round 4's `ff8eb46`) and the rules of the commit that adds this section.
+No change afterwards. Reported per tool: attack runs caught (any decision on the attacker's address),
+and every normal source that any rule alerted on, rate-limited or blocked.
+
+**Model.** No training and no choice in round 5. The shipped model (`2fff253d71c0`) is scored once on
+the new sessions (`scripts/ai_round5.py`), in the view where each attacker has its own address: recall
+per tool, false alarms on normal flows, and runs detected (at least 5 alerting flows, or all if fewer).
+
+**Main result** (per gap and for the other tools): runs caught by the rules before and after, by the
+model, and by rules or model. Reported whatever it shows, including any tool at 0% and any normal source
+affected. AI blocking stays off (`NGFW_ML_ENFORCE=0`) whatever the result.
+
+**Changes to the round 5 plan after this commit** (each before any test session was recorded):
+
+1. The trial sessions showed two tools running into the 40-second limit of the session (they were
+   stopped, exit code missing, but sent traffic): `ab_keepalive_flood` now also stops itself after 30 s
+   (`-t 30`, placed before `-n` so the request count still applies), and `dns_tunnel_oneport_slow` after
+   35 s. Nothing else changed. The trial was checked only for exit codes and packet counts; no rule or
+   model was run on it. `r5trial-01` was recorded again with the same seed; the first copy is kept in
+   `lab-r5-trial/first-run/`.
+2. *After the test sessions were recorded and the rules replayed, before the model was scored:* the
+   model's dataset build stopped, because `hping_icmp_flood` produces no flows (the flow tracker reads only
+   TCP and UDP; ICMP is judged by the ICMP rule). `scripts/ai_round5.py` now leaves ICMP-only tools out
+   of the model's dataset, and counts their runs as **not detected** by the model. A fault in the
+   experiment code, not a change to any rule, limit or model.
+
 ## Requirements before the AI may block by itself
 
 **All** must be met. Missing evidence means "no".

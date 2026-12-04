@@ -231,6 +231,10 @@ class FlowIn(BaseModel):
     packet_iats_ms: list[float] | None = Field(None, max_length=MAX_SEQ_LEN)
     outcome: Literal["established", "empty", "refused", "unanswered", "half_open", "answered", "one_way"] | None = None
     dns_query: str | None = Field(None, max_length=255)
+    dns_queries: list[tuple[float, Annotated[str, Field(max_length=255)]]] | None = Field(
+        None, max_length=256, description="every distinct DNS name the flow asked, as (time, name)")
+    turns: int | None = Field(None, ge=0, le=10**9, description="requests on the connection: times the client sent "
+                                                                "data after the server had")
     partial: bool = Field(False, description="the sensor was overloaded and saw only part of this flow")
 
     @field_validator("src_ip", "dst_ip")
@@ -315,7 +319,8 @@ def ingest(flows: list[FlowIn], principal=Depends(require_ingest)) -> list[dict]
         known = {k: v for k, v in f.features.items() if k in ACCEPTED_FEATURES}
         rows.append({**known, "flow_id": f.flow_id or f"api-{int(time.time() * 1e6)}-{i}", "src_ip": f.src_ip,
                      "dst_ip": f.dst_ip, "dst_port": f.dst_port, "user": f.user, "device": f.device or f.src_ip,
-                     "ts": f.ts or time.time(), "outcome": f.outcome, "dns_query": f.dns_query, "partial": f.partial})
+                     "ts": f.ts or time.time(), "outcome": f.outcome, "dns_query": f.dns_query, "partial": f.partial,
+                     "dns_queries": [list(q) for q in f.dns_queries] if f.dns_queries else None, "turns": f.turns})
         if f.packet_sizes:
             k = min(SEQ_LEN, len(f.packet_sizes))
             seqs[i, :k, 0] = np.array(f.packet_sizes[:k]) / 1500.0
@@ -341,7 +346,7 @@ class InlineDecision(BaseModel):
 
 
 class Observation(BaseModel):
-    kind: Literal["stalled", "icmp", "odd_flags"]
+    kind: Literal["stalled", "icmp", "odd_flags", "reset_probes"]
     src_ip: str = Field(max_length=64)
     dst_ip: str | None = Field(None, max_length=64)
     dst_port: int | None = Field(None, ge=0, le=65535)

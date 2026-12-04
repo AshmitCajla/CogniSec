@@ -40,3 +40,15 @@ The first one is fixed and tested on a live gateway. The others are fixed and te
 | There is no time limit on one AI scoring call | If it gets stuck, finished flows wait. Rules still expire | Watch `/readyz`, and restart the service |
 | Base images use tags, and Python packages are not hash-checked | A rebuilt image can differ from this one | Keep and scan the exact image that you tested |
 | The image was built and tested on arm64 only | x86-64 may behave differently | Run every suite on your platform |
+
+## Round 5 rules (request floods, ACK scans, DNS tunnels on one port)
+
+- `REQUEST_FLOOD` alerted on 15 of 400 normal sources in round 5: heavy page loads (up to 150 resources over
+  4-6 kept-alive HTTP/1.1 connections) look like a small kept-alive flood. Alert-only by default; do not set
+  `NGFW_PROT_REQUEST_FLOOD_ACTION=RATE_LIMIT` without new limits measured in a further round.
+- A kept-alive flood over 2 connections with under 300 requests each, or under 6 requests a second per
+  connection (slow paths), is missed. It is judged only when a connection closes or reaches 10,000 packets.
+- `ACK_SCAN` and `REQUEST_FLOOD` alert only; the ACK-scan source is easy to fake.
+- DNS tunnels over TCP are not parsed. The ICMP flood rule missed 3 of 4 slower hping3 ICMP floods.
+- Six tests failed before round 5 and still fail (`test_v2_regressions` x4, a slow-guessing evasion test,
+  a flaky outbound redirect test); they were not touched.

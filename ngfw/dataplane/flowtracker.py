@@ -30,6 +30,7 @@ MAX_PACKETS = 10_000      # a longer flow is scored in segments
 HANDSHAKE_S = 3.0         # longer than the usual 1 s SYN retry, and than satellite delays
 MAX_HANDSHAKES = 100_000
 STALLED_S = 10.0
+MAX_QUERIES = 256         # distinct DNS names remembered for one flow
 
 
 @dataclass
@@ -75,6 +76,9 @@ class _Flow:
     refused: bool = False
     data: list = field(default_factory=lambda: [0, 0])      # payload bytes [client, server]
     dns_query: str | None = None
+    queries: dict = field(default_factory=dict)             # every distinct DNS name the client asked: name -> time
+    turns: int = 0          # times the client sent data after the server had (requests on a kept-alive connection)
+    said: int = 0           # who sent the last data: 1 client, -1 server, 0 nobody yet
 
 
 class FlowTracker:
@@ -85,6 +89,9 @@ class FlowTracker:
         self.max_flows = max_flows
         self._flows: "OrderedDict[tuple, _Flow]" = OrderedDict()
         self.odd: Counter = Counter()       # odd TCP flags by source, since the last observations()
+        # Mid-stream TCP packets (no handshake seen) that got only a reset back, as in an ACK scan, by
+        # the sender of the first packet: {source: {(destination, port)}}, since the last observations()
+        self.resets: dict = {}
         self._closed: "OrderedDict[tuple, float]" = OrderedDict()   # recently finished, by 5-tuple
 
     def _signal(self, kind: str, key: tuple, ts: float) -> None:
@@ -126,6 +133,15 @@ class FlowTracker:
             elif p.rst and not f.synack and not f.established:
                 f.refused = True
                 self._signal("refused", key, p.ts)
+
+    def _reset_probe(self, f: _Flow) -> None:
+        """The first packet we saw of this connection carried no data and no SYN, and the only reply was a
+        reset: the receiver had no such connection. An ACK scan looks like this. It is reported against the
+        sender of that packet, which is known here, and never used to guess who opened a connection."""
+        if f.src in self.resets or len(self.resets) < 10_000:      # bound memory
+            seen = self.resets.setdefault(f.src, set())
+            if len(seen) < 4096:
+                seen.add((f.dst, f.dport))
 
     def _close(self, key: tuple, f: _Flow) -> dict | None:
         del self._flows[key]
@@ -187,11 +203,21 @@ class FlowTracker:
         f.last = p.ts
         f.sizes.append(p.length * direction)
         f.gaps.append(gap)
-        if p.dns_query and direction > 0 and f.dns_query is None:
-            f.dns_query = p.dns_query
+        if p.dns_query and direction > 0:
+            if f.dns_query is None:
+                f.dns_query = p.dns_query
+            if len(f.queries) < MAX_QUERIES:
+                f.queries.setdefault(p.dns_query, p.ts)
+        if p.data > 0 and p.proto == "tcp":
+            if direction > 0 and f.said < 0:
+                f.turns += 1
+            f.said = direction
         if p.proto == "udp":
             f.data[0 if direction > 0 else 1] += p.data
         if p.proto == "tcp":
+            if direction < 0 and p.rst and not f.opened and len(f.sizes) == 2 and f.sizes[0] > 0 \
+                    and not f.flags["syn"] and not f.flags["rst"] and sum(f.data) == 0 and not p.data:
+                self._reset_probe(f)
             self._handshake(f, active_key, p, direction)
             for name, on in (("syn", p.syn), ("ack", p.ack), ("rst", p.rst), ("fin", p.fin), ("psh", p.psh)):
                 if on:
@@ -230,6 +256,9 @@ class FlowTracker:
 
         *Odd flags* are TCP combinations that no normal system sends, as in FIN, NULL and Xmas scans.
         Those have no SYN, so on their own they look like connections that were already open.
+
+        *Reset probes* are distinct targets (host and port) where a source's first packet, without a
+        handshake or data, got only a reset back, as in an ACK scan.
         """
         stalled: Counter = Counter()
         for (src, dst, _, dport, proto), f in self._flows.items():
@@ -242,7 +271,11 @@ class FlowTracker:
                 for s, n in icmp.most_common(limit) if s and n >= 100]
         out += [{"kind": "odd_flags", "src_ip": s, "count": n, "seconds": round(max(seconds, 0.1), 2)}
                 for s, n in self.odd.most_common(limit) if n >= 10]
+        resets = sorted(((len(t), s) for s, t in self.resets.items() if len(t) >= 10), reverse=True)[:limit]
+        out += [{"kind": "reset_probes", "src_ip": s, "count": n, "seconds": round(max(seconds, 0.1), 2)}
+                for n, s in resets]
         self.odd.clear()
+        self.resets.clear()
         return out
 
     @property
@@ -291,5 +324,7 @@ class FlowTracker:
         }
         return {"src_ip": f.src, "dst_ip": f.dst, "dst_port": int(f.dport), "ts": f.first, "features": feat,
                 "outcome": FlowTracker.outcome(f), "dns_query": f.dns_query,
+                "dns_queries": [[t, q] for q, t in f.queries.items()] if len(f.queries) > 1 else None,
+                "turns": f.turns,
                 "packet_sizes": [float(s) for s in f.sizes[:SEQ_LEN]],
                 "packet_iats_ms": [max(0.0, float(g)) for g in f.gaps[:SEQ_LEN]]}

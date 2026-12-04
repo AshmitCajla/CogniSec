@@ -1,0 +1,247 @@
+{
+ "code_version": "2.0.0-rc2",
+ "note": "simulated; nothing was blocked",
+ "captures": {},
+ "lab": {
+  "sessions": 56,
+  "attack_runs_caught": {
+   "ab_http_flood": {
+    "caught": 22,
+    "runs": 22,
+    "rules": {
+     "conn_flood:RATE_LIMIT": 22,
+     "target_flood:RATE_LIMIT": 22
+    }
+   },
+   "curl_http_flood": {
+    "caught": 5,
+    "runs": 5,
+    "rules": {
+     "conn_flood:RATE_LIMIT": 3,
+     "target_flood:RATE_LIMIT": 5
+    }
+   },
+   "dns_tunnel_b32": {
+    "caught": 22,
+    "runs": 22,
+    "rules": {
+     "dns_tunnel:MONITOR": 22
+    }
+   },
+   "dns_tunnel_b64": {
+    "caught": 6,
+    "runs": 6,
+    "rules": {
+     "dns_tunnel:MONITOR": 6
+    }
+   },
+   "dns_tunnel_hex": {
+    "caught": 8,
+    "runs": 8,
+    "rules": {
+     "dns_tunnel:MONITOR": 8
+    }
+   },
+   "dns_tunnel_txt": {
+    "caught": 5,
+    "runs": 5,
+    "rules": {
+     "dns_tunnel:MONITOR": 5
+    }
+   },
+   "hping_syn_flood": {
+    "caught": 23,
+    "runs": 23,
+    "rules": {
+     "conn_flood:RATE_LIMIT": 23,
+     "syn_flood:BLOCK": 23,
+     "target_flood:RATE_LIMIT": 23
+    }
+   },
+   "hping_udp_flood": {
+    "caught": 23,
+    "runs": 23,
+    "rules": {
+     "udp_flood:RATE_LIMIT": 23
+    }
+   },
+   "http_keepalive_flood": {
+    "caught": 5,
+    "runs": 5,
+    "rules": {
+     "request_flood:MONITOR": 5
+    }
+   },
+   "hydra_ssh": {
+    "caught": 15,
+    "runs": 15,
+    "rules": {
+     "bruteforce_suspect:MONITOR": 15,
+     "bruteforce:BLOCK": 7
+    }
+   },
+   "medusa_ssh": {
+    "caught": 5,
+    "runs": 5,
+    "rules": {
+     "bruteforce_suspect:MONITOR": 5,
+     "bruteforce:BLOCK": 4
+    }
+   },
+   "nc_scan": {
+    "caught": 6,
+    "runs": 6,
+    "rules": {
+     "portscan:BLOCK": 6,
+     "slow_scan:MONITOR": 6
+    }
+   },
+   "nmap_ack": {
+    "caught": 5,
+    "runs": 5,
+    "rules": {
+     "ack_scan:MONITOR": 5
+    }
+   },
+   "nmap_connect": {
+    "caught": 20,
+    "runs": 20,
+    "rules": {
+     "portscan:BLOCK": 20,
+     "slow_scan:MONITOR": 19
+    }
+   },
+   "nmap_fin": {
+    "caught": 5,
+    "runs": 5,
+    "rules": {
+     "stealth_scan:MONITOR": 5,
+     "ack_scan:MONITOR": 5
+    }
+   },
+   "nmap_slow": {
+    "caught": 24,
+    "runs": 24,
+    "rules": {
+     "portscan:BLOCK": 10,
+     "slow_scan:MONITOR": 24
+    }
+   },
+   "nmap_syn": {
+    "caught": 27,
+    "runs": 27,
+    "rules": {
+     "portscan:BLOCK": 27,
+     "slow_scan:MONITOR": 27
+    }
+   },
+   "nmap_udp": {
+    "caught": 26,
+    "runs": 26,
+    "rules": {
+     "slow_scan:MONITOR": 26,
+     "udp_flood:RATE_LIMIT": 2
+    }
+   },
+   "nmap_xmas": {
+    "caught": 5,
+    "runs": 5,
+    "rules": {
+     "stealth_scan:MONITOR": 5,
+     "ack_scan:MONITOR": 5
+    }
+   },
+   "nping_syn_flood": {
+    "caught": 8,
+    "runs": 8,
+    "rules": {
+     "conn_flood:RATE_LIMIT": 5,
+     "syn_flood:BLOCK": 8,
+     "target_flood:RATE_LIMIT": 8
+    }
+   },
+   "nping_udp_flood": {
+    "caught": 6,
+    "runs": 6,
+    "rules": {
+     "udp_flow_flood:RATE_LIMIT": 6
+    }
+   },
+   "paramiko_bruteforce": {
+    "caught": 6,
+    "runs": 6,
+    "rules": {
+     "bruteforce_suspect:MONITOR": 6,
+     "bruteforce:BLOCK": 6
+    }
+   },
+   "py_conn_flood": {
+    "caught": 8,
+    "runs": 8,
+    "rules": {
+     "conn_flood:RATE_LIMIT": 8,
+     "target_flood:RATE_LIMIT": 8
+    }
+   },
+   "py_random_scan": {
+    "caught": 8,
+    "runs": 8,
+    "rules": {
+     "portscan:BLOCK": 8,
+     "slow_scan:MONITOR": 8
+    }
+   },
+   "py_slow_post": {
+    "caught": 6,
+    "runs": 6,
+    "rules": {
+     "slow_request:MONITOR": 6,
+     "target_flood:RATE_LIMIT": 5
+    }
+   },
+   "py_slow_read": {
+    "caught": 5,
+    "runs": 5,
+    "rules": {
+     "slow_request:MONITOR": 5,
+     "target_flood:RATE_LIMIT": 2
+    }
+   },
+   "py_udp_scan": {
+    "caught": 5,
+    "runs": 5,
+    "rules": {
+     "slow_scan:MONITOR": 5
+    }
+   },
+   "py_udp_spray": {
+    "caught": 5,
+    "runs": 5,
+    "rules": {
+     "udp_flood:RATE_LIMIT": 5,
+     "slow_scan:MONITOR": 5
+    }
+   },
+   "slowloris": {
+    "caught": 8,
+    "runs": 8,
+    "rules": {
+     "slow_request:MONITOR": 8,
+     "slowloris:MONITOR": 5,
+     "target_flood:RATE_LIMIT": 4
+    }
+   },
+   "ssh_client_bruteforce": {
+    "caught": 7,
+    "runs": 8,
+    "rules": {
+     "bruteforce_suspect:MONITOR": 7,
+     "bruteforce:BLOCK": 7
+    }
+   }
+  },
+  "normal_source_slots": 2240,
+  "normal_sources_blocked_or_limited": [],
+  "normal_sources_alerted_only": []
+ }
+}

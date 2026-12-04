@@ -1,0 +1,631 @@
+{
+ "model": "2fff253d71c0",
+ "threshold": 0.9201192511409534,
+ "dataset": "7430c4dd6bfd",
+ "view": "normal (own address)",
+ "run_alerts_needed": 5,
+ "normal_flows": 13528,
+ "normal_false_alarms": 11,
+ "recall_by_tool": {
+  "ab_http_flood": {
+   "flows": 5459,
+   "alerts": 5459,
+   "recall": 1.0
+  },
+  "ab_keepalive_flood": {
+   "flows": 28,
+   "alerts": 0,
+   "recall": 0.0
+  },
+  "curl_keepalive_flood": {
+   "flows": 30,
+   "alerts": 0,
+   "recall": 0.0
+  },
+  "dig_tunnel_fixed_port": {
+   "flows": 4,
+   "alerts": 3,
+   "recall": 0.75
+  },
+  "dns_tunnel_b32": {
+   "flows": 115,
+   "alerts": 115,
+   "recall": 1.0
+  },
+  "dns_tunnel_oneport_mx": {
+   "flows": 4,
+   "alerts": 0,
+   "recall": 0.0
+  },
+  "dns_tunnel_oneport_slow": {
+   "flows": 4,
+   "alerts": 2,
+   "recall": 0.5
+  },
+  "hping_ack_scan": {
+   "flows": 1435,
+   "alerts": 1412,
+   "recall": 0.984
+  },
+  "hping_syn_flood": {
+   "flows": 4400,
+   "alerts": 4400,
+   "recall": 1.0
+  },
+  "hping_udp_flood": {
+   "flows": 4786,
+   "alerts": 4786,
+   "recall": 1.0
+  },
+  "nmap_maimon": {
+   "flows": 1375,
+   "alerts": 1354,
+   "recall": 0.9847
+  },
+  "nmap_null": {
+   "flows": 726,
+   "alerts": 708,
+   "recall": 0.9752
+  },
+  "nmap_slow": {
+   "flows": 89,
+   "alerts": 86,
+   "recall": 0.9663
+  },
+  "nmap_syn": {
+   "flows": 1154,
+   "alerts": 1152,
+   "recall": 0.9983
+  },
+  "nmap_udp": {
+   "flows": 420,
+   "alerts": 420,
+   "recall": 1.0
+  },
+  "nping_ack_scan": {
+   "flows": 1049,
+   "alerts": 1018,
+   "recall": 0.9704
+  },
+  "py_tls_conn_flood": {
+   "flows": 2420,
+   "alerts": 5,
+   "recall": 0.0021
+  },
+  "py_tls_keepalive_flood": {
+   "flows": 14,
+   "alerts": 0,
+   "recall": 0.0
+  }
+ },
+ "runs": [
+  {
+   "session": "r5test-01",
+   "src": "10.72.0.11",
+   "tool": "hping_ack_scan",
+   "flows": 337,
+   "alerts": 333,
+   "detected": true
+  },
+  {
+   "session": "r5test-01",
+   "src": "10.72.0.12",
+   "tool": "py_tls_keepalive_flood",
+   "flows": 5,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-01",
+   "src": "10.72.0.13",
+   "tool": "nmap_udp",
+   "flows": 180,
+   "alerts": 180,
+   "detected": true
+  },
+  {
+   "session": "r5test-01",
+   "src": "10.72.0.14",
+   "tool": "nping_ack_scan",
+   "flows": 323,
+   "alerts": 316,
+   "detected": true
+  },
+  {
+   "session": "r5test-01",
+   "src": "fd72::11",
+   "tool": "ab_keepalive_flood",
+   "flows": 5,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-01",
+   "src": "fd72::12",
+   "tool": "dns_tunnel_oneport_slow",
+   "flows": 1,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-01",
+   "src": "fd72::13",
+   "tool": "nmap_syn",
+   "flows": 217,
+   "alerts": 217,
+   "detected": true
+  },
+  {
+   "session": "r5test-02",
+   "src": "10.72.0.11",
+   "tool": "nmap_maimon",
+   "flows": 211,
+   "alerts": 207,
+   "detected": true
+  },
+  {
+   "session": "r5test-02",
+   "src": "10.72.0.12",
+   "tool": "nmap_slow",
+   "flows": 35,
+   "alerts": 35,
+   "detected": true
+  },
+  {
+   "session": "r5test-02",
+   "src": "10.72.0.13",
+   "tool": "hping_syn_flood",
+   "flows": 2227,
+   "alerts": 2227,
+   "detected": true
+  },
+  {
+   "session": "r5test-02",
+   "src": "10.72.0.14",
+   "tool": "dig_tunnel_fixed_port",
+   "flows": 1,
+   "alerts": 1,
+   "detected": true
+  },
+  {
+   "session": "r5test-02",
+   "src": "10.72.0.15",
+   "tool": "curl_keepalive_flood",
+   "flows": 7,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-02",
+   "src": "fd72::11",
+   "tool": "dns_tunnel_oneport_mx",
+   "flows": 1,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-02",
+   "src": "fd72::12",
+   "tool": "nmap_null",
+   "flows": 128,
+   "alerts": 123,
+   "detected": true
+  },
+  {
+   "session": "r5test-03",
+   "src": "10.72.0.11",
+   "tool": "dns_tunnel_oneport_slow",
+   "flows": 1,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-03",
+   "src": "10.72.0.12",
+   "tool": "hping_ack_scan",
+   "flows": 359,
+   "alerts": 352,
+   "detected": true
+  },
+  {
+   "session": "r5test-03",
+   "src": "10.72.0.13",
+   "tool": "hping_udp_flood",
+   "flows": 2041,
+   "alerts": 2041,
+   "detected": true
+  },
+  {
+   "session": "r5test-03",
+   "src": "10.72.0.14",
+   "tool": "ab_http_flood",
+   "flows": 2078,
+   "alerts": 2078,
+   "detected": true
+  },
+  {
+   "session": "r5test-03",
+   "src": "fd72::11",
+   "tool": "py_tls_conn_flood",
+   "flows": 638,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-03",
+   "src": "fd72::12",
+   "tool": "ab_keepalive_flood",
+   "flows": 6,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-04",
+   "src": "10.72.0.11",
+   "tool": "dns_tunnel_b32",
+   "flows": 57,
+   "alerts": 57,
+   "detected": true
+  },
+  {
+   "session": "r5test-04",
+   "src": "10.72.0.12",
+   "tool": "nping_ack_scan",
+   "flows": 234,
+   "alerts": 226,
+   "detected": true
+  },
+  {
+   "session": "r5test-04",
+   "src": "10.72.0.13",
+   "tool": "dig_tunnel_fixed_port",
+   "flows": 1,
+   "alerts": 1,
+   "detected": true
+  },
+  {
+   "session": "r5test-04",
+   "src": "10.72.0.14",
+   "tool": "curl_keepalive_flood",
+   "flows": 7,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-04",
+   "src": "fd72::11",
+   "tool": "nmap_maimon",
+   "flows": 434,
+   "alerts": 426,
+   "detected": true
+  },
+  {
+   "session": "r5test-04",
+   "src": "fd72::12",
+   "tool": "nmap_syn",
+   "flows": 471,
+   "alerts": 470,
+   "detected": true
+  },
+  {
+   "session": "r5test-04",
+   "src": "fd72::13",
+   "tool": "py_tls_keepalive_flood",
+   "flows": 2,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-05",
+   "src": "10.72.0.12",
+   "tool": "nmap_slow",
+   "flows": 29,
+   "alerts": 27,
+   "detected": true
+  },
+  {
+   "session": "r5test-05",
+   "src": "10.72.0.13",
+   "tool": "nmap_udp",
+   "flows": 90,
+   "alerts": 90,
+   "detected": true
+  },
+  {
+   "session": "r5test-05",
+   "src": "fd72::11",
+   "tool": "dns_tunnel_oneport_mx",
+   "flows": 1,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-05",
+   "src": "fd72::12",
+   "tool": "py_tls_conn_flood",
+   "flows": 712,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-05",
+   "src": "fd72::13",
+   "tool": "ab_keepalive_flood",
+   "flows": 5,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-05",
+   "src": "fd72::14",
+   "tool": "nmap_null",
+   "flows": 116,
+   "alerts": 112,
+   "detected": true
+  },
+  {
+   "session": "r5test-06",
+   "src": "10.72.0.11",
+   "tool": "hping_ack_scan",
+   "flows": 173,
+   "alerts": 169,
+   "detected": true
+  },
+  {
+   "session": "r5test-06",
+   "src": "10.72.0.12",
+   "tool": "hping_syn_flood",
+   "flows": 1260,
+   "alerts": 1260,
+   "detected": true
+  },
+  {
+   "session": "r5test-06",
+   "src": "10.72.0.13",
+   "tool": "dns_tunnel_oneport_slow",
+   "flows": 1,
+   "alerts": 1,
+   "detected": true
+  },
+  {
+   "session": "r5test-06",
+   "src": "10.72.0.14",
+   "tool": "dig_tunnel_fixed_port",
+   "flows": 1,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-06",
+   "src": "10.72.0.15",
+   "tool": "nping_ack_scan",
+   "flows": 160,
+   "alerts": 152,
+   "detected": true
+  },
+  {
+   "session": "r5test-06",
+   "src": "10.72.0.16",
+   "tool": "hping_udp_flood",
+   "flows": 1782,
+   "alerts": 1782,
+   "detected": true
+  },
+  {
+   "session": "r5test-06",
+   "src": "fd72::11",
+   "tool": "py_tls_keepalive_flood",
+   "flows": 5,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-07",
+   "src": "10.72.0.11",
+   "tool": "nmap_maimon",
+   "flows": 404,
+   "alerts": 399,
+   "detected": true
+  },
+  {
+   "session": "r5test-07",
+   "src": "10.72.0.12",
+   "tool": "dns_tunnel_oneport_mx",
+   "flows": 1,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-07",
+   "src": "10.72.0.14",
+   "tool": "ab_http_flood",
+   "flows": 1411,
+   "alerts": 1411,
+   "detected": true
+  },
+  {
+   "session": "r5test-07",
+   "src": "fd72::11",
+   "tool": "curl_keepalive_flood",
+   "flows": 9,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-07",
+   "src": "fd72::12",
+   "tool": "nmap_null",
+   "flows": 113,
+   "alerts": 108,
+   "detected": true
+  },
+  {
+   "session": "r5test-07",
+   "src": "fd72::13",
+   "tool": "dns_tunnel_b32",
+   "flows": 58,
+   "alerts": 58,
+   "detected": true
+  },
+  {
+   "session": "r5test-08",
+   "src": "10.72.0.11",
+   "tool": "ab_keepalive_flood",
+   "flows": 4,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-08",
+   "src": "10.72.0.12",
+   "tool": "nmap_syn",
+   "flows": 466,
+   "alerts": 465,
+   "detected": true
+  },
+  {
+   "session": "r5test-08",
+   "src": "10.72.0.13",
+   "tool": "hping_ack_scan",
+   "flows": 155,
+   "alerts": 151,
+   "detected": true
+  },
+  {
+   "session": "r5test-08",
+   "src": "10.72.0.14",
+   "tool": "py_tls_conn_flood",
+   "flows": 304,
+   "alerts": 5,
+   "detected": true
+  },
+  {
+   "session": "r5test-08",
+   "src": "10.72.0.15",
+   "tool": "dns_tunnel_oneport_slow",
+   "flows": 1,
+   "alerts": 1,
+   "detected": true
+  },
+  {
+   "session": "r5test-08",
+   "src": "fd72::11",
+   "tool": "py_tls_keepalive_flood",
+   "flows": 2,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-08",
+   "src": "fd72::12",
+   "tool": "nmap_udp",
+   "flows": 150,
+   "alerts": 150,
+   "detected": true
+  },
+  {
+   "session": "r5test-09",
+   "src": "10.72.0.11",
+   "tool": "nping_ack_scan",
+   "flows": 332,
+   "alerts": 324,
+   "detected": true
+  },
+  {
+   "session": "r5test-09",
+   "src": "10.72.0.12",
+   "tool": "dig_tunnel_fixed_port",
+   "flows": 1,
+   "alerts": 1,
+   "detected": true
+  },
+  {
+   "session": "r5test-09",
+   "src": "10.72.0.13",
+   "tool": "nmap_slow",
+   "flows": 25,
+   "alerts": 24,
+   "detected": true
+  },
+  {
+   "session": "r5test-09",
+   "src": "10.72.0.14",
+   "tool": "hping_syn_flood",
+   "flows": 913,
+   "alerts": 913,
+   "detected": true
+  },
+  {
+   "session": "r5test-09",
+   "src": "10.72.0.15",
+   "tool": "dns_tunnel_oneport_mx",
+   "flows": 1,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-09",
+   "src": "fd72::11",
+   "tool": "curl_keepalive_flood",
+   "flows": 7,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-09",
+   "src": "fd72::12",
+   "tool": "nmap_maimon",
+   "flows": 326,
+   "alerts": 322,
+   "detected": true
+  },
+  {
+   "session": "r5test-10",
+   "src": "10.72.0.12",
+   "tool": "nmap_null",
+   "flows": 369,
+   "alerts": 365,
+   "detected": true
+  },
+  {
+   "session": "r5test-10",
+   "src": "10.72.0.13",
+   "tool": "hping_udp_flood",
+   "flows": 963,
+   "alerts": 963,
+   "detected": true
+  },
+  {
+   "session": "r5test-10",
+   "src": "10.72.0.14",
+   "tool": "hping_ack_scan",
+   "flows": 411,
+   "alerts": 407,
+   "detected": true
+  },
+  {
+   "session": "r5test-10",
+   "src": "10.72.0.15",
+   "tool": "ab_http_flood",
+   "flows": 1970,
+   "alerts": 1970,
+   "detected": true
+  },
+  {
+   "session": "r5test-10",
+   "src": "fd72::11",
+   "tool": "ab_keepalive_flood",
+   "flows": 8,
+   "alerts": 0,
+   "detected": false
+  },
+  {
+   "session": "r5test-10",
+   "src": "fd72::12",
+   "tool": "py_tls_conn_flood",
+   "flows": 766,
+   "alerts": 0,
+   "detected": false
+  }
+ ]
+}
