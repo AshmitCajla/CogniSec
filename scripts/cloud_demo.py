@@ -548,6 +548,27 @@ def ai_attack(vm, a):
     finally:
         st, _ = s.post("/safety/mode?mode=supervised")
         say(f"  automation back to supervised: {'done' if st == 200 else f'FAILED ({st}) - set it in the console'}")
+        if "started" in locals():
+            tidy_after_ai(vm, s, started)
+
+
+def tidy_after_ai(vm, s, started):
+    """The scan's last flows can still be scored after the step: in supervised mode they become a new
+    approval request for this Mac (and approving it would block the Mac again). Reject those, and undo
+    any late rule, so the demo ends with the Mac unblocked. Nothing older than this step is touched."""
+    time.sleep(8)
+    try:
+        late = [p for p in s.get("/approvals") if p.get("proposed_at", 0) >= started - 5
+                and (p.get("event") or {}).get("src_ip") == MAC_IP]
+        for p in late:
+            st, _ = s.post(f"/approvals/{p['id']}/reject")
+            say(f"  late approval request {p['id']} from the scan's last flows: {'rejected' if st == 200 else f'reject failed ({st})'}")
+        for r in s.get("/rules"):
+            if r.get("src_ip") == MAC_IP and r.get("action") == "BLOCK" and r.get("created", 0) >= started - 5:
+                st, _ = s.delete(f"/rules/{r['rule_id']}")
+                say(f"  late rule {r['rule_id']} for this Mac: {'removed' if st == 200 else f'remove failed ({st})'}")
+    except Failed as e:
+        say(f"  could not check for late approvals ({e}): look in Response, Approvals and reject any for {MAC_IP}")
 
 
 STEPS = {"preflight": preflight, "ai-attack": ai_attack, "health": health, "login": login, "normal": normal, "attack": attack,

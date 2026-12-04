@@ -8,6 +8,9 @@
 #                                         on the first install), write ~/CogniSecure-local/demo.env and the
 #                                         lab-only WireGuard file ~/CogniSecure-local/cs-local.conf
 #   scripts/offline-gateway.sh ai-scope   allow the AI to block alone, only traffic to 10.88.0.0/24 (as on Azure)
+#   scripts/offline-gateway.sh tunnel-up|tunnel-down   the lab-only tunnel, with wg-quick (asks for your Mac password).
+#                                         Not the WireGuard app: it binds its socket to Wi-Fi (en0), so it cannot
+#                                         reach the VM on the Mac's own bridge ("sendto: no route to host").
 #   scripts/offline-gateway.sh start|stop|status|ip|ssh|verify
 #
 # Everything private (SSH key, console session, WireGuard file with its private key) stays in
@@ -68,11 +71,19 @@ EOF
       for i in \$(seq 90); do [ \$(docker inspect -f {{.State.Health.Status}} cs-cloud-gateway) = healthy ] && break; sleep 2; done
       grep ^NGFW_ML_ENFORCE \$f; docker inspect -f {{.State.Health.Status}} cs-cloud-gateway"'
     ;;
+  tunnel-up)
+    command -v wg-quick >/dev/null || { echo "needs wireguard-tools: brew install wireguard-tools" >&2; exit 1; }
+    scutil --nc list | grep -q '(Connected).*"cs-' && { echo "deactivate the tunnel in the WireGuard app first (cs-local or cs-gw2)" >&2; exit 1; }
+    sudo "$(command -v wg-quick)" up "$DIR/cs-local.conf"
+    for i in 1 2 3 4 5; do ping -c1 -t2 10.66.0.1 >/dev/null 2>&1 && { echo "tunnel up: gateway 10.66.0.1 answers"; exit 0; }; done
+    echo "tunnel is up but 10.66.0.1 does not answer: is the VM running (scripts/offline-gateway.sh status)?" >&2; exit 1
+    ;;
+  tunnel-down) sudo "$(command -v wg-quick)" down "$DIR/cs-local.conf" ;;
   start) multipass start "$VM"; echo "VM $VM at $(vm_ip)" ;;
   stop) multipass stop "$VM" ;;
   ip) vm_ip ;;
   ssh) shift; ssh_vm "$@" ;;
   verify) ssh_vm sudo bash /opt/cognisecure-cloud/cloud-gateway-verify.sh ;;
   status) multipass info "$VM" 2>&1 | sed -n '1,12p' ;;
-  *) sed -n 2,14p "$0"; exit 2 ;;
+  *) sed -n 2,17p "$0"; exit 2 ;;
 esac
