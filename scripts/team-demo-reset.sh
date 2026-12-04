@@ -4,10 +4,11 @@
 # state file. It never flushes rules, removes peers, or touches other blocks, approvals or user data.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-ENVF="$HOME/CogniSecure-cloud/demo.env"
+# CS_DEMO_ENV picks another gateway's settings, e.g. the offline one: CS_DEMO_ENV=~/CogniSecure-local/demo.env
+ENVF="${CS_DEMO_ENV:-$HOME/CogniSecure-cloud/demo.env}"
 [ -r "$ENVF" ] && . "$ENVF"
 : "${CS_CLOUD_HOST:?set CS_CLOUD_HOST in $ENVF}"
-export CS_CLOUD_HOST CS_CLOUD_KEY="${CS_CLOUD_KEY:-}"
+export CS_CLOUD_HOST CS_CLOUD_KEY="${CS_CLOUD_KEY:-}" CS_DEMO_HOME="${CS_DEMO_HOME:-$HOME/CogniSecure-cloud}" CS_TUNNEL="${CS_TUNNEL:-full}"
 python3 - <<'PY'
 import json, os, sys
 sys.path.insert(0, "scripts")

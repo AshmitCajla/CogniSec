@@ -34,7 +34,10 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GEN = os.path.join(ROOT, "deploy", "cloud", "trafficgen.py")
-HOME = os.path.expanduser("~/CogniSecure-cloud")
+# CS_DEMO_HOME keeps a second gateway's session, CA and state apart (the offline one: ~/CogniSecure-local).
+HOME = os.path.expanduser(os.getenv("CS_DEMO_HOME") or "~/CogniSecure-cloud")
+# CS_TUNNEL=lab-only: the Mac routes only 10.66.0.1/32 and 10.88.0.0/24 through the gateway (offline demo).
+LAB_ONLY = os.getenv("CS_TUNNEL") == "lab-only"
 SESSION, CA, STATE = (os.path.join(HOME, n) for n in ("session.json", "console-root.crt", "demo-state.json"))
 BASE = "https://10.66.0.1:8443"
 TARGET, PORT, MAC_IP, PHONE_IP = "10.88.0.2", 8080, "10.66.0.2", "10.66.0.3"
@@ -231,10 +234,17 @@ def preflight(vm, a):
     r = run(["route", "-n", "get", "default"])
     dflt = next((ln.split()[-1] for ln in r.stdout.splitlines() if "interface:" in ln), "")
     say(f"     default route interface: {dflt}")
-    r = run(["curl", "-4", "-s", "-m", "8", "https://checkip.amazonaws.com"])
-    egress = r.stdout.strip()
-    check(egress == vm.ip, f"public IPv4 egress is the VM's address ({egress})",
-          f"public IPv4 egress is {egress or 'unknown'}, not the VM's {vm.ip}: traffic is not going through the gateway")
+    if LAB_ONLY:
+        # Only the gateway and the lab go through the tunnel, by design; internet traffic (if any) does not.
+        egress = "lab-only tunnel"
+        check(dflt != iface, f"lab-only tunnel: only 10.66.0.1 and 10.88.0.0/24 go through {iface}; "
+              f"the default route stays on {dflt or 'none'} (egress check does not apply)",
+              f"the default route uses the tunnel ({dflt}), but CS_TUNNEL=lab-only")
+    else:
+        r = run(["curl", "-4", "-s", "-m", "8", "https://checkip.amazonaws.com"])
+        egress = r.stdout.strip()
+        check(egress == vm.ip, f"public IPv4 egress is the VM's address ({egress})",
+              f"public IPv4 egress is {egress or 'unknown'}, not the VM's {vm.ip}: traffic is not going through the gateway")
     ok, detail = probe()
     check(ok, f"private target http://{TARGET}:{PORT} reached through the gateway ({detail})", f"target: {detail}")
     peers = vm.sudo("wg show wg0 dump").stdout.splitlines()[1:]
@@ -243,7 +253,7 @@ def preflight(vm, a):
     check(f"{MAC_IP}/32" in hs and hs[f"{MAC_IP}/32"] < 180,
           f"the VM sees this Mac as peer {MAC_IP} (handshake {hs.get(MAC_IP + '/32', 0):.0f} s ago)",
           f"the VM has no recent handshake from {MAC_IP}")
-    EVIDENCE["preflight"] = {"tunnel_iface": iface, "egress": egress, "vm": vm.ip, "peers": {k: round(v) for k, v in hs.items()}}
+    EVIDENCE["preflight"] = {"tunnel": "lab-only" if LAB_ONLY else "full", "tunnel_iface": iface, "egress": egress, "vm": vm.ip, "peers": {k: round(v) for k, v in hs.items()}}
 
 
 def login(vm, a):
@@ -264,6 +274,9 @@ def login(vm, a):
 def normal(vm, a):
     say(f"{B}Normal traffic from this Mac{E}")
     s = Session(vm)
+    # count the sensor's flows before sending: with a lab-only tunnel nothing else crosses the gateway
+    # afterwards, so a count taken after the requests can miss flows that were already reported
+    before = sum(int(x.get("stats", {}).get("flows_sent", 0)) for x in s.get("/sensors"))
     since = time.time()
     rc, res, text = gen("normal", "--dst", TARGET, "--count", "20", "--rate", "4")
     check(rc == 0, f"{res.get('succeeded')}/{res.get('requests')} requests ({res.get('GET')} GET, {res.get('POST')} POST) "
@@ -271,13 +284,14 @@ def normal(vm, a):
     got = wait(lambda: vm.target_requests(since - 1, MAC_IP) >= 20, 10)
     check(bool(got), f"the target logged {vm.target_requests(since - 1, MAC_IP)} requests from {MAC_IP}",
           "the target did not log the Mac's requests")
-    r = run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code} %{time_total}", "-m", "10", "https://www.wikipedia.org/"])
-    check(r.stdout.startswith(("200", "301", "302")), f"HTTPS to a public site through the tunnel: {r.stdout}",
-          f"HTTPS through the tunnel failed: {r.stdout} {r.stderr}")
-    r = run(["dscacheutil", "-q", "host", "-a", "name", "example.com"])
-    check("ip_address" in r.stdout, "DNS lookup works through the tunnel", "DNS lookup failed")
-    before = sum(int(x.get("stats", {}).get("flows_sent", 0)) for x in s.get("/sensors"))
-    time.sleep(1)
+    if LAB_ONLY:
+        say(f"     {D}lab-only tunnel: public HTTPS and DNS do not cross the gateway, so they are not checked{E}")
+    else:
+        r = run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code} %{time_total}", "-m", "10", "https://www.wikipedia.org/"])
+        check(r.stdout.startswith(("200", "301", "302")), f"HTTPS to a public site through the tunnel: {r.stdout}",
+              f"HTTPS through the tunnel failed: {r.stdout} {r.stderr}")
+        r = run(["dscacheutil", "-q", "host", "-a", "name", "example.com"])
+        check("ip_address" in r.stdout, "DNS lookup works through the tunnel", "DNS lookup failed")
     after = wait(lambda: sum(int(x.get("stats", {}).get("flows_sent", 0)) for x in s.get("/sensors")) > before, 40, 3)
     check(bool(after), "the inline sensor on the gateway reported flows (packets observed)",
           "the sensor reported no new flows")
@@ -535,6 +549,27 @@ def ai_attack(vm, a):
     finally:
         st, _ = s.post("/safety/mode?mode=supervised")
         say(f"  automation back to supervised: {'done' if st == 200 else f'FAILED ({st}) - set it in the console'}")
+        if "started" in locals():
+            tidy_after_ai(vm, s, started)
+
+
+def tidy_after_ai(vm, s, started):
+    """The scan's last flows can still be scored after the step: in supervised mode they become a new
+    approval request for this Mac (and approving it would block the Mac again). Reject those, and undo
+    any late rule, so the demo ends with the Mac unblocked. Nothing older than this step is touched."""
+    time.sleep(8)
+    try:
+        late = [p for p in s.get("/approvals") if p.get("proposed_at", 0) >= started - 5
+                and (p.get("event") or {}).get("src_ip") == MAC_IP]
+        for p in late:
+            st, _ = s.post(f"/approvals/{p['id']}/reject")
+            say(f"  late approval request {p['id']} from the scan's last flows: {'rejected' if st == 200 else f'reject failed ({st})'}")
+        for r in s.get("/rules"):
+            if r.get("src_ip") == MAC_IP and r.get("action") == "BLOCK" and r.get("created", 0) >= started - 5:
+                st, _ = s.delete(f"/rules/{r['rule_id']}")
+                say(f"  late rule {r['rule_id']} for this Mac: {'removed' if st == 200 else f'remove failed ({st})'}")
+    except Failed as e:
+        say(f"  could not check for late approvals ({e}): look in Response, Approvals and reject any for {MAC_IP}")
 
 
 STEPS = {"preflight": preflight, "ai-attack": ai_attack, "health": health, "login": login, "normal": normal, "attack": attack,

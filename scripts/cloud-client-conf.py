@@ -10,6 +10,9 @@
                        160.79.104.0/23 when the gateway is in a region where Claude is not available.
   --exclude-endpoint   keep the gateway's own address out of the tunnel. Needed with --exclude on
                        macOS, or the tunnel's own packets are routed into it.
+  --lab-only           route only the gateway (10.66.0.1/32) and the lab (10.88.0.0/24) through the
+                       tunnel, and drop the DNS line, so the Mac keeps its own (or no) internet. Used
+                       for the offline gateway on this Mac (OFFLINE_DEMO_RUNBOOK.md).
 
 The result still sends every other IPv4 address through the gateway. It is written with mode 600.
 """
@@ -27,6 +30,7 @@ def main() -> int:
     ap.add_argument("--port", type=int)
     ap.add_argument("--exclude", action="append", default=[])
     ap.add_argument("--exclude-endpoint", action="store_true")
+    ap.add_argument("--lab-only", action="store_true")
     a = ap.parse_args()
     text = open(os.path.expanduser(a.src)).read()
     m = re.search(r"^Endpoint\s*=\s*([0-9.]+):(\d+)\s*$", text, re.M)
@@ -35,6 +39,14 @@ def main() -> int:
     host = m.group(1)
     if a.port:
         text = text[:m.start()] + f"Endpoint = {host}:{a.port}" + text[m.end():]
+    if a.lab_only and (a.exclude or a.exclude_endpoint):
+        sys.exit("--lab-only cannot be combined with --exclude")
+    if a.lab_only:
+        text, k = re.subn(r"^AllowedIPs\s*=.*$", "AllowedIPs = 10.66.0.1/32, 10.88.0.0/24", text, flags=re.M)
+        if k != 1:
+            sys.exit("expected exactly one AllowedIPs line")
+        text = re.sub(r"^DNS\s*=.*\n", "", text, flags=re.M)
+        text = re.sub(r"Full IPv4 tunnel\.", "Lab only: the gateway and 10.88.0.0/24.", text)
     excl = [ipaddress.ip_network(c, strict=False) for c in a.exclude]
     if a.exclude_endpoint:
         excl.append(ipaddress.ip_network(f"{host}/32"))
@@ -52,7 +64,8 @@ def main() -> int:
         f.write(text)
     os.chmod(out, 0o600)
     print(f"wrote {out} (mode 600): endpoint port {a.port or m.group(2)}, "
-          f"{'all IPv4' if not excl else f'all IPv4 except {len(excl)} range(s)'} through the gateway")
+          + ("lab only (10.66.0.1/32, 10.88.0.0/24)" if a.lab_only else
+           'all IPv4' if not excl else f'all IPv4 except {len(excl)} range(s)') + " through the gateway")
     return 0
 
 

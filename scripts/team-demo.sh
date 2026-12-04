@@ -14,12 +14,14 @@
 # audit chain. Evidence goes to ~/CogniSecure-cloud/results/ (outside the repository).
 #
 # Settings come from ~/CogniSecure-cloud/demo.env (CS_CLOUD_HOST, CS_CLOUD_KEY), never from the repo.
+# Offline gateway on this Mac (OFFLINE_DEMO_RUNBOOK.md): CS_DEMO_ENV=~/CogniSecure-local/demo.env scripts/team-demo.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
-ENVF="$HOME/CogniSecure-cloud/demo.env"
+# CS_DEMO_ENV picks another gateway's settings, e.g. the offline one: CS_DEMO_ENV=~/CogniSecure-local/demo.env
+ENVF="${CS_DEMO_ENV:-$HOME/CogniSecure-cloud/demo.env}"
 [ -r "$ENVF" ] && . "$ENVF"
 : "${CS_CLOUD_HOST:?set CS_CLOUD_HOST in $ENVF (user@<gateway public IPv4>)}"
-export CS_CLOUD_HOST CS_CLOUD_KEY="${CS_CLOUD_KEY:-}"
+export CS_CLOUD_HOST CS_CLOUD_KEY="${CS_CLOUD_KEY:-}" CS_DEMO_HOME="${CS_DEMO_HOME:-$HOME/CogniSecure-cloud}" CS_TUNNEL="${CS_TUNNEL:-full}"
 
 # Hard stops before anything is sent: the only test destination is the private lab target.
 grep -q '^TARGET, PORT, MAC_IP, PHONE_IP = "10.88.0.2", 8080, "10.66.0.2", "10.66.0.3"$' scripts/cloud_demo.py \
@@ -33,7 +35,7 @@ ssh ${CS_CLOUD_KEY:+-i "$CS_CLOUD_KEY"} -o BatchMode=yes -o ConnectTimeout=10 "$
 if [ "${1:-}" = login ] || ! python3 - <<'PY'
 import json, os, sys, time
 try:
-    s = json.load(open(os.path.expanduser("~/CogniSecure-cloud/session.json")))
+    s = json.load(open(os.path.join(os.environ["CS_DEMO_HOME"], "session.json")))
     import base64
     exp = json.loads(base64.urlsafe_b64decode(s["token"].split(".")[1] + "==")).get("exp", 0)
     sys.exit(0 if exp - time.time() > 900 else 1)
