@@ -1,0 +1,3540 @@
+{
+ "dataset_id": "399c35543128",
+ "rounds": 15,
+ "local_epochs": 2,
+ "seeds": [
+  0,
+  1,
+  2
+ ],
+ "model": "TabularMLP 33-128-64-11 (research code), SGD lr 0.01 momentum 0.9, batch 128",
+ "new_test_tools": [
+  "dns_tunnel_txt",
+  "http_keepalive_flood",
+  "medusa_ssh",
+  "nmap_ack",
+  "nmap_xmas",
+  "py_slow_read",
+  "py_udp_scan",
+  "py_udp_spray"
+ ],
+ "sites": {
+  "site-A": {
+   "captures": [
+    "train-01",
+    "train-02",
+    "train-03",
+    "train-04",
+    "train-05",
+    "train-06",
+    "train-07",
+    "train-08",
+    "train-09",
+    "train-10",
+    "train-11",
+    "train-12"
+   ],
+   "flows": 60091,
+   "classes": {
+    "BENIGN": 24490,
+    "DOS": 25459,
+    "PORTSCAN": 9247,
+    "BRUTEFORCE": 143,
+    "DNS_TUNNEL": 752
+   },
+   "attack_tools": [
+    "ab_http_flood",
+    "dns_tunnel_b32",
+    "hping_syn_flood",
+    "hping_udp_flood",
+    "hydra_ssh",
+    "nmap_connect",
+    "nmap_slow",
+    "nmap_syn",
+    "nmap_udp"
+   ]
+  },
+  "site-B": {
+   "captures": [
+    "ctu-normal-20",
+    "test-01",
+    "test-02",
+    "test-03",
+    "test-04",
+    "test-05",
+    "test-06",
+    "test-07",
+    "test-08"
+   ],
+   "flows": 58173,
+   "classes": {
+    "BENIGN": 41363,
+    "DOS": 12947,
+    "PORTSCAN": 3545,
+    "BRUTEFORCE": 86,
+    "DNS_TUNNEL": 232
+   },
+   "attack_tools": [
+    "ab_http_flood",
+    "dns_tunnel_b32",
+    "hping_syn_flood",
+    "hping_udp_flood",
+    "hydra_ssh",
+    "nmap_connect",
+    "nmap_slow",
+    "nmap_syn",
+    "nmap_udp",
+    "nping_syn_flood",
+    "slowloris"
+   ]
+  },
+  "site-C": {
+   "captures": [
+    "r3test-01",
+    "r3test-02",
+    "r3test-03",
+    "r3test-04",
+    "r3test-05",
+    "r3test-06",
+    "r3test-07",
+    "r3test-08",
+    "r3test-09",
+    "r3test-10"
+   ],
+   "flows": 49098,
+   "classes": {
+    "BENIGN": 19993,
+    "DOS": 17964,
+    "PORTSCAN": 9246,
+    "BRUTEFORCE": 391,
+    "DNS_TUNNEL": 1504
+   },
+   "attack_tools": [
+    "ab_http_flood",
+    "curl_http_flood",
+    "dns_tunnel_b32",
+    "dns_tunnel_b64",
+    "hping_syn_flood",
+    "hping_udp_flood",
+    "hydra_ssh",
+    "nc_scan",
+    "nmap_connect",
+    "nmap_fin",
+    "nmap_slow",
+    "nmap_syn",
+    "nmap_udp",
+    "nping_udp_flood",
+    "paramiko_bruteforce",
+    "py_slow_post"
+   ]
+  }
+ },
+ "round4_gradient_boosting_reference": {
+  "chosen_model": {
+   "known_tool_recall_mixed": 0.985025019423853,
+   "new_tool_recall_mixed": 0.6436002582963652,
+   "known_tool_recall_normal": 0.9957626614517879,
+   "new_tool_recall_normal": 0.7493569958847737,
+   "fpr_normal": 0.001600788080285679,
+   "fpr_mixed": 0.001600788080285679,
+   "fpr_cold": 0.010397553516819572,
+   "ctu27_fpr": 0.00044382946505495654
+  },
+  "current_model": {
+   "known_tool_recall_mixed": 0.9686465678520323,
+   "new_tool_recall_mixed": 0.6010131947254753,
+   "known_tool_recall_normal": 0.9916365955254418,
+   "new_tool_recall_normal": 0.6207110645722945,
+   "fpr_normal": 0.0011082379017362395,
+   "fpr_mixed": 0.002093338258835119,
+   "fpr_cold": 0.011009174311926606,
+   "ctu27_fpr": 7.83228467744041e-05
+  }
+ },
+ "secure_aggregation": {
+  "0": {
+   "max_abs_param_difference_masked_vs_plain": 0.032538726925849915
+  },
+  "1": {
+   "max_abs_param_difference_masked_vs_plain": 0.039981018751859665
+  },
+  "2": {
+   "max_abs_param_difference_masked_vs_plain": 0.03302262723445892
+  },
+  "x25519_pairwise_masks": {
+   "parameters": 13323,
+   "max_abs_error_of_sum": 7.105427357601002e-15,
+   "norm_true_sum": 12.428826174544703,
+   "cosine_masked_vs_true_update_per_site": [
+    0.014221561781698795,
+    -0.002050807160264759,
+    -0.004461902840522173
+   ],
+   "norm_ratio_masked_to_true_per_site": [
+    370.63442211374735,
+    392.27679692051066,
+    349.4823694265174
+   ]
+  }
+ },
+ "summary_over_seeds": {
+  "centralised": {
+   "known_tool_recall_mixed": {
+    "mean": 0.9610834566607048,
+    "min": 0.9544182436017713,
+    "max": 0.9738900178057267
+   },
+   "new_tool_recall_mixed": {
+    "mean": 0.46132948191540013,
+    "min": 0.40083463770576483,
+    "max": 0.5090234505396684
+   },
+   "known_tool_recall_normal": {
+    "mean": 0.9878724186181245,
+    "min": 0.9878378933388188,
+    "max": 0.9879383554645974
+   },
+   "new_tool_recall_normal": {
+    "mean": 0.5042449598639241,
+    "min": 0.4044619350799243,
+    "max": 0.571828056243078
+   },
+   "fpr_normal": {
+    "mean": 0.0006567335713992531,
+    "min": 0.0001847063169560399,
+    "max": 0.0010466691294175594
+   },
+   "fpr_mixed": {
+    "mean": 0.0012313754463735994,
+    "min": 0.0007388252678241596,
+    "max": 0.001908631941879079
+   },
+   "fpr_cold": {
+    "mean": 0.01182466870540265,
+    "min": 0.004892966360856269,
+    "max": 0.01712538226299694
+   },
+   "ctu27_fpr": {
+    "mean": 0.00022626600179272293,
+    "min": 0.0001566456935488082,
+    "max": 0.0002610761559146803
+   }
+  },
+  "local_only/site-A": {
+   "known_tool_recall_mixed": {
+    "mean": 0.9499651661537228,
+    "min": 0.9441475622384209,
+    "max": 0.960701007774784
+   },
+   "new_tool_recall_mixed": {
+    "mean": 0.390236709568019,
+    "min": 0.3132229581406577,
+    "max": 0.49504655586452506
+   },
+   "known_tool_recall_normal": {
+    "mean": 0.9845099167730688,
+    "min": 0.9826086956521739,
+    "max": 0.9879893649555215
+   },
+   "new_tool_recall_normal": {
+    "mean": 0.6367595623866884,
+    "min": 0.5583444174617537,
+    "max": 0.6774558282260139
+   },
+   "fpr_normal": {
+    "mean": 0.0013134671427985061,
+    "min": 0.0012313754463735994,
+    "max": 0.001416081763329639
+   },
+   "fpr_mixed": {
+    "mean": 0.0017649714731354925,
+    "min": 0.0015392193079669992,
+    "max": 0.002154907031153799
+   },
+   "fpr_cold": {
+    "mean": 0.024464831804281346,
+    "min": 0.023853211009174313,
+    "max": 0.025688073394495414
+   },
+   "ctu27_fpr": {
+    "mean": 0.3205493042320445,
+    "min": 0.08578962483356395,
+    "max": 0.5858287862569511
+   }
+  },
+  "local_only/site-B": {
+   "known_tool_recall_mixed": {
+    "mean": 0.9473700252697087,
+    "min": 0.9376748822532351,
+    "max": 0.9541618770204943
+   },
+   "new_tool_recall_mixed": {
+    "mean": 0.4765320890415569,
+    "min": 0.4203897392183339,
+    "max": 0.5406840577377154
+   },
+   "known_tool_recall_normal": {
+    "mean": 0.9869218273568866,
+    "min": 0.9868562282231699,
+    "max": 0.9870335499536838
+   },
+   "new_tool_recall_normal": {
+    "mean": 0.6223646414098923,
+    "min": 0.5623676283555402,
+    "max": 0.6978128229991075
+   },
+   "fpr_normal": {
+    "mean": 0.0033862824775273983,
+    "min": 0.001847063169560399,
+    "max": 0.005418051964043837
+   },
+   "fpr_mixed": {
+    "mean": 0.004761318392644584,
+    "min": 0.003263144932890038,
+    "max": 0.007018840044329516
+   },
+   "fpr_cold": {
+    "mean": 0.017329255861365953,
+    "min": 0.012844036697247707,
+    "max": 0.024464831804281346
+   },
+   "ctu27_fpr": {
+    "mean": 6.091776971342541e-05,
+    "min": 5.221523118293606e-05,
+    "max": 7.83228467744041e-05
+   }
+  },
+  "local_only/site-C": {
+   "known_tool_recall_mixed": {
+    "mean": 0.982345160046521,
+    "min": 0.9789829140442461,
+    "max": 0.9850470628492838
+   },
+   "new_tool_recall_mixed": {
+    "mean": 0.6473655835837141,
+    "min": 0.636050351394094,
+    "max": 0.6699118141097424
+   },
+   "known_tool_recall_normal": {
+    "mean": 0.9972093303809312,
+    "min": 0.9942888778322609,
+    "max": 0.9993465530762716
+   },
+   "new_tool_recall_normal": {
+    "mean": 0.6662613396839068,
+    "min": 0.6429679496228289,
+    "max": 0.7078422452407616
+   },
+   "fpr_normal": {
+    "mean": 0.0013545129910109595,
+    "min": 0.0011082379017362395,
+    "max": 0.001847063169560399
+   },
+   "fpr_mixed": {
+    "mean": 0.002278044575791159,
+    "min": 0.002093338258835119,
+    "max": 0.0025858884373845584
+   },
+   "fpr_cold": {
+    "mean": 0.012232415902140673,
+    "min": 0.00672782874617737,
+    "max": 0.01712538226299694
+   },
+   "ctu27_fpr": {
+    "mean": 0.43851221401282753,
+    "min": 0.3010208077696264,
+    "max": 0.5131973996814871
+   }
+  },
+  "fedavg_secure_agg": {
+   "known_tool_recall_mixed": {
+    "mean": 0.9676406680649756,
+    "min": 0.9668479284685112,
+    "max": 0.9682108261571779
+   },
+   "new_tool_recall_mixed": {
+    "mean": 0.661374025891648,
+    "min": 0.6400463531543198,
+    "max": 0.683142005099664
+   },
+   "known_tool_recall_normal": {
+    "mean": 0.9914939609071126,
+    "min": 0.9878554154544832,
+    "max": 0.9933132336334273
+   },
+   "new_tool_recall_normal": {
+    "mean": 0.7578285219206454,
+    "min": 0.7493734300609154,
+    "max": 0.7621758081984108
+   },
+   "fpr_normal": {
+    "mean": 0.0012313754463735994,
+    "min": 0.0007388252678241596,
+    "max": 0.001600788080285679
+   },
+   "fpr_mixed": {
+    "mean": 0.002154907031153799,
+    "min": 0.001847063169560399,
+    "max": 0.0024627508927471987
+   },
+   "fpr_cold": {
+    "mean": 0.01957186544342508,
+    "min": 0.01651376146788991,
+    "max": 0.022018348623853212
+   },
+   "ctu27_fpr": {
+    "mean": 0.0023583879417626123,
+    "min": 0.0021669320940918466,
+    "max": 0.0027151920215126753
+   }
+  },
+  "fedavg_plain": {
+   "known_tool_recall_mixed": {
+    "mean": 0.9676755668663847,
+    "min": 0.9668638937281063,
+    "max": 0.9682995573018097
+   },
+   "new_tool_recall_mixed": {
+    "mean": 0.6620581247214304,
+    "min": 0.6509184957468115,
+    "max": 0.676790207554839
+   },
+   "known_tool_recall_normal": {
+    "mean": 0.991499282660311,
+    "min": 0.9878554154544832,
+    "max": 0.9933291988930224
+   },
+   "new_tool_recall_normal": {
+    "mean": 0.7577858825132114,
+    "min": 0.7472592651560528,
+    "max": 0.7636583035720628
+   },
+   "fpr_normal": {
+    "mean": 0.0013545129910109593,
+    "min": 0.0009851003570988794,
+    "max": 0.001723925624923039
+   },
+   "fpr_mixed": {
+    "mean": 0.002278044575791159,
+    "min": 0.002093338258835119,
+    "max": 0.0025858884373845584
+   },
+   "fpr_cold": {
+    "mean": 0.021610601427115187,
+    "min": 0.017737003058103974,
+    "max": 0.02507645259938838
+   },
+   "ctu27_fpr": {
+    "mean": 0.002410603172945548,
+    "min": 0.0021669320940918466,
+    "max": 0.0028457300994700154
+   }
+  },
+  "robust_clean": {
+   "known_tool_recall_mixed": {
+    "mean": 0.9659494545637738,
+    "min": 0.9630484545089404,
+    "max": 0.9680726423776915
+   },
+   "new_tool_recall_mixed": {
+    "mean": 0.6604724842314821,
+    "min": 0.6398255111106113,
+    "max": 0.6944963981212957
+   },
+   "known_tool_recall_normal": {
+    "mean": 0.9897193380144773,
+    "min": 0.9878554154544832,
+    "max": 0.9933132336334273
+   },
+   "new_tool_recall_normal": {
+    "mean": 0.7604097782290089,
+    "min": 0.7522037964411952,
+    "max": 0.7673359841558813
+   },
+   "fpr_normal": {
+    "mean": 0.0009235315847801994,
+    "min": 0.0008619628124615195,
+    "max": 0.0009851003570988794
+   },
+   "fpr_mixed": {
+    "mean": 0.0018060173213479457,
+    "min": 0.0016623568526043591,
+    "max": 0.002031769486516439
+   },
+   "fpr_cold": {
+    "mean": 0.018756371049949032,
+    "min": 0.015902140672782873,
+    "max": 0.022629969418960245
+   },
+   "ctu27_fpr": {
+    "mean": 0.0022800650949882082,
+    "min": 0.0021669320940918466,
+    "max": 0.002480223481189463
+   }
+  },
+  "poisoned/fedavg": {
+   "known_tool_recall_mixed": {
+    "mean": 0.4705783918530968,
+    "min": 0.2376766406618777,
+    "max": 0.6718767530068712
+   },
+   "new_tool_recall_mixed": {
+    "mean": 0.3136459421771151,
+    "min": 0.0,
+    "max": 0.5513619277221815
+   },
+   "known_tool_recall_normal": {
+    "mean": 0.5683386586685112,
+    "min": 0.3554215160094226,
+    "max": 0.7105446237269639
+   },
+   "new_tool_recall_normal": {
+    "mean": 0.49033156304689074,
+    "min": 0.2718533317134289,
+    "max": 0.6234105033519992
+   },
+   "fpr_normal": {
+    "mean": 0.001375035915117186,
+    "min": 6.156877231867996e-05,
+    "max": 0.0030784386159339984
+   },
+   "fpr_mixed": {
+    "mean": 0.0019496777900915323,
+    "min": 0.00030784386159339984,
+    "max": 0.004556089151582317
+   },
+   "fpr_cold": {
+    "mean": 0.0026503567787971457,
+    "min": 0.0,
+    "max": 0.004281345565749235
+   },
+   "ctu27_fpr": {
+    "mean": 0.001792722937280805,
+    "min": 0.00020886092473174425,
+    "max": 0.003263451948933504
+   }
+  },
+  "poisoned/robust": {
+   "known_tool_recall_mixed": {
+    "mean": 0.9663484604532532,
+    "min": 0.961585094694495,
+    "max": 0.9694211316628324
+   },
+   "new_tool_recall_mixed": {
+    "mean": 0.6747526337020999,
+    "min": 0.6383517301496294,
+    "max": 0.7315366206132667
+   },
+   "known_tool_recall_normal": {
+    "mean": 0.9914755463173219,
+    "min": 0.9879893649555215,
+    "max": 0.9933132336334273
+   },
+   "new_tool_recall_normal": {
+    "mean": 0.7745344580265415,
+    "min": 0.754653195099256,
+    "max": 0.788607184372699
+   },
+   "fpr_normal": {
+    "mean": 0.0012313754463735992,
+    "min": 0.0009851003570988794,
+    "max": 0.001416081763329639
+   },
+   "fpr_mixed": {
+    "mean": 0.0023190904240036124,
+    "min": 0.001847063169560399,
+    "max": 0.0025858884373845584
+   },
+   "fpr_cold": {
+    "mean": 0.023445463812436288,
+    "min": 0.018960244648318043,
+    "max": 0.026299694189602447
+   },
+   "ctu27_fpr": {
+    "mean": 0.0023322803261711443,
+    "min": 0.0022452549408662507,
+    "max": 0.002480223481189463
+   }
+  },
+  "poisoned/median": {
+   "known_tool_recall_mixed": {
+    "mean": 0.9189380284261368,
+    "min": 0.8756097904460207,
+    "max": 0.9545952363824056
+   },
+   "new_tool_recall_mixed": {
+    "mean": 0.7205104864387565,
+    "min": 0.6886676554981637,
+    "max": 0.7556127420747669
+   },
+   "known_tool_recall_normal": {
+    "mean": 0.9716705163332945,
+    "min": 0.9557176854159749,
+    "max": 0.9876544912029261
+   },
+   "new_tool_recall_normal": {
+    "mean": 0.8075194000066879,
+    "min": 0.7724470258206569,
+    "max": 0.8549491422821496
+   },
+   "fpr_normal": {
+    "mean": 0.001375035915117186,
+    "min": 0.0003694126339120798,
+    "max": 0.001908631941879079
+   },
+   "fpr_mixed": {
+    "mean": 0.001600788080285679,
+    "min": 0.0003694126339120798,
+    "max": 0.0024011821204285187
+   },
+   "fpr_cold": {
+    "mean": 0.015698267074413862,
+    "min": 0.014067278287461774,
+    "max": 0.01712538226299694
+   },
+   "ctu27_fpr": {
+    "mean": 0.0019841787849515704,
+    "min": 0.0004177218494634885,
+    "max": 0.004177218494634885
+   }
+  },
+  "poisoned/trimmed_mean": {
+   "known_tool_recall_mixed": {
+    "mean": 0.9154660148149795,
+    "min": 0.8794552780685615,
+    "max": 0.9434247507194422
+   },
+   "new_tool_recall_mixed": {
+    "mean": 0.6705767463780049,
+    "min": 0.6317171672313049,
+    "max": 0.6952862454543542
+   },
+   "known_tool_recall_normal": {
+    "mean": 0.9769423204394104,
+    "min": 0.9687415968848913,
+    "max": 0.987823484935293
+   },
+   "new_tool_recall_normal": {
+    "mean": 0.7473376419645934,
+    "min": 0.7328169026315475,
+    "max": 0.7584695949102824
+   },
+   "fpr_normal": {
+    "mean": 0.00036941263391207974,
+    "min": 0.0003694126339120798,
+    "max": 0.0003694126339120798
+   },
+   "fpr_mixed": {
+    "mean": 0.0006156877231867997,
+    "min": 0.0005541189508681197,
+    "max": 0.0006772564955054796
+   },
+   "fpr_cold": {
+    "mean": 0.016106014271151884,
+    "min": 0.01529051987767584,
+    "max": 0.01712538226299694
+   },
+   "ctu27_fpr": {
+    "mean": 0.0016534823207929753,
+    "min": 0.0006265827741952328,
+    "max": 0.002428008250006527
+   }
+  }
+ },
+ "runs": {
+  "centralised": {
+   "0": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9544182436017713,
+     "new_tool_recall_mixed": 0.40083463770576483,
+     "known_tool_recall_normal": 0.9878410070509575,
+     "new_tool_recall_normal": 0.4044619350799243,
+     "fpr_normal": 0.0001847063169560399,
+     "fpr_mixed": 0.0007388252678241596,
+     "fpr_cold": 0.004892966360856269,
+     "ctu27_fpr": 0.0001566456935488082
+    },
+    "detail": {
+     "threshold": 0.9815409779548645,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.004892966360856269,
+      "recall": 0.5020016012810248,
+      "mean_tool_recall_known": 0.5938242168407095,
+      "mean_tool_recall_held_out": 0.3624789365287399,
+      "fpr_interval_95_wilson": [
+       0.0024813743219965277,
+       0.009625714001853684
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.0007388252678241596,
+      "recall": 0.9598145702503841,
+      "mean_tool_recall_known": 0.9544182436017713,
+      "mean_tool_recall_held_out": 0.40083463770576483,
+      "fpr_interval_95_wilson": [
+       0.0004226992452930521,
+       0.0012910685412893309
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0001847063169560399,
+      "recall": 0.9632105220602107,
+      "mean_tool_recall_known": 0.9878410070509575,
+      "mean_tool_recall_held_out": 0.4044619350799243,
+      "fpr_interval_95_wilson": [
+       6.281762257325204e-05,
+       0.000542974323594683
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9994,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 0.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 0.9993,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.2368,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9217,
+       "nmap_syn": 0.9944,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.0,
+       "py_slow_read": 0.0,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9989
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.0005434782608695652,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.00014905087604353683,
+       0.0019795965663437797
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0001566456935488082,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       7.179306096181614e-05,
+       0.0003417518656969246
+      ]
+     }
+    }
+   },
+   "1": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9549421085746168,
+     "new_tool_recall_mixed": 0.4741303575007674,
+     "known_tool_recall_normal": 0.9879383554645974,
+     "new_tool_recall_normal": 0.571828056243078,
+     "fpr_normal": 0.0007388252678241596,
+     "fpr_mixed": 0.0010466691294175594,
+     "fpr_cold": 0.01345565749235474,
+     "ctu27_fpr": 0.0002610761559146803
+    },
+    "detail": {
+     "threshold": 0.9627993106842041,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.01345565749235474,
+      "recall": 0.6509207365892714,
+      "mean_tool_recall_known": 0.6832709237212595,
+      "mean_tool_recall_held_out": 0.3731654976740167,
+      "fpr_interval_95_wilson": [
+       0.008902510859590755,
+       0.020289816208504174
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.0010466691294175594,
+      "recall": 0.9718082095787403,
+      "mean_tool_recall_known": 0.9549421085746168,
+      "mean_tool_recall_held_out": 0.4741303575007674,
+      "fpr_interval_95_wilson": [
+       0.0006536129240074514,
+       0.001675696996138514
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0007388252678241596,
+      "recall": 0.9861736247742771,
+      "mean_tool_recall_known": 0.9879383554645974,
+      "mean_tool_recall_held_out": 0.571828056243078,
+      "fpr_interval_95_wilson": [
+       0.0004226992452930521,
+       0.0012910685412893309
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9999,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 0.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 0.9995,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.3158,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9217,
+       "nmap_syn": 0.9944,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.8471,
+       "py_slow_read": 0.4123,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9995
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.0005434782608695652,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.00014905087604353683,
+       0.0019795965663437797
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0002610761559146803,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.00014182061624771398,
+       0.00048056428953371173
+      ]
+     }
+    }
+   },
+   "2": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9738900178057267,
+     "new_tool_recall_mixed": 0.5090234505396684,
+     "known_tool_recall_normal": 0.9878378933388188,
+     "new_tool_recall_normal": 0.5364448882687699,
+     "fpr_normal": 0.0010466691294175594,
+     "fpr_mixed": 0.001908631941879079,
+     "fpr_cold": 0.01712538226299694,
+     "ctu27_fpr": 0.0002610761559146803
+    },
+    "detail": {
+     "threshold": 0.9196214079856873,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.01712538226299694,
+      "recall": 0.4350146784093942,
+      "mean_tool_recall_known": 0.6138523064462115,
+      "mean_tool_recall_held_out": 0.3309665432863336,
+      "fpr_interval_95_wilson": [
+       0.011874712033656816,
+       0.024639860210542992
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.001908631941879079,
+      "recall": 0.9732097135002561,
+      "mean_tool_recall_known": 0.9738900178057267,
+      "mean_tool_recall_held_out": 0.5090234505396684,
+      "fpr_interval_95_wilson": [
+       0.0013449896930156323,
+       0.002707838201108363
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0010466691294175594,
+      "recall": 0.9762552893297038,
+      "mean_tool_recall_known": 0.9878378933388188,
+      "mean_tool_recall_held_out": 0.5364448882687699,
+      "fpr_interval_95_wilson": [
+       0.0006536129240074514,
+       0.001675696996138514
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9999,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 0.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 0.9988,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.3026,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9217,
+       "nmap_syn": 0.9944,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.0,
+       "py_slow_read": 0.9894,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9995
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.0024456521739130437,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0012872048277923597,
+       0.00464182317384593
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0002610761559146803,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.00014182061624771398,
+       0.00048056428953371173
+      ]
+     }
+    }
+   }
+  },
+  "local_only/site-A": {
+   "0": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9450469284479635,
+     "new_tool_recall_mixed": 0.3132229581406577,
+     "known_tool_recall_normal": 0.9826086956521739,
+     "new_tool_recall_normal": 0.6774558282260139,
+     "fpr_normal": 0.0012313754463735994,
+     "fpr_mixed": 0.0015392193079669992,
+     "fpr_cold": 0.023853211009174313,
+     "ctu27_fpr": 0.08578962483356395
+    },
+    "detail": {
+     "threshold": 0.9108831882476807,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.023853211009174313,
+      "recall": 0.8839071257005604,
+      "mean_tool_recall_known": 0.7145524567565673,
+      "mean_tool_recall_held_out": 0.36734693877551017,
+      "fpr_interval_95_wilson": [
+       0.017497650467406003,
+       0.03244103793298608
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.0015392193079669992,
+      "recall": 0.8770719348839716,
+      "mean_tool_recall_known": 0.9450469284479635,
+      "mean_tool_recall_held_out": 0.3132229581406577,
+      "fpr_interval_95_wilson": [
+       0.0010428354553516262,
+       0.0022713418784960707
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0012313754463735994,
+      "recall": 0.967684553809665,
+      "mean_tool_recall_known": 0.9826086956521739,
+      "mean_tool_recall_held_out": 0.6774558282260139,
+      "fpr_interval_95_wilson": [
+       0.0007972931015046386,
+       0.0019013420987794758
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 1.0,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 1.0,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.8158,
+       "nmap_ack": 0.965,
+       "nmap_slow": 0.887,
+       "nmap_syn": 0.9913,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.0,
+       "py_slow_read": 0.6512,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9877
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.03858695652173913,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.03282968149063216,
+       0.04530657713677462
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.08578962483356395,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.08302633749334891,
+       0.08863599031391149
+      ]
+     }
+    }
+   },
+   "1": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9441475622384209,
+     "new_tool_recall_mixed": 0.362440614698874,
+     "known_tool_recall_normal": 0.9829316897115108,
+     "new_tool_recall_normal": 0.5583444174617537,
+     "fpr_normal": 0.0012929442186922792,
+     "fpr_mixed": 0.001600788080285679,
+     "fpr_cold": 0.023853211009174313,
+     "ctu27_fpr": 0.5858287862569511
+    },
+    "detail": {
+     "threshold": 0.9396654963493347,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.023853211009174313,
+      "recall": 0.8777688817720843,
+      "mean_tool_recall_known": 0.8248666287645735,
+      "mean_tool_recall_held_out": 0.30541673267754527,
+      "fpr_interval_95_wilson": [
+       0.017497650467406003,
+       0.03244103793298608
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.001600788080285679,
+      "recall": 0.7976713473304046,
+      "mean_tool_recall_known": 0.9441475622384209,
+      "mean_tool_recall_held_out": 0.362440614698874,
+      "fpr_interval_95_wilson": [
+       0.001092690147959203,
+       0.0023445956126012103
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0012929442186922792,
+      "recall": 0.7868635959356386,
+      "mean_tool_recall_known": 0.9829316897115108,
+      "mean_tool_recall_held_out": 0.5583444174617537,
+      "fpr_interval_95_wilson": [
+       0.0008458498458511705,
+       0.0019758937811456606
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9998,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 1.0,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.2237,
+       "nmap_ack": 0.9897,
+       "nmap_slow": 0.887,
+       "nmap_syn": 0.9938,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.0,
+       "py_slow_read": 0.7484,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.5049
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.22065217391304348,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.20754893548088824,
+       0.23433803381768312
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.5858287862569511,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.58088737481363,
+       0.5907529830278268
+      ]
+     }
+    }
+   },
+   "2": {
+    "headline": {
+     "known_tool_recall_mixed": 0.960701007774784,
+     "new_tool_recall_mixed": 0.49504655586452506,
+     "known_tool_recall_normal": 0.9879893649555215,
+     "new_tool_recall_normal": 0.6744784414722975,
+     "fpr_normal": 0.001416081763329639,
+     "fpr_mixed": 0.002154907031153799,
+     "fpr_cold": 0.025688073394495414,
+     "ctu27_fpr": 0.29002950160561836
+    },
+    "detail": {
+     "threshold": 0.9275525212287903,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.025688073394495414,
+      "recall": 0.9161996263677609,
+      "mean_tool_recall_known": 0.7722879884113052,
+      "mean_tool_recall_held_out": 0.4482738755346881,
+      "fpr_interval_95_wilson": [
+       0.019060097081716684,
+       0.034539713906727845
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.002154907031153799,
+      "recall": 0.8797132307360591,
+      "mean_tool_recall_known": 0.960701007774784,
+      "mean_tool_recall_held_out": 0.49504655586452506,
+      "fpr_interval_95_wilson": [
+       0.00154991058853288,
+       0.002995351012441981
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.001416081763329639,
+      "recall": 0.933644179715926,
+      "mean_tool_recall_known": 0.9879893649555215,
+      "mean_tool_recall_held_out": 0.6744784414722975,
+      "fpr_interval_95_wilson": [
+       0.0009438260225804612,
+       0.0021241344578418024
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9998,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 1.0,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.75,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9217,
+       "nmap_syn": 0.9944,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.0,
+       "py_slow_read": 0.7548,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.8911
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.035597826086956524,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.03007917118019657,
+       0.042085060854101526
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.29002950160561836,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.28550629190820714,
+       0.29459482506824425
+      ]
+     }
+    }
+   }
+  },
+  "local_only/site-B": {
+   "0": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9376748822532351,
+     "new_tool_recall_mixed": 0.4203897392183339,
+     "known_tool_recall_normal": 0.9868562282231699,
+     "new_tool_recall_normal": 0.5623676283555402,
+     "fpr_normal": 0.0028937322989779583,
+     "fpr_mixed": 0.0040019702007141975,
+     "fpr_cold": 0.012844036697247707,
+     "ctu27_fpr": 5.221523118293606e-05
+    },
+    "detail": {
+     "threshold": 0.9414762258529663,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.012844036697247707,
+      "recall": 0.2401921537229784,
+      "mean_tool_recall_known": 0.470370168456632,
+      "mean_tool_recall_held_out": 0.16971756945544625,
+      "fpr_interval_95_wilson": [
+       0.008415970887550254,
+       0.019555981984527196
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.0040019702007141975,
+      "recall": 0.9284963480042046,
+      "mean_tool_recall_known": 0.9376748822532351,
+      "mean_tool_recall_held_out": 0.4203897392183339,
+      "fpr_interval_95_wilson": [
+       0.0031413504588338184,
+       0.005097163943522535
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0028937322989779583,
+      "recall": 0.9588442983047193,
+      "mean_tool_recall_known": 0.9868562282231699,
+      "mean_tool_recall_held_out": 0.5623676283555402,
+      "fpr_interval_95_wilson": [
+       0.002176949943824532,
+       0.003845612777702926
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9942,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 0.9977,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.6184,
+       "nmap_ack": 0.8837,
+       "nmap_slow": 0.9217,
+       "nmap_syn": 0.9944,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.0,
+       "py_slow_read": 0.0,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9968
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.0019021739130434783,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0009217137460617827,
+       0.003921491238647657
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 5.221523118293606e-05,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       1.4319116800897523e-05,
+       0.0001903858307351583
+      ]
+     }
+    }
+   },
+   "1": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9541618770204943,
+     "new_tool_recall_mixed": 0.4685224701686214,
+     "known_tool_recall_normal": 0.986875703893806,
+     "new_tool_recall_normal": 0.6069134728750294,
+     "fpr_normal": 0.001847063169560399,
+     "fpr_mixed": 0.003263144932890038,
+     "fpr_cold": 0.014678899082568808,
+     "ctu27_fpr": 5.221523118293606e-05
+    },
+    "detail": {
+     "threshold": 0.9295189380645752,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.014678899082568808,
+      "recall": 0.26287696824125967,
+      "mean_tool_recall_known": 0.47715749877337404,
+      "mean_tool_recall_held_out": 0.1943600305330318,
+      "fpr_interval_95_wilson": [
+       0.009883758468131432,
+       0.021749316991998464
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.003263144932890038,
+      "recall": 0.9377408834865105,
+      "mean_tool_recall_known": 0.9541618770204943,
+      "mean_tool_recall_held_out": 0.4685224701686214,
+      "fpr_interval_95_wilson": [
+       0.0024957878279900183,
+       0.004265425453813738
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.001847063169560399,
+      "recall": 0.9621863461175646,
+      "mean_tool_recall_known": 0.986875703893806,
+      "mean_tool_recall_held_out": 0.6069134728750294,
+      "fpr_interval_95_wilson": [
+       0.001294159979356471,
+       0.002635559488054808
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9962,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 0.9958,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.9079,
+       "nmap_ack": 0.9486,
+       "nmap_slow": 0.9217,
+       "nmap_syn": 0.9944,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.0,
+       "py_slow_read": 0.0,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9989
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.004076086956521739,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.002471745960323756,
+       0.006714751092101083
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 5.221523118293606e-05,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       1.4319116800897523e-05,
+       0.0001903858307351583
+      ]
+     }
+    }
+   },
+   "2": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9502733165353966,
+     "new_tool_recall_mixed": 0.5406840577377154,
+     "known_tool_recall_normal": 0.9870335499536838,
+     "new_tool_recall_normal": 0.6978128229991075,
+     "fpr_normal": 0.005418051964043837,
+     "fpr_mixed": 0.007018840044329516,
+     "fpr_cold": 0.024464831804281346,
+     "ctu27_fpr": 7.83228467744041e-05
+    },
+    "detail": {
+     "threshold": 0.8995363116264343,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.024464831804281346,
+      "recall": 0.1603949826527889,
+      "mean_tool_recall_known": 0.4135077885633448,
+      "mean_tool_recall_held_out": 0.2653061224489796,
+      "fpr_interval_95_wilson": [
+       0.01801729402615469,
+       0.03314176857025489
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.007018840044329516,
+      "recall": 0.9447214510955987,
+      "mean_tool_recall_known": 0.9502733165353966,
+      "mean_tool_recall_held_out": 0.5406840577377154,
+      "fpr_interval_95_wilson": [
+       0.005846359044550806,
+       0.008424468266728654
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.005418051964043837,
+      "recall": 0.9759049133493248,
+      "mean_tool_recall_known": 0.9870335499536838,
+      "mean_tool_recall_held_out": 0.6978128229991075,
+      "fpr_interval_95_wilson": [
+       0.0044001363004294814,
+       0.006669871916319352
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9977,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 0.9972,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.9868,
+       "nmap_ack": 0.9486,
+       "nmap_slow": 0.9217,
+       "nmap_syn": 0.9944,
+       "nmap_udp": 0.9982,
+       "nmap_xmas": 0.6463,
+       "py_slow_read": 0.0021,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9987
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.0010869565217391304,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0004227679765232402,
+       0.0027917024827929255
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 7.83228467744041e-05,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       2.6636703313815383e-05,
+       0.00023027823900291167
+      ]
+     }
+    }
+   }
+  },
+  "local_only/site-C": {
+   "0": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9830055032460329,
+     "new_tool_recall_mixed": 0.636050351394094,
+     "known_tool_recall_normal": 0.9942888778322609,
+     "new_tool_recall_normal": 0.6479738241881299,
+     "fpr_normal": 0.0011082379017362395,
+     "fpr_mixed": 0.002093338258835119,
+     "fpr_cold": 0.00672782874617737,
+     "ctu27_fpr": 0.3010208077696264
+    },
+    "detail": {
+     "threshold": 0.8947609066963196,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.00672782874617737,
+      "recall": 0.8892447291166267,
+      "mean_tool_recall_known": 0.679807789658959,
+      "mean_tool_recall_held_out": 0.7248416608022519,
+      "fpr_interval_95_wilson": [
+       0.003760812893358388,
+       0.012007398018544264
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.002093338258835119,
+      "recall": 0.9947982642912973,
+      "mean_tool_recall_known": 0.9830055032460329,
+      "mean_tool_recall_held_out": 0.636050351394094,
+      "fpr_interval_95_wilson": [
+       0.0014984540919958124,
+       0.002923699082266332
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0011082379017362395,
+      "recall": 0.9961728162143223,
+      "mean_tool_recall_known": 0.9942888778322609,
+      "mean_tool_recall_held_out": 0.6479738241881299,
+      "fpr_interval_95_wilson": [
+       0.0007011490659683828,
+       0.0017512692808902993
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9997,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 0.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 1.0,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.2237,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9652,
+       "nmap_syn": 0.9969,
+       "nmap_udp": 0.9982,
+       "nmap_xmas": 0.9601,
+       "py_slow_read": 1.0,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 1.0
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.41956521739130437,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.40371277583091464,
+       0.43558541766361564
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.3010208077696264,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.29644717081808847,
+       0.30563435396102556
+      ]
+     }
+    }
+   },
+   "1": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9789829140442461,
+     "new_tool_recall_mixed": 0.6361345852473057,
+     "known_tool_recall_normal": 0.9979925602342609,
+     "new_tool_recall_normal": 0.6429679496228289,
+     "fpr_normal": 0.0011082379017362395,
+     "fpr_mixed": 0.002154907031153799,
+     "fpr_cold": 0.012844036697247707,
+     "ctu27_fpr": 0.5131973996814871
+    },
+    "detail": {
+     "threshold": 0.9156695008277893,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.012844036697247707,
+      "recall": 0.8206565252201762,
+      "mean_tool_recall_known": 0.7804985942477084,
+      "mean_tool_recall_held_out": 0.7044334975369458,
+      "fpr_interval_95_wilson": [
+       0.008415970887550254,
+       0.019555981984527196
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.002154907031153799,
+      "recall": 0.9933428563728001,
+      "mean_tool_recall_known": 0.9789829140442461,
+      "mean_tool_recall_held_out": 0.6361345852473057,
+      "fpr_interval_95_wilson": [
+       0.00154991058853288,
+       0.002995351012441981
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0011082379017362395,
+      "recall": 0.9957954882354526,
+      "mean_tool_recall_known": 0.9979925602342609,
+      "mean_tool_recall_held_out": 0.6429679496228289,
+      "fpr_interval_95_wilson": [
+       0.0007011490659683828,
+       0.0017512692808902993
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9989,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 0.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 1.0,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.1842,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9913,
+       "nmap_syn": 0.9975,
+       "nmap_udp": 0.9982,
+       "nmap_xmas": 0.9601,
+       "py_slow_read": 1.0,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9994
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.5720108695652174,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.5559575361893183,
+       0.5879140135537542
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.5131973996814871,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.5081907016216055,
+       0.518201450740024
+      ]
+     }
+    }
+   },
+   "2": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9850470628492838,
+     "new_tool_recall_mixed": 0.6699118141097424,
+     "known_tool_recall_normal": 0.9993465530762716,
+     "new_tool_recall_normal": 0.7078422452407616,
+     "fpr_normal": 0.001847063169560399,
+     "fpr_mixed": 0.0025858884373845584,
+     "fpr_cold": 0.01712538226299694,
+     "ctu27_fpr": 0.5013184345873691
+    },
+    "detail": {
+     "threshold": 0.8850820064544678,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.01712538226299694,
+      "recall": 0.9132639444889245,
+      "mean_tool_recall_known": 0.8505373789923755,
+      "mean_tool_recall_held_out": 0.7248416608022519,
+      "fpr_interval_95_wilson": [
+       0.011874712033656816,
+       0.024639860210542992
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.0025858884373845584,
+      "recall": 0.9933698083712907,
+      "mean_tool_recall_known": 0.9850470628492838,
+      "mean_tool_recall_held_out": 0.6699118141097424,
+      "fpr_interval_95_wilson": [
+       0.0019137444369933415,
+       0.0034932761509705343
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.001847063169560399,
+      "recall": 0.9965231921947012,
+      "mean_tool_recall_known": 0.9993465530762716,
+      "mean_tool_recall_held_out": 0.7078422452407616,
+      "fpr_interval_95_wilson": [
+       0.001294159979356471,
+       0.002635559488054808
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9997,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 0.4,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 1.0,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.3026,
+       "nmap_ack": 1.0,
+       "nmap_slow": 1.0,
+       "nmap_syn": 0.9975,
+       "nmap_udp": 0.9982,
+       "nmap_xmas": 0.9601,
+       "py_slow_read": 1.0,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 1.0
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.38668478260869565,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.37107622636980964,
+       0.40252967460052524
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.5013184345873691,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.49631120089242275,
+       0.5063254038440012
+      ]
+     }
+    }
+   }
+  },
+  "fedavg_secure_agg": {
+   "0": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9682108261571779,
+     "new_tool_recall_mixed": 0.6609337194209602,
+     "known_tool_recall_normal": 0.9933132336334273,
+     "new_tool_recall_normal": 0.7493734300609154,
+     "fpr_normal": 0.001600788080285679,
+     "fpr_mixed": 0.0024627508927471987,
+     "fpr_cold": 0.01651376146788991,
+     "ctu27_fpr": 0.0027151920215126753
+    },
+    "detail": {
+     "threshold": 0.8985186219215393,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.01651376146788991,
+      "recall": 0.8975180144115292,
+      "mean_tool_recall_known": 0.7063106985148091,
+      "mean_tool_recall_held_out": 0.4482738755346881,
+      "fpr_interval_95_wilson": [
+       0.011373740202138494,
+       0.02392045784604384
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.0024627508927471987,
+      "recall": 0.981942161011239,
+      "mean_tool_recall_known": 0.9682108261571779,
+      "mean_tool_recall_held_out": 0.6609337194209602,
+      "fpr_interval_95_wilson": [
+       0.0018091911043920583,
+       0.003351612630146385
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.001600788080285679,
+      "recall": 0.9926421044120421,
+      "mean_tool_recall_known": 0.9933132336334273,
+      "mean_tool_recall_held_out": 0.7493734300609154,
+      "fpr_interval_95_wilson": [
+       0.001092690147959203,
+       0.0023445956126012103
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9998,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 1.0,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.3158,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9565,
+       "nmap_syn": 0.9969,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.9202,
+       "py_slow_read": 0.759,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 1.0
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.00625,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.004168351909161848,
+       0.009361437210978388
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0027151920215126753,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0022415733102105545,
+       0.003288551104953968
+      ]
+     }
+    }
+   },
+   "1": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9678632495692377,
+     "new_tool_recall_mixed": 0.683142005099664,
+     "known_tool_recall_normal": 0.9878554154544832,
+     "new_tool_recall_normal": 0.7621758081984108,
+     "fpr_normal": 0.0007388252678241596,
+     "fpr_mixed": 0.001847063169560399,
+     "fpr_cold": 0.022018348623853212,
+     "ctu27_fpr": 0.0021669320940918466
+    },
+    "detail": {
+     "threshold": 0.924054741859436,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.022018348623853212,
+      "recall": 0.7112356551908193,
+      "mean_tool_recall_known": 0.6241281751558151,
+      "mean_tool_recall_held_out": 0.4035112986620195,
+      "fpr_interval_95_wilson": [
+       0.015946284495433626,
+       0.030331281316906027
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.001847063169560399,
+      "recall": 0.9867665687410722,
+      "mean_tool_recall_known": 0.9678632495692377,
+      "mean_tool_recall_held_out": 0.683142005099664,
+      "fpr_interval_95_wilson": [
+       0.001294159979356471,
+       0.002635559488054808
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0007388252678241596,
+      "recall": 0.9937201843516696,
+      "mean_tool_recall_known": 0.9878554154544832,
+      "mean_tool_recall_held_out": 0.7621758081984108,
+      "fpr_interval_95_wilson": [
+       0.0004226992452930521,
+       0.0012910685412893309
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9998,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 0.9991,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.3158,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9217,
+       "nmap_syn": 0.9944,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.9468,
+       "py_slow_read": 0.8351,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9997
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.005163043478260869,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0033078621000212035,
+       0.008050280986261333
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0021669320940918466,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0017485279776912246,
+       0.0026851865470792014
+      ]
+     }
+    }
+   },
+   "2": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9668479284685112,
+     "new_tool_recall_mixed": 0.6400463531543198,
+     "known_tool_recall_normal": 0.9933132336334273,
+     "new_tool_recall_normal": 0.7619363275026102,
+     "fpr_normal": 0.0013545129910109593,
+     "fpr_mixed": 0.002154907031153799,
+     "fpr_cold": 0.02018348623853211,
+     "ctu27_fpr": 0.0021930397096833146
+    },
+    "detail": {
+     "threshold": 0.8984013199806213,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.02018348623853211,
+      "recall": 0.9186015479049907,
+      "mean_tool_recall_known": 0.7596183051533867,
+      "mean_tool_recall_held_out": 0.4482738755346881,
+      "fpr_interval_95_wilson": [
+       0.014407343934791352,
+       0.02820909928949586
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.002154907031153799,
+      "recall": 0.9747459774142253,
+      "mean_tool_recall_known": 0.9668479284685112,
+      "mean_tool_recall_held_out": 0.6400463531543198,
+      "fpr_interval_95_wilson": [
+       0.00154991058853288,
+       0.002995351012441981
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0013545129910109593,
+      "recall": 0.9938549443441231,
+      "mean_tool_recall_known": 0.9933132336334273,
+      "mean_tool_recall_held_out": 0.7619363275026102,
+      "fpr_interval_95_wilson": [
+       0.0008947004791930059,
+       0.0020501515745165416
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9998,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 1.0,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.2895,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9565,
+       "nmap_syn": 0.9969,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.8737,
+       "py_slow_read": 0.9323,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 1.0
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.005706521739130435,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0037354912102824686,
+       0.008708474892928917
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0021930397096833146,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0017718584035719828,
+       0.002714066115979114
+      ]
+     }
+    }
+   }
+  },
+  "fedavg_plain": {
+   "0": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9682995573018097,
+     "new_tool_recall_mixed": 0.6584656708626409,
+     "known_tool_recall_normal": 0.9933132336334273,
+     "new_tool_recall_normal": 0.7472592651560528,
+     "fpr_normal": 0.001723925624923039,
+     "fpr_mixed": 0.0025858884373845584,
+     "fpr_cold": 0.017737003058103974,
+     "ctu27_fpr": 0.0028457300994700154
+    },
+    "detail": {
+     "threshold": 0.9218239188194275,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.017737003058103974,
+      "recall": 0.8980517747531358,
+      "mean_tool_recall_known": 0.7066339047203682,
+      "mean_tool_recall_held_out": 0.4482738755346881,
+      "fpr_interval_95_wilson": [
+       0.01237765631722031,
+       0.025357290122996982
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.0025858884373845584,
+      "recall": 0.9818074010187855,
+      "mean_tool_recall_known": 0.9682995573018097,
+      "mean_tool_recall_held_out": 0.6584656708626409,
+      "fpr_interval_95_wilson": [
+       0.0019137444369933415,
+       0.0034932761509705343
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.001723925624923039,
+      "recall": 0.9924264884241166,
+      "mean_tool_recall_known": 0.9933132336334273,
+      "mean_tool_recall_held_out": 0.7472592651560528,
+      "fpr_interval_95_wilson": [
+       0.0011930363646230292,
+       0.002490466249362816
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9998,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 1.0,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.3158,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9565,
+       "nmap_syn": 0.9969,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.9202,
+       "py_slow_read": 0.7421,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 1.0
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.00625,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.004168351909161848,
+       0.009361437210978388
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0028457300994700154,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0023598096961821298,
+       0.0034313646928857485
+      ]
+     }
+    }
+   },
+   "1": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9678632495692377,
+     "new_tool_recall_mixed": 0.676790207554839,
+     "known_tool_recall_normal": 0.9878554154544832,
+     "new_tool_recall_normal": 0.7624400788115187,
+     "fpr_normal": 0.0009851003570988794,
+     "fpr_mixed": 0.002093338258835119,
+     "fpr_cold": 0.02507645259938838,
+     "ctu27_fpr": 0.0022191473252747827
+    },
+    "detail": {
+     "threshold": 0.9232838749885559,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.02507645259938838,
+      "recall": 0.7328529490258874,
+      "mean_tool_recall_known": 0.6740421166360216,
+      "mean_tool_recall_held_out": 0.4058300807973154,
+      "fpr_interval_95_wilson": [
+       0.0185381232531071,
+       0.03384131353931995
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.002093338258835119,
+      "recall": 0.9855806808074818,
+      "mean_tool_recall_known": 0.9678632495692377,
+      "mean_tool_recall_held_out": 0.676790207554839,
+      "fpr_interval_95_wilson": [
+       0.0014984540919958124,
+       0.002923699082266332
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0009851003570988794,
+      "recall": 0.9937471363501603,
+      "mean_tool_recall_known": 0.9878554154544832,
+      "mean_tool_recall_held_out": 0.7624400788115187,
+      "fpr_interval_95_wilson": [
+       0.0006064741098211103,
+       0.0015997273836121386
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9998,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 0.9991,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.3158,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9217,
+       "nmap_syn": 0.9944,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.9468,
+       "py_slow_read": 0.8372,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9997
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.005163043478260869,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0033078621000212035,
+       0.008050280986261333
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0022191473252747827,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0017952052191616886,
+       0.0027429292951700796
+      ]
+     }
+    }
+   },
+   "2": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9668638937281063,
+     "new_tool_recall_mixed": 0.6509184957468115,
+     "known_tool_recall_normal": 0.9933291988930224,
+     "new_tool_recall_normal": 0.7636583035720628,
+     "fpr_normal": 0.0013545129910109593,
+     "fpr_mixed": 0.002154907031153799,
+     "fpr_cold": 0.022018348623853212,
+     "ctu27_fpr": 0.0021669320940918466
+    },
+    "detail": {
+     "threshold": 0.8970019221305847,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.022018348623853212,
+      "recall": 0.9207365892714171,
+      "mean_tool_recall_known": 0.7609111299756233,
+      "mean_tool_recall_held_out": 0.4482738755346881,
+      "fpr_interval_95_wilson": [
+       0.015946284495433626,
+       0.030331281316906027
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.002154907031153799,
+      "recall": 0.9757701533568715,
+      "mean_tool_recall_known": 0.9668638937281063,
+      "mean_tool_recall_held_out": 0.6509184957468115,
+      "fpr_interval_95_wilson": [
+       0.00154991058853288,
+       0.002995351012441981
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0013545129910109593,
+      "recall": 0.9940975123305393,
+      "mean_tool_recall_known": 0.9933291988930224,
+      "mean_tool_recall_held_out": 0.7636583035720628,
+      "fpr_interval_95_wilson": [
+       0.0008947004791930059,
+       0.0020501515745165416
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9999,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 1.0,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.2895,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9565,
+       "nmap_syn": 0.9969,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.879,
+       "py_slow_read": 0.9408,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 1.0
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.005978260869565218,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.003951310832745844,
+       0.009035566778929967
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0021669320940918466,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0017485279776912246,
+       0.0026851865470792014
+      ]
+     }
+    }
+   }
+  },
+  "robust_clean": {
+   "0": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9630484545089404,
+     "new_tool_recall_mixed": 0.6470955434625394,
+     "known_tool_recall_normal": 0.9879893649555215,
+     "new_tool_recall_normal": 0.7522037964411952,
+     "fpr_normal": 0.0009851003570988794,
+     "fpr_mixed": 0.0016623568526043591,
+     "fpr_cold": 0.015902140672782873,
+     "ctu27_fpr": 0.002480223481189463
+    },
+    "detail": {
+     "threshold": 0.899116575717926,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.015902140672782873,
+      "recall": 0.8969842540699227,
+      "mean_tool_recall_known": 0.70598749230925,
+      "mean_tool_recall_held_out": 0.4482738755346881,
+      "fpr_interval_95_wilson": [
+       0.01087484569984515,
+       0.0231989781523197
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.0016623568526043591,
+      "recall": 0.9800016171199094,
+      "mean_tool_recall_known": 0.9630484545089404,
+      "mean_tool_recall_held_out": 0.6470955434625394,
+      "fpr_interval_95_wilson": [
+       0.0011427609431536125,
+       0.0024176332441195173
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0009851003570988794,
+      "recall": 0.9926151524135515,
+      "mean_tool_recall_known": 0.9879893649555215,
+      "mean_tool_recall_held_out": 0.7522037964411952,
+      "fpr_interval_95_wilson": [
+       0.0006064741098211103,
+       0.0015997273836121386
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9998,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 1.0,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.3158,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9217,
+       "nmap_syn": 0.9944,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.9069,
+       "py_slow_read": 0.7949,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 1.0
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.005706521739130435,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0037354912102824686,
+       0.008708474892928917
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.002480223481189463,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0020295160024621033,
+       0.003030718459676378
+      ]
+     }
+    }
+   },
+   "1": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9680726423776915,
+     "new_tool_recall_mixed": 0.6944963981212957,
+     "known_tool_recall_normal": 0.9878554154544832,
+     "new_tool_recall_normal": 0.7673359841558813,
+     "fpr_normal": 0.0008619628124615195,
+     "fpr_mixed": 0.002031769486516439,
+     "fpr_cold": 0.022629969418960245,
+     "ctu27_fpr": 0.0021669320940918466
+    },
+    "detail": {
+     "threshold": 0.9193741679191589,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.022629969418960245,
+      "recall": 0.7053642914331465,
+      "mean_tool_recall_known": 0.6620834870303333,
+      "mean_tool_recall_held_out": 0.402906398974551,
+      "fpr_interval_95_wilson": [
+       0.01646209772236633,
+       0.0310358422859908
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.002031769486516439,
+      "recall": 0.9841522248874754,
+      "mean_tool_recall_known": 0.9680726423776915,
+      "mean_tool_recall_held_out": 0.6944963981212957,
+      "fpr_interval_95_wilson": [
+       0.0014471440255555863,
+       0.0028519007219938415
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0008619628124615195,
+      "recall": 0.9937740883486511,
+      "mean_tool_recall_known": 0.9878554154544832,
+      "mean_tool_recall_held_out": 0.7673359841558813,
+      "fpr_interval_95_wilson": [
+       0.0005135368053215317,
+       0.0014464478346862839
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9998,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 0.9991,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.3553,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9217,
+       "nmap_syn": 0.9944,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.9402,
+       "py_slow_read": 0.8436,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9997
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.004891304347826087,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.003096252614518937,
+       0.007718978963299178
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0021669320940918466,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0017485279776912246,
+       0.0026851865470792014
+      ]
+     }
+    }
+   },
+   "2": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9667272668046892,
+     "new_tool_recall_mixed": 0.6398255111106113,
+     "known_tool_recall_normal": 0.9933132336334273,
+     "new_tool_recall_normal": 0.7616895540899502,
+     "fpr_normal": 0.0009235315847801995,
+     "fpr_mixed": 0.001723925624923039,
+     "fpr_cold": 0.017737003058103974,
+     "ctu27_fpr": 0.0021930397096833146
+    },
+    "detail": {
+     "threshold": 0.8997911810874939,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.017737003058103974,
+      "recall": 0.8983186549239391,
+      "mean_tool_recall_known": 0.7067955078231478,
+      "mean_tool_recall_held_out": 0.4482738755346881,
+      "fpr_interval_95_wilson": [
+       0.01237765631722031,
+       0.025357290122996982
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.001723925624923039,
+      "recall": 0.9752041613885669,
+      "mean_tool_recall_known": 0.9667272668046892,
+      "mean_tool_recall_held_out": 0.6398255111106113,
+      "fpr_interval_95_wilson": [
+       0.0011930363646230292,
+       0.002490466249362816
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0009235315847801995,
+      "recall": 0.9940705603320487,
+      "mean_tool_recall_known": 0.9933132336334273,
+      "mean_tool_recall_held_out": 0.7616895540899502,
+      "fpr_interval_95_wilson": [
+       0.0005597682877001413,
+       0.001523324779020391
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9998,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 1.0,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.2763,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9565,
+       "nmap_syn": 0.9969,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.887,
+       "py_slow_read": 0.9302,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 1.0
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.005163043478260869,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0033078621000212035,
+       0.008050280986261333
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0021930397096833146,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0017718584035719828,
+       0.002714066115979114
+      ]
+     }
+    }
+   }
+  },
+  "poisoned/fedavg": {
+   "0": {
+    "headline": {
+     "known_tool_recall_mixed": 0.2376766406618777,
+     "new_tool_recall_mixed": 0.0,
+     "known_tool_recall_normal": 0.3554215160094226,
+     "new_tool_recall_normal": 0.2718533317134289,
+     "fpr_normal": 0.0009851003570988794,
+     "fpr_mixed": 0.0009851003570988794,
+     "fpr_cold": 0.004281345565749235,
+     "ctu27_fpr": 0.00020886092473174425
+    },
+    "detail": {
+     "threshold": 0.7512266039848328,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.004281345565749235,
+      "recall": 0.0,
+      "mean_tool_recall_known": 0.0,
+      "mean_tool_recall_held_out": 0.0,
+      "fpr_interval_95_wilson": [
+       0.0020753927914027143,
+       0.00881132133643002
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.0009851003570988794,
+      "recall": 0.1924911732204943,
+      "mean_tool_recall_known": 0.2376766406618777,
+      "mean_tool_recall_held_out": 0.0,
+      "fpr_interval_95_wilson": [
+       0.0006064741098211103,
+       0.0015997273836121386
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0009851003570988794,
+      "recall": 0.3026709430504272,
+      "mean_tool_recall_known": 0.3554215160094226,
+      "mean_tool_recall_held_out": 0.2718533317134289,
+      "fpr_interval_95_wilson": [
+       0.0006064741098211103,
+       0.0015997273836121386
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9809,
+       "dns_tunnel_b32": 0.8673,
+       "dns_tunnel_txt": 0.0,
+       "hping_syn_flood": 0.0,
+       "hping_udp_flood": 0.0,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.0,
+       "nmap_ack": 0.856,
+       "nmap_slow": 0.0,
+       "nmap_syn": 0.0099,
+       "nmap_udp": 0.6298,
+       "nmap_xmas": 0.6782,
+       "py_slow_read": 0.0,
+       "py_udp_scan": 0.6227,
+       "py_udp_spray": 0.018
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.004347826086956522,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0026780472015015297,
+       0.007051361359387734
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.00020886092473174425,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.00010583742081468121,
+       0.000412127495405402
+      ]
+     }
+    }
+   },
+   "1": {
+    "headline": {
+     "known_tool_recall_mixed": 0.5021817818905414,
+     "new_tool_recall_mixed": 0.5513619277221815,
+     "known_tool_recall_normal": 0.6390498362691471,
+     "new_tool_recall_normal": 0.6234105033519992,
+     "fpr_normal": 6.156877231867996e-05,
+     "fpr_mixed": 0.00030784386159339984,
+     "fpr_cold": 0.003669724770642202,
+     "ctu27_fpr": 0.003263451948933504
+    },
+    "detail": {
+     "threshold": 0.6630404591560364,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.003669724770642202,
+      "recall": 0.6693354683746997,
+      "mean_tool_recall_known": 0.5369297947885544,
+      "mean_tool_recall_held_out": 0.662911454704287,
+      "fpr_interval_95_wilson": [
+       0.0016828970143020344,
+       0.007983442917513218
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.00030784386159339984,
+      "recall": 0.5145136511872356,
+      "mean_tool_recall_known": 0.5021817818905414,
+      "mean_tool_recall_held_out": 0.5513619277221815,
+      "fpr_interval_95_wilson": [
+       0.00013149749841522874,
+       0.0007205113011781391
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 6.156877231867996e-05,
+      "recall": 0.6642859067999892,
+      "mean_tool_recall_known": 0.6390498362691471,
+      "mean_tool_recall_held_out": 0.6234105033519992,
+      "fpr_interval_95_wilson": [
+       1.0868203243231278e-05,
+       0.00034870688949927085
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.0058,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 0.9994,
+       "hping_udp_flood": 0.5954,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.0921,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.0,
+       "nmap_syn": 0.8745,
+       "nmap_udp": 0.9982,
+       "nmap_xmas": 0.9601,
+       "py_slow_read": 0.0,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9351
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.06195652173913044,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.05461489832530084,
+       0.07021175003004647
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.003263451948933504,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0027399534084935483,
+       0.00388658089706507
+      ]
+     }
+    }
+   },
+   "2": {
+    "headline": {
+     "known_tool_recall_mixed": 0.6718767530068712,
+     "new_tool_recall_mixed": 0.38957589880916377,
+     "known_tool_recall_normal": 0.7105446237269639,
+     "new_tool_recall_normal": 0.5757308540752442,
+     "fpr_normal": 0.0030784386159339984,
+     "fpr_mixed": 0.004556089151582317,
+     "fpr_cold": 0.0,
+     "ctu27_fpr": 0.0019058559381771663
+    },
+    "detail": {
+     "threshold": 0.983401358127594,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.0,
+      "recall": 0.4843875100080064,
+      "mean_tool_recall_known": 0.5062772439375627,
+      "mean_tool_recall_held_out": 0.3854219175320092,
+      "fpr_interval_95_wilson": [
+       0.0,
+       0.002344094755710375
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.004556089151582317,
+      "recall": 0.3360105651834083,
+      "mean_tool_recall_known": 0.6718767530068712,
+      "mean_tool_recall_held_out": 0.38957589880916377,
+      "fpr_interval_95_wilson": [
+       0.0036310454427114875,
+       0.005715444800059315
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0030784386159339984,
+      "recall": 0.5081799315419239,
+      "mean_tool_recall_known": 0.7105446237269639,
+      "mean_tool_recall_held_out": 0.5757308540752442,
+      "fpr_interval_95_wilson": [
+       0.0023359936022768653,
+       0.0040558943993887426
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.0352,
+       "dns_tunnel_b32": 0.9905,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 0.9901,
+       "hping_udp_flood": 0.0012,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.0,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9652,
+       "nmap_syn": 0.9969,
+       "nmap_udp": 0.9947,
+       "nmap_xmas": 0.9402,
+       "py_slow_read": 0.0,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.6657
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.002717391304347826,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0014767127542270897,
+       0.004995226755875624
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0019058559381771663,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.001516194326515991,
+       0.002395420250447723
+      ]
+     }
+    }
+   }
+  },
+  "poisoned/robust": {
+   "0": {
+    "headline": {
+     "known_tool_recall_mixed": 0.961585094694495,
+     "new_tool_recall_mixed": 0.6383517301496294,
+     "known_tool_recall_normal": 0.9879893649555215,
+     "new_tool_recall_normal": 0.754653195099256,
+     "fpr_normal": 0.0009851003570988794,
+     "fpr_mixed": 0.001847063169560399,
+     "fpr_cold": 0.018960244648318043,
+     "ctu27_fpr": 0.002480223481189463
+    },
+    "detail": {
+     "threshold": 0.9487801790237427,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.018960244648318043,
+      "recall": 0.8897784894582332,
+      "mean_tool_recall_known": 0.7016242085342014,
+      "mean_tool_recall_held_out": 0.4482738755346881,
+      "fpr_interval_95_wilson": [
+       0.013389085040187999,
+       0.02678660979206425
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.001847063169560399,
+      "recall": 0.978654017195375,
+      "mean_tool_recall_known": 0.961585094694495,
+      "mean_tool_recall_held_out": 0.6383517301496294,
+      "fpr_interval_95_wilson": [
+       0.001294159979356471,
+       0.002635559488054808
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0009851003570988794,
+      "recall": 0.9925073444195888,
+      "mean_tool_recall_known": 0.9879893649555215,
+      "mean_tool_recall_held_out": 0.754653195099256,
+      "fpr_interval_95_wilson": [
+       0.0006064741098211103,
+       0.0015997273836121386
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9998,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 1.0,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.3421,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9217,
+       "nmap_syn": 0.9944,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.9003,
+       "py_slow_read": 0.7949,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9999
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.005706521739130435,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0037354912102824686,
+       0.008708474892928917
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.002480223481189463,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0020295160024621033,
+       0.003030718459676378
+      ]
+     }
+    }
+   },
+   "1": {
+    "headline": {
+     "known_tool_recall_mixed": 0.968039155002432,
+     "new_tool_recall_mixed": 0.7315366206132667,
+     "known_tool_recall_normal": 0.9931240403630169,
+     "new_tool_recall_normal": 0.7803429946076694,
+     "fpr_normal": 0.0012929442186922792,
+     "fpr_mixed": 0.002524319665065879,
+     "fpr_cold": 0.026299694189602447,
+     "ctu27_fpr": 0.0022452549408662507
+    },
+    "detail": {
+     "threshold": 0.9097368121147156,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.026299694189602447,
+      "recall": 0.8382706164931946,
+      "mean_tool_recall_known": 0.7179051163813742,
+      "mean_tool_recall_held_out": 0.4331513833479757,
+      "fpr_interval_95_wilson": [
+       0.01958317681118219,
+       0.03523700837327982
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.002524319665065879,
+      "recall": 0.9893809125946689,
+      "mean_tool_recall_known": 0.968039155002432,
+      "mean_tool_recall_held_out": 0.7315366206132667,
+      "fpr_interval_95_wilson": [
+       0.0018614120581728249,
+       0.003422500103078335
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0012929442186922792,
+      "recall": 0.9948791202867693,
+      "mean_tool_recall_known": 0.9931240403630169,
+      "mean_tool_recall_held_out": 0.7803429946076694,
+      "fpr_interval_95_wilson": [
+       0.0008458498458511705,
+       0.0019758937811456606
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9998,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 0.9993,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.4079,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9565,
+       "nmap_syn": 0.9963,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.9535,
+       "py_slow_read": 0.8816,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9998
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.005706521739130435,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0037354912102824686,
+       0.008708474892928917
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0022452549408662507,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0018185681399109082,
+       0.0027717763692015323
+      ]
+     }
+    }
+   },
+   "2": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9694211316628324,
+     "new_tool_recall_mixed": 0.6543695503434038,
+     "known_tool_recall_normal": 0.9933132336334273,
+     "new_tool_recall_normal": 0.788607184372699,
+     "fpr_normal": 0.001416081763329639,
+     "fpr_mixed": 0.0025858884373845584,
+     "fpr_cold": 0.02507645259938838,
+     "ctu27_fpr": 0.0022713625564577187
+    },
+    "detail": {
+     "threshold": 0.8944359421730042,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.02507645259938838,
+      "recall": 0.8980517747531358,
+      "mean_tool_recall_known": 0.7066339047203682,
+      "mean_tool_recall_held_out": 0.4482738755346881,
+      "fpr_interval_95_wilson": [
+       0.0185381232531071,
+       0.03384131353931995
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.0025858884373845584,
+      "recall": 0.9768751852949896,
+      "mean_tool_recall_known": 0.9694211316628324,
+      "mean_tool_recall_held_out": 0.6543695503434038,
+      "fpr_interval_95_wilson": [
+       0.0019137444369933415,
+       0.0034932761509705343
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.001416081763329639,
+      "recall": 0.9950947362746948,
+      "mean_tool_recall_known": 0.9933132336334273,
+      "mean_tool_recall_held_out": 0.788607184372699,
+      "fpr_interval_95_wilson": [
+       0.0009438260225804612,
+       0.0021241344578418024
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9998,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 1.0,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.4605,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9565,
+       "nmap_syn": 0.9969,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.9202,
+       "py_slow_read": 0.9281,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 1.0
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.005978260869565218,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.003951310832745844,
+       0.009035566778929967
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0022713625564577187,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0018419468894240816,
+       0.00280060761446903
+      ]
+     }
+    }
+   }
+  },
+  "poisoned/median": {
+   "0": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9266090584499842,
+     "new_tool_recall_mixed": 0.6886676554981637,
+     "known_tool_recall_normal": 0.9716393723809829,
+     "new_tool_recall_normal": 0.8549491422821496,
+     "fpr_normal": 0.001908631941879079,
+     "fpr_mixed": 0.002031769486516439,
+     "fpr_cold": 0.01712538226299694,
+     "ctu27_fpr": 0.0013575960107563376
+    },
+    "detail": {
+     "threshold": 0.9280630946159363,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.01712538226299694,
+      "recall": 0.392580731251668,
+      "mean_tool_recall_known": 0.5498816340598224,
+      "mean_tool_recall_held_out": 0.42968041133178747,
+      "fpr_interval_95_wilson": [
+       0.011874712033656816,
+       0.024639860210542992
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.002031769486516439,
+      "recall": 0.9734253294881815,
+      "mean_tool_recall_known": 0.9266090584499842,
+      "mean_tool_recall_held_out": 0.6886676554981637,
+      "fpr_interval_95_wilson": [
+       0.0014471440255555863,
+       0.0028519007219938415
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.001908631941879079,
+      "recall": 0.9946365523003531,
+      "mean_tool_recall_known": 0.9716393723809829,
+      "mean_tool_recall_held_out": 0.8549491422821496,
+      "fpr_interval_95_wilson": [
+       0.0013449896930156323,
+       0.002707838201108363
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9998,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 0.9986,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.9868,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.8174,
+       "nmap_syn": 0.9857,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.9003,
+       "py_slow_read": 0.9535,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.999
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.004347826086956522,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0026780472015015297,
+       0.007051361359387734
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0013575960107563376,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.001035497169592176,
+       0.0017797075169774415
+      ]
+     }
+    }
+   },
+   "1": {
+    "headline": {
+     "known_tool_recall_mixed": 0.8756097904460207,
+     "new_tool_recall_mixed": 0.7172510617433391,
+     "known_tool_recall_normal": 0.9557176854159749,
+     "new_tool_recall_normal": 0.7724470258206569,
+     "fpr_normal": 0.0003694126339120798,
+     "fpr_mixed": 0.0003694126339120798,
+     "fpr_cold": 0.014067278287461774,
+     "ctu27_fpr": 0.0004177218494634885
+    },
+    "detail": {
+     "threshold": 0.9614256024360657,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.014067278287461774,
+      "recall": 0.43181211635975447,
+      "mean_tool_recall_known": 0.5613554543571722,
+      "mean_tool_recall_held_out": 0.4403371744629032,
+      "fpr_interval_95_wilson": [
+       0.009391830007141368,
+       0.02102087125697104
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.0003694126339120798,
+      "recall": 0.9790313451742446,
+      "mean_tool_recall_known": 0.8756097904460207,
+      "mean_tool_recall_held_out": 0.7172510617433391,
+      "fpr_interval_95_wilson": [
+       0.0001693134611812213,
+       0.000805803765124863
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0003694126339120798,
+      "recall": 0.9888418726248551,
+      "mean_tool_recall_known": 0.9557176854159749,
+      "mean_tool_recall_held_out": 0.7724470258206569,
+      "fpr_interval_95_wilson": [
+       0.0001693134611812213,
+       0.000805803765124863
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9998,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 0.9803,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.3158,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.7304,
+       "nmap_syn": 0.9795,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.9601,
+       "py_slow_read": 0.9112,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9925
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.003260869565217391,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.001866353638511847,
+       0.005691408888519716
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0004177218494634885,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0002571478347380741,
+       0.000678497039727379
+      ]
+     }
+    }
+   },
+   "2": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9545952363824056,
+     "new_tool_recall_mixed": 0.7556127420747669,
+     "known_tool_recall_normal": 0.9876544912029261,
+     "new_tool_recall_normal": 0.7951620319172572,
+     "fpr_normal": 0.001847063169560399,
+     "fpr_mixed": 0.0024011821204285187,
+     "fpr_cold": 0.015902140672782873,
+     "ctu27_fpr": 0.004177218494634885
+    },
+    "detail": {
+     "threshold": 0.8934116363525391,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.015902140672782873,
+      "recall": 0.6122231118227915,
+      "mean_tool_recall_known": 0.6199264944835462,
+      "mean_tool_recall_held_out": 0.36872956663258105,
+      "fpr_interval_95_wilson": [
+       0.01087484569984515,
+       0.0231989781523197
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.0024011821204285187,
+      "recall": 0.9882758806565507,
+      "mean_tool_recall_known": 0.9545952363824056,
+      "mean_tool_recall_held_out": 0.7556127420747669,
+      "fpr_interval_95_wilson": [
+       0.0017570856712453907,
+       0.003280609636580336
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.001847063169560399,
+      "recall": 0.9938010403471418,
+      "mean_tool_recall_known": 0.9876544912029261,
+      "mean_tool_recall_held_out": 0.7951620319172572,
+      "fpr_interval_95_wilson": [
+       0.001294159979356471,
+       0.002635559488054808
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9998,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 0.9977,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.4737,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9217,
+       "nmap_syn": 0.9944,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.9468,
+       "py_slow_read": 0.945,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9958
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.005706521739130435,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0037354912102824686,
+       0.008708474892928917
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.004177218494634885,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0035791498674693275,
+       0.004874734255412785
+      ]
+     }
+    }
+   }
+  },
+  "poisoned/trimmed_mean": {
+   "0": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9235180156569346,
+     "new_tool_recall_mixed": 0.6952862454543542,
+     "known_tool_recall_normal": 0.974261879498047,
+     "new_tool_recall_normal": 0.7507264283519502,
+     "fpr_normal": 0.0003694126339120798,
+     "fpr_mixed": 0.0006156877231867997,
+     "fpr_cold": 0.01529051987767584,
+     "ctu27_fpr": 0.0019058559381771663
+    },
+    "detail": {
+     "threshold": 0.9511890411376953,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.01529051987767584,
+      "recall": 0.3920469709100614,
+      "mean_tool_recall_known": 0.5482628639963864,
+      "mean_tool_recall_held_out": 0.3100542969481371,
+      "fpr_interval_95_wilson": [
+       0.010378143192917137,
+       0.022475306463230236
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.0006156877231867997,
+      "recall": 0.9809449370670835,
+      "mean_tool_recall_known": 0.9235180156569346,
+      "mean_tool_recall_held_out": 0.6952862454543542,
+      "fpr_interval_95_wilson": [
+       0.0003344701941199813,
+       0.0011330807390369688
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0003694126339120798,
+      "recall": 0.9898390965690106,
+      "mean_tool_recall_known": 0.974261879498047,
+      "mean_tool_recall_held_out": 0.7507264283519502,
+      "fpr_interval_95_wilson": [
+       0.0001693134611812213,
+       0.000805803765124863
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9997,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 0.9972,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.3684,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.8348,
+       "nmap_syn": 0.9882,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.8271,
+       "py_slow_read": 0.8118,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9984
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.004347826086956522,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0026780472015015297,
+       0.007051361359387734
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0019058559381771663,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.001516194326515991,
+       0.002395420250447723
+      ]
+     }
+    }
+   },
+   "1": {
+    "headline": {
+     "known_tool_recall_mixed": 0.8794552780685615,
+     "new_tool_recall_mixed": 0.6317171672313049,
+     "known_tool_recall_normal": 0.9687415968848913,
+     "new_tool_recall_normal": 0.7328169026315475,
+     "fpr_normal": 0.0003694126339120798,
+     "fpr_mixed": 0.0005541189508681197,
+     "fpr_cold": 0.015902140672782873,
+     "ctu27_fpr": 0.0006265827741952328
+    },
+    "detail": {
+     "threshold": 0.9442632794380188,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.015902140672782873,
+      "recall": 0.44568988524152653,
+      "mean_tool_recall_known": 0.563938364966005,
+      "mean_tool_recall_held_out": 0.3205392248642576,
+      "fpr_interval_95_wilson": [
+       0.01087484569984515,
+       0.0231989781523197
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.0005541189508681197,
+      "recall": 0.8384227690483249,
+      "mean_tool_recall_known": 0.8794552780685615,
+      "mean_tool_recall_held_out": 0.6317171672313049,
+      "fpr_interval_95_wilson": [
+       0.0002915557725902702,
+       0.0010528867338539635
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0003694126339120798,
+      "recall": 0.8793359027571894,
+      "mean_tool_recall_known": 0.9687415968848913,
+      "mean_tool_recall_held_out": 0.7328169026315475,
+      "fpr_interval_95_wilson": [
+       0.0001693134611812213,
+       0.000805803765124863
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9996,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 0.989,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.3026,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.8087,
+       "nmap_syn": 0.9857,
+       "nmap_udp": 0.9982,
+       "nmap_xmas": 0.9269,
+       "py_slow_read": 0.9345,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.6986
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.005434782608695652,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.003520976953347829,
+       0.008380077641399131
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.0006265827741952328,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.00042111315444443465,
+       0.0009322116782663883
+      ]
+     }
+    }
+   },
+   "2": {
+    "headline": {
+     "known_tool_recall_mixed": 0.9434247507194422,
+     "new_tool_recall_mixed": 0.6847268264483557,
+     "known_tool_recall_normal": 0.987823484935293,
+     "new_tool_recall_normal": 0.7584695949102824,
+     "fpr_normal": 0.0003694126339120798,
+     "fpr_mixed": 0.0006772564955054796,
+     "fpr_cold": 0.01712538226299694,
+     "ctu27_fpr": 0.002428008250006527
+    },
+    "detail": {
+     "threshold": 0.8863682150840759,
+     "test/cold": {
+      "flows": 5382,
+      "false_positive_rate": 0.01712538226299694,
+      "recall": 0.6421136909527622,
+      "mean_tool_recall_known": 0.6163712262223956,
+      "mean_tool_recall_held_out": 0.3822389929860441,
+      "fpr_interval_95_wilson": [
+       0.011874712033656816,
+       0.024639860210542992
+      ]
+     },
+     "test/mixed": {
+      "flows": 53345,
+      "false_positive_rate": 0.0006772564955054796,
+      "recall": 0.9805945610867046,
+      "mean_tool_recall_known": 0.9434247507194422,
+      "mean_tool_recall_held_out": 0.6847268264483557,
+      "fpr_interval_95_wilson": [
+       0.00037821890238205524,
+       0.0012124404574876113
+      ]
+     },
+     "test/normal": {
+      "flows": 53345,
+      "false_positive_rate": 0.0003694126339120798,
+      "recall": 0.9915101204754333,
+      "mean_tool_recall_known": 0.987823484935293,
+      "mean_tool_recall_held_out": 0.7584695949102824,
+      "fpr_interval_95_wilson": [
+       0.0001693134611812213,
+       0.000805803765124863
+      ],
+      "recall_by_tool": {
+       "ab_http_flood": 0.9996,
+       "dns_tunnel_b32": 1.0,
+       "dns_tunnel_txt": 1.0,
+       "hping_syn_flood": 1.0,
+       "hping_udp_flood": 0.9991,
+       "http_keepalive_flood": 0.0,
+       "medusa_ssh": 0.4868,
+       "nmap_ack": 1.0,
+       "nmap_slow": 0.9217,
+       "nmap_syn": 0.9944,
+       "nmap_udp": 1.0,
+       "nmap_xmas": 0.9468,
+       "py_slow_read": 0.6342,
+       "py_udp_scan": 1.0,
+       "py_udp_spray": 0.9999
+      }
+     },
+     "external_test/cold": {
+      "flows": 3680,
+      "false_positive_rate": 0.005706521739130435,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.0037354912102824686,
+       0.008708474892928917
+      ]
+     },
+     "external_test/normal": {
+      "flows": 38303,
+      "false_positive_rate": 0.002428008250006527,
+      "recall": null,
+      "mean_tool_recall_known": null,
+      "mean_tool_recall_held_out": null,
+      "fpr_interval_95_wilson": [
+       0.001982537261573894,
+       0.0029732772110032443
+      ]
+     }
+    }
+   }
+  }
+ },
+ "seconds": 1178.6
+}

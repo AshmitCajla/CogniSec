@@ -1,0 +1,2339 @@
+{
+ "started": 1796291089.376523,
+ "identity_provider": "none (identities are API records; mfa_passed is asserted by the caller)",
+ "risk_signal_source": "failed-authentication events fed into the running UEBA in-process (no login-event feed exists)",
+ "ai_enforcement": "off (NGFW_ML_ENFORCE unset)",
+ "steps": [
+  {
+   "step": "set identity alice=developer",
+   "request": "PUT /api/v1/access/identities",
+   "body": {
+    "user": "alice",
+    "role": "developer",
+    "enabled": true
+   },
+   "status": 200,
+   "response": {
+    "user": "alice",
+    "role": "developer",
+    "enabled": true
+   },
+   "t": 1.6
+  },
+  {
+   "step": "set identity bob=finance",
+   "request": "PUT /api/v1/access/identities",
+   "body": {
+    "user": "bob",
+    "role": "finance",
+    "enabled": true
+   },
+   "status": 200,
+   "response": {
+    "user": "bob",
+    "role": "finance",
+    "enabled": true
+   },
+   "t": 1.6
+  },
+  {
+   "step": "set identity carol=employee",
+   "request": "PUT /api/v1/access/identities",
+   "body": {
+    "user": "carol",
+    "role": "employee",
+    "enabled": true
+   },
+   "status": 200,
+   "response": {
+    "user": "carol",
+    "role": "employee",
+    "enabled": true
+   },
+   "t": 1.6
+  },
+  {
+   "step": "set identity dave=finance",
+   "request": "PUT /api/v1/access/identities",
+   "body": {
+    "user": "dave",
+    "role": "finance",
+    "enabled": true
+   },
+   "status": 200,
+   "response": {
+    "user": "dave",
+    "role": "finance",
+    "enabled": true
+   },
+   "t": 1.6
+  },
+  {
+   "step": "set identity erin=developer",
+   "request": "PUT /api/v1/access/identities",
+   "body": {
+    "user": "erin",
+    "role": "developer",
+    "enabled": true
+   },
+   "status": 200,
+   "response": {
+    "user": "erin",
+    "role": "developer",
+    "enabled": true
+   },
+   "t": 1.6
+  },
+  {
+   "step": "device posture: all laptops compliant",
+   "request": "POST /api/v1/posture",
+   "body": [
+    {
+     "device": "lt-alice",
+     "compliant": true
+    },
+    {
+     "device": "lt-bob",
+     "compliant": true
+    },
+    {
+     "device": "lt-carol",
+     "compliant": true
+    },
+    {
+     "device": "lt-dave",
+     "compliant": true
+    },
+    {
+     "device": "lt-erin",
+     "compliant": true
+    }
+   ],
+   "status": 200,
+   "response": {
+    "updated": 5,
+    "sessions_ended": []
+   },
+   "t": 1.6
+  },
+  {
+   "step": "1a alice -> git-server, no MFA, baseline risk",
+   "request": "POST /api/v1/access/evaluate",
+   "body": {
+    "user": "alice",
+    "device": "lt-alice",
+    "resource": "git-server",
+    "action": "read",
+    "mfa_passed": false,
+    "src_ip": "10.10.2.5"
+   },
+   "status": 200,
+   "response": {
+    "decision": "ALLOW",
+    "resource": "git-server",
+    "user": "alice",
+    "risk": 10.0,
+    "reasons": [
+     "dev -> servers:22 permitted",
+     "user risk 10 vs medium thresholds (step-up 45, deny 75)"
+    ],
+    "session_id": "s-4c917a5307",
+    "ttl_seconds": 1800,
+    "obligations": [
+     "continuous_verification",
+     "reauth_in_1800s"
+    ],
+    "ts": 1796291091.0094771
+   },
+   "t": 1.6
+  },
+  {
+   "step": "inject 3 failed logins for alice (in-process, as the simulator does)",
+   "risk_after": 27.0,
+   "t": 1.6
+  },
+  {
+   "step": "1b same request after 3 failed logins",
+   "request": "POST /api/v1/access/evaluate",
+   "body": {
+    "user": "alice",
+    "device": "lt-alice",
+    "resource": "git-server",
+    "action": "read",
+    "mfa_passed": false,
+    "src_ip": "10.10.2.5"
+   },
+   "status": 200,
+   "response": {
+    "decision": "ALLOW",
+    "resource": "git-server",
+    "user": "alice",
+    "risk": 27.0,
+    "reasons": [
+     "dev -> servers:22 permitted",
+     "user risk 27 vs medium thresholds (step-up 45, deny 75)"
+    ],
+    "session_id": "s-56ff803903",
+    "ttl_seconds": 1800,
+    "obligations": [
+     "continuous_verification",
+     "reauth_in_1800s"
+    ],
+    "ts": 1796291091.015475
+   },
+   "t": 1.6
+  },
+  {
+   "step": "inject 2 failed logins for alice (in-process, as the simulator does)",
+   "risk_after": 45.0,
+   "t": 1.6
+  },
+  {
+   "step": "1c same request after 5 failed logins",
+   "request": "POST /api/v1/access/evaluate",
+   "body": {
+    "user": "alice",
+    "device": "lt-alice",
+    "resource": "git-server",
+    "action": "read",
+    "mfa_passed": false,
+    "src_ip": "10.10.2.5"
+   },
+   "status": 200,
+   "response": {
+    "decision": "STEP_UP",
+    "resource": "git-server",
+    "user": "alice",
+    "risk": 45.0,
+    "reasons": [
+     "dev -> servers:22 permitted",
+     "user risk 45 vs medium thresholds (step-up 45, deny 75)",
+     "step-up authentication required"
+    ],
+    "session_id": null,
+    "ttl_seconds": null,
+    "obligations": [
+     "mfa"
+    ],
+    "ts": 1796291091.027078
+   },
+   "t": 1.7
+  },
+  {
+   "step": "1d same, caller asserts MFA passed",
+   "request": "POST /api/v1/access/evaluate",
+   "body": {
+    "user": "alice",
+    "device": "lt-alice",
+    "resource": "git-server",
+    "action": "read",
+    "mfa_passed": true,
+    "src_ip": "10.10.2.5"
+   },
+   "status": 200,
+   "response": {
+    "decision": "ALLOW",
+    "resource": "git-server",
+    "user": "alice",
+    "risk": 45.0,
+    "reasons": [
+     "dev -> servers:22 permitted",
+     "user risk 45 vs medium thresholds (step-up 45, deny 75)"
+    ],
+    "session_id": "s-2bcc697a29",
+    "ttl_seconds": 1800,
+    "obligations": [
+     "continuous_verification",
+     "reauth_in_1800s"
+    ],
+    "ts": 1796291091.0417721
+   },
+   "t": 1.7
+  },
+  {
+   "step": "1e JIT request bob -> ledger-db read, 30 min",
+   "request": "POST /api/v1/access/jit",
+   "body": {
+    "user": "bob",
+    "resource": "ledger-db",
+    "actions": [
+     "read"
+    ],
+    "justification": "month-end close",
+    "minutes": 30
+   },
+   "status": 200,
+   "response": {
+    "grant_id": "jit-5b35430c",
+    "user": "bob",
+    "resource": "ledger-db",
+    "actions": [
+     "read"
+    ],
+    "justification": "month-end close",
+    "expires_at": 1796292891.054423,
+    "status": "APPROVED",
+    "approver": "auto (low risk)",
+    "requested_by": "analyst"
+   },
+   "t": 1.7
+  },
+  {
+   "step": "1f bob -> ledger-db with MFA, baseline risk",
+   "request": "POST /api/v1/access/evaluate",
+   "body": {
+    "user": "bob",
+    "device": "lt-bob",
+    "resource": "ledger-db",
+    "action": "read",
+    "mfa_passed": true,
+    "src_ip": "10.10.3.9"
+   },
+   "status": 200,
+   "response": {
+    "decision": "ALLOW",
+    "resource": "ledger-db",
+    "user": "bob",
+    "risk": 10.0,
+    "reasons": [
+     "JIT grant jit-5b35430c valid for 1799s",
+     "finance -> db:1433 permitted",
+     "user risk 10 vs critical thresholds (step-up 20, deny 45)"
+    ],
+    "session_id": "s-2dbd5dfda1",
+    "ttl_seconds": 1799,
+    "obligations": [
+     "continuous_verification",
+     "reauth_in_1799s"
+    ],
+    "ts": 1796291091.10817
+   },
+   "t": 1.7
+  },
+  {
+   "step": "inject 5 failed logins for bob (in-process, as the simulator does)",
+   "risk_after": 45.0,
+   "t": 1.7
+  },
+  {
+   "step": "1g same request after 5 failed logins",
+   "request": "POST /api/v1/access/evaluate",
+   "body": {
+    "user": "bob",
+    "device": "lt-bob",
+    "resource": "ledger-db",
+    "action": "read",
+    "mfa_passed": true,
+    "src_ip": "10.10.3.9"
+   },
+   "status": 200,
+   "response": {
+    "decision": "DENY",
+    "resource": "ledger-db",
+    "user": "bob",
+    "risk": 45.0,
+    "reasons": [
+     "JIT grant jit-5b35430c valid for 1799s",
+     "finance -> db:1433 permitted",
+     "user risk 45 vs critical thresholds (step-up 20, deny 45)"
+    ],
+    "session_id": null,
+    "ttl_seconds": null,
+    "obligations": [
+     "notify_soc"
+    ],
+    "ts": 1796291091.1233652
+   },
+   "t": 1.8
+  },
+  {
+   "step": "1h continuous verification (pipeline housekeeping, in-process)",
+   "result": {
+    "expired_rules": 0,
+    "revoked_sessions": 1,
+    "pruned_protection_sources": 0
+   }
+  },
+  {
+   "step": "1i open sessions",
+   "request": "GET /api/v1/access/sessions",
+   "body": null,
+   "status": 200,
+   "response": [
+    {
+     "session_id": "s-2bcc697a29",
+     "user": "alice",
+     "role": "developer",
+     "device": "lt-alice",
+     "resource": "git-server",
+     "action": "read",
+     "sensitivity": "medium",
+     "started": 1796291091.041614,
+     "expires": 1796292891.041614,
+     "src_ip": "10.10.2.5",
+     "grant_id": null
+    },
+    {
+     "session_id": "s-4c917a5307",
+     "user": "alice",
+     "role": "developer",
+     "device": "lt-alice",
+     "resource": "git-server",
+     "action": "read",
+     "sensitivity": "medium",
+     "started": 1796291091.008738,
+     "expires": 1796292891.008738,
+     "src_ip": "10.10.2.5",
+     "grant_id": null
+    },
+    {
+     "session_id": "s-56ff803903",
+     "user": "alice",
+     "role": "developer",
+     "device": "lt-alice",
+     "resource": "git-server",
+     "action": "read",
+     "sensitivity": "medium",
+     "started": 1796291091.015328,
+     "expires": 1796292891.015328,
+     "src_ip": "10.10.2.5",
+     "grant_id": null
+    }
+   ],
+   "t": 1.8
+  },
+  {
+   "step": "1j new JIT request by bob at high risk",
+   "request": "POST /api/v1/access/jit",
+   "body": {
+    "user": "bob",
+    "resource": "ledger-db",
+    "actions": [
+     "read"
+    ],
+    "justification": "retry",
+    "minutes": 30
+   },
+   "status": 200,
+   "response": {
+    "grant_id": "jit-4d272701",
+    "user": "bob",
+    "resource": "ledger-db",
+    "actions": [
+     "read"
+    ],
+    "justification": "retry",
+    "expires_at": 1796292891.1937861,
+    "status": "PENDING",
+    "approver": null,
+    "requested_by": "analyst"
+   },
+   "t": 1.8
+  },
+  {
+   "step": "1k erin: 30 ordinary flows (about 40 kB each, one device, one server) fed to UEBA in-process",
+   "risk_after": 0.0,
+   "factors": {}
+  },
+  {
+   "step": "1l erin -> ci-runner after an ordinary baseline",
+   "request": "POST /api/v1/access/evaluate",
+   "body": {
+    "user": "erin",
+    "device": "lt-erin",
+    "resource": "ci-runner",
+    "action": "read",
+    "mfa_passed": false,
+    "src_ip": "10.10.2.8"
+   },
+   "status": 200,
+   "response": {
+    "decision": "ALLOW",
+    "resource": "ci-runner",
+    "user": "erin",
+    "risk": 0.0,
+    "reasons": [
+     "dev -> servers:443 permitted",
+     "user risk 0 vs medium thresholds (step-up 45, deny 75)"
+    ],
+    "session_id": "s-43eb0e023d",
+    "ttl_seconds": 1800,
+    "obligations": [
+     "continuous_verification",
+     "reauth_in_1800s"
+    ],
+    "ts": 1796291091.218654
+   },
+   "t": 1.9
+  },
+  {
+   "step": "1m erin: one 600 MB upload from an unseen device to a new destination, fed to UEBA",
+   "risk_after": 56.8,
+   "factors": {
+    "volume": 1.0,
+    "new_destination": 0.5,
+    "new_device": 1.0
+   }
+  },
+  {
+   "step": "1n same request after the anomalous flow",
+   "request": "POST /api/v1/access/evaluate",
+   "body": {
+    "user": "erin",
+    "device": "lt-erin",
+    "resource": "ci-runner",
+    "action": "read",
+    "mfa_passed": false,
+    "src_ip": "10.10.2.8"
+   },
+   "status": 200,
+   "response": {
+    "decision": "STEP_UP",
+    "resource": "ci-runner",
+    "user": "erin",
+    "risk": 56.8,
+    "reasons": [
+     "dev -> servers:443 permitted",
+     "user risk 57 vs medium thresholds (step-up 45, deny 75)",
+     "step-up authentication required"
+    ],
+    "session_id": null,
+    "ttl_seconds": null,
+    "obligations": [
+     "mfa"
+    ],
+    "ts": 1796291091.241139
+   },
+   "t": 1.9
+  },
+  {
+   "step": "1o alice -> git-server action 'admin' (allowed: read, write)",
+   "request": "POST /api/v1/access/evaluate",
+   "body": {
+    "user": "alice",
+    "device": "lt-alice",
+    "resource": "git-server",
+    "action": "admin",
+    "mfa_passed": true,
+    "src_ip": "10.10.2.5"
+   },
+   "status": 200,
+   "response": {
+    "decision": "DENY",
+    "resource": "git-server",
+    "user": "alice",
+    "risk": 45.0,
+    "reasons": [
+     "action 'admin' outside least-privilege scope ['read', 'write']"
+    ],
+    "session_id": null,
+    "ttl_seconds": null,
+    "obligations": [],
+    "ts": 1796291091.255009
+   },
+   "t": 1.9
+  },
+  {
+   "step": "2a carol -> intranet-portal from corp 10.10.1.7",
+   "request": "POST /api/v1/access/evaluate",
+   "body": {
+    "user": "carol",
+    "device": "lt-carol",
+    "resource": "intranet-portal",
+    "action": "read",
+    "mfa_passed": false,
+    "src_ip": "10.10.1.7"
+   },
+   "status": 200,
+   "response": {
+    "decision": "ALLOW",
+    "resource": "intranet-portal",
+    "user": "carol",
+    "risk": 10.0,
+    "reasons": [
+     "corp -> servers:443 permitted",
+     "user risk 10 vs low thresholds (step-up 60, deny 85)"
+    ],
+    "session_id": "s-bed9e2c187",
+    "ttl_seconds": 3600,
+    "obligations": [
+     "continuous_verification",
+     "reauth_in_3600s"
+    ],
+    "ts": 1796291091.261483
+   },
+   "t": 1.9
+  },
+  {
+   "step": "2b carol -> intranet-portal from iot 10.40.0.7",
+   "request": "POST /api/v1/access/evaluate",
+   "body": {
+    "user": "carol",
+    "device": "lt-carol",
+    "resource": "intranet-portal",
+    "action": "read",
+    "mfa_passed": false,
+    "src_ip": "10.40.0.7"
+   },
+   "status": 200,
+   "response": {
+    "decision": "DENY",
+    "resource": "intranet-portal",
+    "user": "carol",
+    "risk": 10.0,
+    "reasons": [
+     "iot -> servers:443 port not permitted"
+    ],
+    "session_id": null,
+    "ttl_seconds": null,
+    "obligations": [],
+    "ts": 1796291091.2689579
+   },
+   "t": 1.9
+  },
+  {
+   "step": "2c alice -> git-server (ssh) from finance 10.10.3.20",
+   "request": "POST /api/v1/access/evaluate",
+   "body": {
+    "user": "alice",
+    "device": "lt-alice",
+    "resource": "git-server",
+    "action": "read",
+    "mfa_passed": true,
+    "src_ip": "10.10.3.20"
+   },
+   "status": 200,
+   "response": {
+    "decision": "DENY",
+    "resource": "git-server",
+    "user": "alice",
+    "risk": 45.0,
+    "reasons": [
+     "finance -> servers:22 port not permitted"
+    ],
+    "session_id": null,
+    "ttl_seconds": null,
+    "obligations": [],
+    "ts": 1796291091.281425
+   },
+   "t": 1.9
+  },
+  {
+   "step": "3a dave -> ledger-db, no grant",
+   "request": "POST /api/v1/access/evaluate",
+   "body": {
+    "user": "dave",
+    "device": "lt-dave",
+    "resource": "ledger-db",
+    "action": "read",
+    "mfa_passed": true,
+    "src_ip": "10.10.3.11"
+   },
+   "status": 200,
+   "response": {
+    "decision": "DENY",
+    "resource": "ledger-db",
+    "user": "dave",
+    "risk": 10.0,
+    "reasons": [
+     "no active Just-In-Time grant (zero standing privilege)"
+    ],
+    "session_id": null,
+    "ttl_seconds": null,
+    "obligations": [
+     "request_jit"
+    ],
+    "ts": 1796291091.2867122
+   },
+   "t": 1.9
+  },
+  {
+   "step": "3b JIT request dave -> ledger-db read, 1 minute",
+   "request": "POST /api/v1/access/jit",
+   "body": {
+    "user": "dave",
+    "resource": "ledger-db",
+    "actions": [
+     "read"
+    ],
+    "justification": "audit query",
+    "minutes": 1
+   },
+   "status": 200,
+   "response": {
+    "grant_id": "jit-3ff1a652",
+    "user": "dave",
+    "resource": "ledger-db",
+    "actions": [
+     "read"
+    ],
+    "justification": "audit query",
+    "expires_at": 1796291152.301575,
+    "status": "APPROVED",
+    "approver": "auto (low risk)",
+    "requested_by": "analyst"
+   },
+   "t": 2.9,
+   "rate_limited_retries": 1
+  },
+  {
+   "step": "3c dave -> ledger-db within the grant",
+   "request": "POST /api/v1/access/evaluate",
+   "body": {
+    "user": "dave",
+    "device": "lt-dave",
+    "resource": "ledger-db",
+    "action": "read",
+    "mfa_passed": true,
+    "src_ip": "10.10.3.11"
+   },
+   "status": 200,
+   "response": {
+    "decision": "ALLOW",
+    "resource": "ledger-db",
+    "user": "dave",
+    "risk": 10.0,
+    "reasons": [
+     "JIT grant jit-3ff1a652 valid for 59s",
+     "finance -> db:1433 permitted",
+     "user risk 10 vs critical thresholds (step-up 20, deny 45)"
+    ],
+    "session_id": "s-d2b0e34c75",
+    "ttl_seconds": 59,
+    "obligations": [
+     "continuous_verification",
+     "reauth_in_59s"
+    ],
+    "ts": 1796291092.319941
+   },
+   "t": 3.0
+  },
+  {
+   "step": "3d dave -> ledger-db write (grant is read only)",
+   "request": "POST /api/v1/access/evaluate",
+   "body": {
+    "user": "dave",
+    "device": "lt-dave",
+    "resource": "ledger-db",
+    "action": "write",
+    "mfa_passed": true,
+    "src_ip": "10.10.3.11"
+   },
+   "status": 200,
+   "response": {
+    "decision": "DENY",
+    "resource": "ledger-db",
+    "user": "dave",
+    "risk": 10.0,
+    "reasons": [
+     "no active Just-In-Time grant (zero standing privilege)"
+    ],
+    "session_id": null,
+    "ttl_seconds": null,
+    "obligations": [
+     "request_jit"
+    ],
+    "ts": 1796291092.339264
+   },
+   "t": 3.0
+  },
+  {
+   "step": "3e dave -> ledger-db after the grant expired",
+   "request": "POST /api/v1/access/evaluate",
+   "body": {
+    "user": "dave",
+    "device": "lt-dave",
+    "resource": "ledger-db",
+    "action": "read",
+    "mfa_passed": true,
+    "src_ip": "10.10.3.11"
+   },
+   "status": 200,
+   "response": {
+    "decision": "DENY",
+    "resource": "ledger-db",
+    "user": "dave",
+    "risk": 10.0,
+    "reasons": [
+     "no active Just-In-Time grant (zero standing privilege)"
+    ],
+    "session_id": null,
+    "ttl_seconds": null,
+    "obligations": [
+     "request_jit"
+    ],
+    "ts": 1796291154.364764
+   },
+   "t": 65.0
+  },
+  {
+   "step": "3f list grants",
+   "request": "GET /api/v1/access/grants",
+   "body": null,
+   "status": 200,
+   "response": [
+    {
+     "grant_id": "jit-4d272701",
+     "user": "bob",
+     "resource": "ledger-db",
+     "actions": [
+      "read"
+     ],
+     "justification": "retry",
+     "expires_at": 1796292891.1937861,
+     "status": "PENDING",
+     "approver": null,
+     "requested_by": "analyst"
+    },
+    {
+     "grant_id": "jit-5b35430c",
+     "user": "bob",
+     "resource": "ledger-db",
+     "actions": [
+      "read"
+     ],
+     "justification": "month-end close",
+     "expires_at": 1796292891.054423,
+     "status": "APPROVED",
+     "approver": "auto (low risk)",
+     "requested_by": "analyst"
+    },
+    {
+     "grant_id": "jit-3ff1a652",
+     "user": "dave",
+     "resource": "ledger-db",
+     "actions": [
+      "read"
+     ],
+     "justification": "audit query",
+     "expires_at": 1796291152.301575,
+     "status": "EXPIRED",
+     "approver": "auto (low risk)",
+     "requested_by": "analyst"
+    }
+   ],
+   "t": 65.0
+  },
+  {
+   "step": "3g continuous verification after expiry",
+   "result": {
+    "expired_rules": 0,
+    "revoked_sessions": 0,
+    "pruned_protection_sources": 0
+   }
+  },
+  {
+   "step": "4a audit search (all)",
+   "request": "GET /api/v1/audit?limit=1000",
+   "body": null,
+   "status": 200,
+   "response": [
+    {
+     "type": "zt_access",
+     "severity": "medium",
+     "requested_by": "analyst",
+     "decision": "DENY",
+     "resource": "ledger-db",
+     "user": "dave",
+     "risk": 10.0,
+     "reasons": [
+      "no active Just-In-Time grant (zero standing privilege)"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [
+      "request_jit"
+     ],
+     "ts": 1796291154.364764,
+     "hash": "74ff688dc35bca174759e738cb27d197816b41a03a40e00c07ac7c2a23075a5b"
+    },
+    {
+     "type": "zt_session_revoked",
+     "severity": "medium",
+     "ts": 1796291152.461405,
+     "session_id": "s-d2b0e34c75",
+     "user": "dave",
+     "role": "finance",
+     "device": "lt-dave",
+     "resource": "ledger-db",
+     "action": "read",
+     "sensitivity": "critical",
+     "started": 1796291092.3197598,
+     "expires": 1796291151.3197598,
+     "src_ip": "10.10.3.11",
+     "grant_id": "jit-3ff1a652",
+     "reason": "session expired",
+     "hash": "f5d6b7bbda40fb44307836e5429ad64ae5982ae269bf737f99b3f8ae01c88df5"
+    },
+    {
+     "type": "zt_access",
+     "severity": "medium",
+     "requested_by": "analyst",
+     "decision": "DENY",
+     "resource": "ledger-db",
+     "user": "dave",
+     "risk": 10.0,
+     "reasons": [
+      "no active Just-In-Time grant (zero standing privilege)"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [
+      "request_jit"
+     ],
+     "ts": 1796291092.339264,
+     "hash": "586e612c6a30a3f7dfba7e0caf96beadb11c819b3f225887a21420ec7715acfe"
+    },
+    {
+     "type": "zt_access",
+     "severity": "info",
+     "requested_by": "analyst",
+     "decision": "ALLOW",
+     "resource": "ledger-db",
+     "user": "dave",
+     "risk": 10.0,
+     "reasons": [
+      "JIT grant jit-3ff1a652 valid for 59s",
+      "finance -> db:1433 permitted",
+      "user risk 10 vs critical thresholds (step-up 20, deny 45)"
+     ],
+     "session_id": "s-d2b0e34c75",
+     "ttl_seconds": 59,
+     "obligations": [
+      "continuous_verification",
+      "reauth_in_59s"
+     ],
+     "ts": 1796291092.319941,
+     "hash": "84370bc0ef77ca181459935bcb418930ad36462efbdd01754717255294ab2de1"
+    },
+    {
+     "type": "admin",
+     "action": "JIT_REQUEST",
+     "by": "analyst",
+     "ts": 1796291092.301802,
+     "severity": "info",
+     "rationale": "analyst requested ledger-db for dave: APPROVED",
+     "grant_id": "jit-3ff1a652",
+     "hash": "af1593e8e9075521b39821d76ce7e6ccb833993fdfe9e67faeddb42f29877fa1"
+    },
+    {
+     "type": "zt_access",
+     "severity": "medium",
+     "requested_by": "analyst",
+     "decision": "DENY",
+     "resource": "ledger-db",
+     "user": "dave",
+     "risk": 10.0,
+     "reasons": [
+      "no active Just-In-Time grant (zero standing privilege)"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [
+      "request_jit"
+     ],
+     "ts": 1796291091.2867122,
+     "hash": "9b0956cb67033638fef94a8dc40112d925f3ba7fda3fbe88dba4e252c8448260"
+    },
+    {
+     "type": "zt_access",
+     "severity": "medium",
+     "requested_by": "analyst",
+     "decision": "DENY",
+     "resource": "git-server",
+     "user": "alice",
+     "risk": 45.0,
+     "reasons": [
+      "finance -> servers:22 port not permitted"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [],
+     "ts": 1796291091.281425,
+     "hash": "c31747a98b1e44e28270c66ba27c10dc6851748ce44ac1a6e7e021cd93ab7f15"
+    },
+    {
+     "type": "zt_access",
+     "severity": "medium",
+     "requested_by": "analyst",
+     "decision": "DENY",
+     "resource": "intranet-portal",
+     "user": "carol",
+     "risk": 10.0,
+     "reasons": [
+      "iot -> servers:443 port not permitted"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [],
+     "ts": 1796291091.2689579,
+     "hash": "9fa828ba3faa611281d0050ad1cd5e0e94deb851b8b7aa1f707f426325d397cf"
+    },
+    {
+     "type": "zt_access",
+     "severity": "info",
+     "requested_by": "analyst",
+     "decision": "ALLOW",
+     "resource": "intranet-portal",
+     "user": "carol",
+     "risk": 10.0,
+     "reasons": [
+      "corp -> servers:443 permitted",
+      "user risk 10 vs low thresholds (step-up 60, deny 85)"
+     ],
+     "session_id": "s-bed9e2c187",
+     "ttl_seconds": 3600,
+     "obligations": [
+      "continuous_verification",
+      "reauth_in_3600s"
+     ],
+     "ts": 1796291091.261483,
+     "hash": "1c641a5dcfa1aadefb6fb3835f24f09d4b9a53115dc17889b8b89d5b7e7eed45"
+    },
+    {
+     "type": "zt_access",
+     "severity": "medium",
+     "requested_by": "analyst",
+     "decision": "DENY",
+     "resource": "git-server",
+     "user": "alice",
+     "risk": 45.0,
+     "reasons": [
+      "action 'admin' outside least-privilege scope ['read', 'write']"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [],
+     "ts": 1796291091.255009,
+     "hash": "f21b3112c74d0bd9d3cb8cb544a11751f0df01819b2c0e7b902bc98fda930e95"
+    },
+    {
+     "type": "zt_access",
+     "severity": "info",
+     "requested_by": "analyst",
+     "decision": "STEP_UP",
+     "resource": "ci-runner",
+     "user": "erin",
+     "risk": 56.8,
+     "reasons": [
+      "dev -> servers:443 permitted",
+      "user risk 57 vs medium thresholds (step-up 45, deny 75)",
+      "step-up authentication required"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [
+      "mfa"
+     ],
+     "ts": 1796291091.241139,
+     "hash": "253043b74edf4e78d694027a3ae847801c32c4da6cdae73eeb2e4ec9d00b5b61"
+    },
+    {
+     "type": "zt_access",
+     "severity": "info",
+     "requested_by": "analyst",
+     "decision": "ALLOW",
+     "resource": "ci-runner",
+     "user": "erin",
+     "risk": 0.0,
+     "reasons": [
+      "dev -> servers:443 permitted",
+      "user risk 0 vs medium thresholds (step-up 45, deny 75)"
+     ],
+     "session_id": "s-43eb0e023d",
+     "ttl_seconds": 1800,
+     "obligations": [
+      "continuous_verification",
+      "reauth_in_1800s"
+     ],
+     "ts": 1796291091.218654,
+     "hash": "8023dda2ab662e8d28c0faff0048658caa2b0a4938fabdc801bd9f104cc2e585"
+    },
+    {
+     "type": "admin",
+     "action": "JIT_REQUEST",
+     "by": "analyst",
+     "ts": 1796291091.194149,
+     "severity": "info",
+     "rationale": "analyst requested ledger-db for bob: PENDING",
+     "grant_id": "jit-4d272701",
+     "hash": "5c10909411f57e3b1b19d959b7bd7d5a22db98f62ea9e21ddf0065d5c0294731"
+    },
+    {
+     "type": "zt_session_revoked",
+     "severity": "medium",
+     "ts": 1796291091.148642,
+     "session_id": "s-2dbd5dfda1",
+     "user": "bob",
+     "role": "finance",
+     "device": "lt-bob",
+     "resource": "ledger-db",
+     "action": "read",
+     "sensitivity": "critical",
+     "started": 1796291091.1076128,
+     "expires": 1796292890.1076128,
+     "src_ip": "10.10.3.9",
+     "grant_id": "jit-5b35430c",
+     "reason": "risk rose to 45",
+     "hash": "f7f3a0fb1fe9f080761d5df5e0619cb0f3adc538461c4509aced750a371291aa"
+    },
+    {
+     "type": "zt_access",
+     "severity": "medium",
+     "requested_by": "analyst",
+     "decision": "DENY",
+     "resource": "ledger-db",
+     "user": "bob",
+     "risk": 45.0,
+     "reasons": [
+      "JIT grant jit-5b35430c valid for 1799s",
+      "finance -> db:1433 permitted",
+      "user risk 45 vs critical thresholds (step-up 20, deny 45)"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [
+      "notify_soc"
+     ],
+     "ts": 1796291091.1233652,
+     "hash": "00b94daa7b582a005213a666a7ac793b49cdaa601918099beb637d143f438a0c"
+    },
+    {
+     "type": "zt_access",
+     "severity": "info",
+     "requested_by": "analyst",
+     "decision": "ALLOW",
+     "resource": "ledger-db",
+     "user": "bob",
+     "risk": 10.0,
+     "reasons": [
+      "JIT grant jit-5b35430c valid for 1799s",
+      "finance -> db:1433 permitted",
+      "user risk 10 vs critical thresholds (step-up 20, deny 45)"
+     ],
+     "session_id": "s-2dbd5dfda1",
+     "ttl_seconds": 1799,
+     "obligations": [
+      "continuous_verification",
+      "reauth_in_1799s"
+     ],
+     "ts": 1796291091.10817,
+     "hash": "8b7823c3e588e41a7c2a8646cfd1fb6ce9ab9327af3a6ffc6ace9ad35bd7385c"
+    },
+    {
+     "type": "admin",
+     "action": "JIT_REQUEST",
+     "by": "analyst",
+     "ts": 1796291091.054785,
+     "severity": "info",
+     "rationale": "analyst requested ledger-db for bob: APPROVED",
+     "grant_id": "jit-5b35430c",
+     "hash": "4d567d7211742f538a3114dc94ceb00b20c3f1ee5141716148ca4904310bdb87"
+    },
+    {
+     "type": "zt_access",
+     "severity": "info",
+     "requested_by": "analyst",
+     "decision": "ALLOW",
+     "resource": "git-server",
+     "user": "alice",
+     "risk": 45.0,
+     "reasons": [
+      "dev -> servers:22 permitted",
+      "user risk 45 vs medium thresholds (step-up 45, deny 75)"
+     ],
+     "session_id": "s-2bcc697a29",
+     "ttl_seconds": 1800,
+     "obligations": [
+      "continuous_verification",
+      "reauth_in_1800s"
+     ],
+     "ts": 1796291091.0417721,
+     "hash": "fd7dae213e9bacc6101c06e65da1c5f89ad4f39c709546aaa50fda6c643636d9"
+    },
+    {
+     "type": "zt_access",
+     "severity": "info",
+     "requested_by": "analyst",
+     "decision": "STEP_UP",
+     "resource": "git-server",
+     "user": "alice",
+     "risk": 45.0,
+     "reasons": [
+      "dev -> servers:22 permitted",
+      "user risk 45 vs medium thresholds (step-up 45, deny 75)",
+      "step-up authentication required"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [
+      "mfa"
+     ],
+     "ts": 1796291091.027078,
+     "hash": "01c309726c14212e3374304e4efcfdd3c091674c9c0585f2284d05cfa232f92a"
+    },
+    {
+     "type": "zt_access",
+     "severity": "info",
+     "requested_by": "analyst",
+     "decision": "ALLOW",
+     "resource": "git-server",
+     "user": "alice",
+     "risk": 27.0,
+     "reasons": [
+      "dev -> servers:22 permitted",
+      "user risk 27 vs medium thresholds (step-up 45, deny 75)"
+     ],
+     "session_id": "s-56ff803903",
+     "ttl_seconds": 1800,
+     "obligations": [
+      "continuous_verification",
+      "reauth_in_1800s"
+     ],
+     "ts": 1796291091.015475,
+     "hash": "58c160bf94d84abb5758f2225cf538e58456605e4e6e4907a23092e4803182e6"
+    },
+    {
+     "type": "zt_access",
+     "severity": "info",
+     "requested_by": "analyst",
+     "decision": "ALLOW",
+     "resource": "git-server",
+     "user": "alice",
+     "risk": 10.0,
+     "reasons": [
+      "dev -> servers:22 permitted",
+      "user risk 10 vs medium thresholds (step-up 45, deny 75)"
+     ],
+     "session_id": "s-4c917a5307",
+     "ttl_seconds": 1800,
+     "obligations": [
+      "continuous_verification",
+      "reauth_in_1800s"
+     ],
+     "ts": 1796291091.0094771,
+     "hash": "d43a6411680b7532549da8ad507333708e2d745a08fde24adaee6a252dc83a13"
+    },
+    {
+     "type": "admin",
+     "action": "POSTURE_SET",
+     "by": "analyst",
+     "ts": 1796291091.0008168,
+     "severity": "info",
+     "rationale": "lt-erin is compliant",
+     "hash": "6a551ac0328bebf74b493de82cc551c831d83bd3cee76c995392b1ced5d5a7a0"
+    },
+    {
+     "type": "admin",
+     "action": "POSTURE_SET",
+     "by": "analyst",
+     "ts": 1796291091.00019,
+     "severity": "info",
+     "rationale": "lt-dave is compliant",
+     "hash": "e93e9cd2ed34739406d7edaa244725ac745fdb6d835c236ccbfd2b9e649a674e"
+    },
+    {
+     "type": "admin",
+     "action": "POSTURE_SET",
+     "by": "analyst",
+     "ts": 1796291090.999497,
+     "severity": "info",
+     "rationale": "lt-carol is compliant",
+     "hash": "71c1db3a71efd58663231b5e5946d57c2ffaf1132c208c8f14d4db7403c753b2"
+    },
+    {
+     "type": "admin",
+     "action": "POSTURE_SET",
+     "by": "analyst",
+     "ts": 1796291090.998546,
+     "severity": "info",
+     "rationale": "lt-bob is compliant",
+     "hash": "79b52bedec3210a451ffdf10ddc98e812c7db668aa856c8b6433b3cde50996f5"
+    },
+    {
+     "type": "admin",
+     "action": "POSTURE_SET",
+     "by": "analyst",
+     "ts": 1796291090.9976919,
+     "severity": "info",
+     "rationale": "lt-alice is compliant",
+     "hash": "57bfaf4f8bb788f15055b2dbbd5d3293bb8932bd03f982d51622add4be0aadad"
+    },
+    {
+     "type": "admin",
+     "action": "IDENTITY_SET",
+     "by": "root",
+     "ts": 1796291090.991595,
+     "severity": "medium",
+     "rationale": "root set erin to developer (enabled)",
+     "hash": "4bcf8e184af5cd0c5a696e533f54ecc761bd514107cc0da70886858456e5a357"
+    },
+    {
+     "type": "admin",
+     "action": "IDENTITY_SET",
+     "by": "root",
+     "ts": 1796291090.985627,
+     "severity": "medium",
+     "rationale": "root set dave to finance (enabled)",
+     "hash": "1fead1c9a320b632a86cb52f29e1e3baa1d5554c51a48089ba3fdaf8cf72444b"
+    },
+    {
+     "type": "admin",
+     "action": "IDENTITY_SET",
+     "by": "root",
+     "ts": 1796291090.980932,
+     "severity": "medium",
+     "rationale": "root set carol to employee (enabled)",
+     "hash": "f9ae876e2824da8d6f846bfc475734e926369701b060e36431c8c14f82f349fc"
+    },
+    {
+     "type": "admin",
+     "action": "IDENTITY_SET",
+     "by": "root",
+     "ts": 1796291090.9770398,
+     "severity": "medium",
+     "rationale": "root set bob to finance (enabled)",
+     "hash": "2bbde879c61ecabd68985098f3c1be6d7ae426a4e784bb9edd8678d6c52ce118"
+    },
+    {
+     "type": "admin",
+     "action": "IDENTITY_SET",
+     "by": "root",
+     "ts": 1796291090.971566,
+     "severity": "medium",
+     "rationale": "root set alice to developer (enabled)",
+     "hash": "e5c9b10cda249b64af40f45c5df1b4a945670395d097b883766ff3adde5d19aa"
+    }
+   ],
+   "t": 66.0
+  },
+  {
+   "step": "4b audit hash-chain verification",
+   "request": "GET /api/v1/audit/verify",
+   "body": null,
+   "status": 200,
+   "response": {
+    "valid": true,
+    "records_checked": 31,
+    "head": "74ff688dc35bca174759e738cb27d197816b41a03a40e00c07ac7c2a23075a5b",
+    "keyed": true,
+    "files": 1,
+    "complete": true,
+    "missing_files": []
+   },
+   "t": 66.0
+  },
+  {
+   "step": "4c PDP decision list",
+   "request": "GET /api/v1/access/decisions?limit=1000",
+   "body": null,
+   "status": 200,
+   "response": [
+    {
+     "decision": "DENY",
+     "resource": "ledger-db",
+     "user": "dave",
+     "risk": 10.0,
+     "reasons": [
+      "no active Just-In-Time grant (zero standing privilege)"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [
+      "request_jit"
+     ],
+     "ts": 1796291154.364764
+    },
+    {
+     "decision": "DENY",
+     "resource": "ledger-db",
+     "user": "dave",
+     "risk": 10.0,
+     "reasons": [
+      "no active Just-In-Time grant (zero standing privilege)"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [
+      "request_jit"
+     ],
+     "ts": 1796291092.339264
+    },
+    {
+     "decision": "ALLOW",
+     "resource": "ledger-db",
+     "user": "dave",
+     "risk": 10.0,
+     "reasons": [
+      "JIT grant jit-3ff1a652 valid for 59s",
+      "finance -> db:1433 permitted",
+      "user risk 10 vs critical thresholds (step-up 20, deny 45)"
+     ],
+     "session_id": "s-d2b0e34c75",
+     "ttl_seconds": 59,
+     "obligations": [
+      "continuous_verification",
+      "reauth_in_59s"
+     ],
+     "ts": 1796291092.319941
+    },
+    {
+     "decision": "DENY",
+     "resource": "ledger-db",
+     "user": "dave",
+     "risk": 10.0,
+     "reasons": [
+      "no active Just-In-Time grant (zero standing privilege)"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [
+      "request_jit"
+     ],
+     "ts": 1796291091.2867122
+    },
+    {
+     "decision": "DENY",
+     "resource": "git-server",
+     "user": "alice",
+     "risk": 45.0,
+     "reasons": [
+      "finance -> servers:22 port not permitted"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [],
+     "ts": 1796291091.281425
+    },
+    {
+     "decision": "DENY",
+     "resource": "intranet-portal",
+     "user": "carol",
+     "risk": 10.0,
+     "reasons": [
+      "iot -> servers:443 port not permitted"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [],
+     "ts": 1796291091.2689579
+    },
+    {
+     "decision": "ALLOW",
+     "resource": "intranet-portal",
+     "user": "carol",
+     "risk": 10.0,
+     "reasons": [
+      "corp -> servers:443 permitted",
+      "user risk 10 vs low thresholds (step-up 60, deny 85)"
+     ],
+     "session_id": "s-bed9e2c187",
+     "ttl_seconds": 3600,
+     "obligations": [
+      "continuous_verification",
+      "reauth_in_3600s"
+     ],
+     "ts": 1796291091.261483
+    },
+    {
+     "decision": "DENY",
+     "resource": "git-server",
+     "user": "alice",
+     "risk": 45.0,
+     "reasons": [
+      "action 'admin' outside least-privilege scope ['read', 'write']"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [],
+     "ts": 1796291091.255009
+    },
+    {
+     "decision": "STEP_UP",
+     "resource": "ci-runner",
+     "user": "erin",
+     "risk": 56.8,
+     "reasons": [
+      "dev -> servers:443 permitted",
+      "user risk 57 vs medium thresholds (step-up 45, deny 75)",
+      "step-up authentication required"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [
+      "mfa"
+     ],
+     "ts": 1796291091.241139
+    },
+    {
+     "decision": "ALLOW",
+     "resource": "ci-runner",
+     "user": "erin",
+     "risk": 0.0,
+     "reasons": [
+      "dev -> servers:443 permitted",
+      "user risk 0 vs medium thresholds (step-up 45, deny 75)"
+     ],
+     "session_id": "s-43eb0e023d",
+     "ttl_seconds": 1800,
+     "obligations": [
+      "continuous_verification",
+      "reauth_in_1800s"
+     ],
+     "ts": 1796291091.218654
+    },
+    {
+     "decision": "DENY",
+     "resource": "ledger-db",
+     "user": "bob",
+     "risk": 45.0,
+     "reasons": [
+      "JIT grant jit-5b35430c valid for 1799s",
+      "finance -> db:1433 permitted",
+      "user risk 45 vs critical thresholds (step-up 20, deny 45)"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [
+      "notify_soc"
+     ],
+     "ts": 1796291091.1233652
+    },
+    {
+     "decision": "ALLOW",
+     "resource": "ledger-db",
+     "user": "bob",
+     "risk": 10.0,
+     "reasons": [
+      "JIT grant jit-5b35430c valid for 1799s",
+      "finance -> db:1433 permitted",
+      "user risk 10 vs critical thresholds (step-up 20, deny 45)"
+     ],
+     "session_id": "s-2dbd5dfda1",
+     "ttl_seconds": 1799,
+     "obligations": [
+      "continuous_verification",
+      "reauth_in_1799s"
+     ],
+     "ts": 1796291091.10817
+    },
+    {
+     "decision": "ALLOW",
+     "resource": "git-server",
+     "user": "alice",
+     "risk": 45.0,
+     "reasons": [
+      "dev -> servers:22 permitted",
+      "user risk 45 vs medium thresholds (step-up 45, deny 75)"
+     ],
+     "session_id": "s-2bcc697a29",
+     "ttl_seconds": 1800,
+     "obligations": [
+      "continuous_verification",
+      "reauth_in_1800s"
+     ],
+     "ts": 1796291091.0417721
+    },
+    {
+     "decision": "STEP_UP",
+     "resource": "git-server",
+     "user": "alice",
+     "risk": 45.0,
+     "reasons": [
+      "dev -> servers:22 permitted",
+      "user risk 45 vs medium thresholds (step-up 45, deny 75)",
+      "step-up authentication required"
+     ],
+     "session_id": null,
+     "ttl_seconds": null,
+     "obligations": [
+      "mfa"
+     ],
+     "ts": 1796291091.027078
+    },
+    {
+     "decision": "ALLOW",
+     "resource": "git-server",
+     "user": "alice",
+     "risk": 27.0,
+     "reasons": [
+      "dev -> servers:22 permitted",
+      "user risk 27 vs medium thresholds (step-up 45, deny 75)"
+     ],
+     "session_id": "s-56ff803903",
+     "ttl_seconds": 1800,
+     "obligations": [
+      "continuous_verification",
+      "reauth_in_1800s"
+     ],
+     "ts": 1796291091.015475
+    },
+    {
+     "decision": "ALLOW",
+     "resource": "git-server",
+     "user": "alice",
+     "risk": 10.0,
+     "reasons": [
+      "dev -> servers:22 permitted",
+      "user risk 10 vs medium thresholds (step-up 45, deny 75)"
+     ],
+     "session_id": "s-4c917a5307",
+     "ttl_seconds": 1800,
+     "obligations": [
+      "continuous_verification",
+      "reauth_in_1800s"
+     ],
+     "ts": 1796291091.0094771
+    }
+   ],
+   "t": 66.0
+  }
+ ],
+ "risk_adaptive": {
+  "baseline": {
+   "decision": "ALLOW",
+   "resource": "git-server",
+   "user": "alice",
+   "risk": 10.0,
+   "reasons": [
+    "dev -> servers:22 permitted",
+    "user risk 10 vs medium thresholds (step-up 45, deny 75)"
+   ],
+   "session_id": "s-4c917a5307",
+   "ttl_seconds": 1800,
+   "obligations": [
+    "continuous_verification",
+    "reauth_in_1800s"
+   ],
+   "ts": 1796291091.0094771
+  },
+  "after_3_failures": {
+   "decision": "ALLOW",
+   "resource": "git-server",
+   "user": "alice",
+   "risk": 27.0,
+   "reasons": [
+    "dev -> servers:22 permitted",
+    "user risk 27 vs medium thresholds (step-up 45, deny 75)"
+   ],
+   "session_id": "s-56ff803903",
+   "ttl_seconds": 1800,
+   "obligations": [
+    "continuous_verification",
+    "reauth_in_1800s"
+   ],
+   "ts": 1796291091.015475
+  },
+  "after_5_failures": {
+   "decision": "STEP_UP",
+   "resource": "git-server",
+   "user": "alice",
+   "risk": 45.0,
+   "reasons": [
+    "dev -> servers:22 permitted",
+    "user risk 45 vs medium thresholds (step-up 45, deny 75)",
+    "step-up authentication required"
+   ],
+   "session_id": null,
+   "ttl_seconds": null,
+   "obligations": [
+    "mfa"
+   ],
+   "ts": 1796291091.027078
+  },
+  "after_5_failures_with_mfa": {
+   "decision": "ALLOW",
+   "resource": "git-server",
+   "user": "alice",
+   "risk": 45.0,
+   "reasons": [
+    "dev -> servers:22 permitted",
+    "user risk 45 vs medium thresholds (step-up 45, deny 75)"
+   ],
+   "session_id": "s-2bcc697a29",
+   "ttl_seconds": 1800,
+   "obligations": [
+    "continuous_verification",
+    "reauth_in_1800s"
+   ],
+   "ts": 1796291091.0417721
+  },
+  "bob_grant_status": "APPROVED",
+  "bob_ledger_baseline": {
+   "decision": "ALLOW",
+   "resource": "ledger-db",
+   "user": "bob",
+   "risk": 10.0,
+   "reasons": [
+    "JIT grant jit-5b35430c valid for 1799s",
+    "finance -> db:1433 permitted",
+    "user risk 10 vs critical thresholds (step-up 20, deny 45)"
+   ],
+   "session_id": "s-2dbd5dfda1",
+   "ttl_seconds": 1799,
+   "obligations": [
+    "continuous_verification",
+    "reauth_in_1799s"
+   ],
+   "ts": 1796291091.10817
+  },
+  "bob_ledger_after_5_failures": {
+   "decision": "DENY",
+   "resource": "ledger-db",
+   "user": "bob",
+   "risk": 45.0,
+   "reasons": [
+    "JIT grant jit-5b35430c valid for 1799s",
+    "finance -> db:1433 permitted",
+    "user risk 45 vs critical thresholds (step-up 20, deny 45)"
+   ],
+   "session_id": null,
+   "ttl_seconds": null,
+   "obligations": [
+    "notify_soc"
+   ],
+   "ts": 1796291091.1233652
+  },
+  "continuous_verification": {
+   "expired_rules": 0,
+   "revoked_sessions": 1,
+   "pruned_protection_sources": 0
+  },
+  "sessions_after": [
+   {
+    "session_id": "s-2bcc697a29",
+    "user": "alice",
+    "role": "developer",
+    "device": "lt-alice",
+    "resource": "git-server",
+    "action": "read",
+    "sensitivity": "medium",
+    "started": 1796291091.041614,
+    "expires": 1796292891.041614,
+    "src_ip": "10.10.2.5",
+    "grant_id": null
+   },
+   {
+    "session_id": "s-4c917a5307",
+    "user": "alice",
+    "role": "developer",
+    "device": "lt-alice",
+    "resource": "git-server",
+    "action": "read",
+    "sensitivity": "medium",
+    "started": 1796291091.008738,
+    "expires": 1796292891.008738,
+    "src_ip": "10.10.2.5",
+    "grant_id": null
+   },
+   {
+    "session_id": "s-56ff803903",
+    "user": "alice",
+    "role": "developer",
+    "device": "lt-alice",
+    "resource": "git-server",
+    "action": "read",
+    "sensitivity": "medium",
+    "started": 1796291091.015328,
+    "expires": 1796292891.015328,
+    "src_ip": "10.10.2.5",
+    "grant_id": null
+   }
+  ],
+  "bob_second_grant_status": "PENDING",
+  "erin_baseline": {
+   "decision": "ALLOW",
+   "resource": "ci-runner",
+   "user": "erin",
+   "risk": 0.0,
+   "reasons": [
+    "dev -> servers:443 permitted",
+    "user risk 0 vs medium thresholds (step-up 45, deny 75)"
+   ],
+   "session_id": "s-43eb0e023d",
+   "ttl_seconds": 1800,
+   "obligations": [
+    "continuous_verification",
+    "reauth_in_1800s"
+   ],
+   "ts": 1796291091.218654
+  },
+  "erin_factors_after_anomaly": {
+   "volume": 1.0,
+   "new_destination": 0.5,
+   "new_device": 1.0
+  },
+  "erin_after_anomaly": {
+   "decision": "STEP_UP",
+   "resource": "ci-runner",
+   "user": "erin",
+   "risk": 56.8,
+   "reasons": [
+    "dev -> servers:443 permitted",
+    "user risk 57 vs medium thresholds (step-up 45, deny 75)",
+    "step-up authentication required"
+   ],
+   "session_id": null,
+   "ttl_seconds": null,
+   "obligations": [
+    "mfa"
+   ],
+   "ts": 1796291091.241139
+  }
+ },
+ "just_enough_access": {
+  "alice_admin_on_git": {
+   "decision": "DENY",
+   "resource": "git-server",
+   "user": "alice",
+   "risk": 45.0,
+   "reasons": [
+    "action 'admin' outside least-privilege scope ['read', 'write']"
+   ],
+   "session_id": null,
+   "ttl_seconds": null,
+   "obligations": [],
+   "ts": 1796291091.255009
+  }
+ },
+ "micro_segmentation": {
+  "carol_from_corp": {
+   "decision": "ALLOW",
+   "resource": "intranet-portal",
+   "user": "carol",
+   "risk": 10.0,
+   "reasons": [
+    "corp -> servers:443 permitted",
+    "user risk 10 vs low thresholds (step-up 60, deny 85)"
+   ],
+   "session_id": "s-bed9e2c187",
+   "ttl_seconds": 3600,
+   "obligations": [
+    "continuous_verification",
+    "reauth_in_3600s"
+   ],
+   "ts": 1796291091.261483
+  },
+  "carol_from_iot": {
+   "decision": "DENY",
+   "resource": "intranet-portal",
+   "user": "carol",
+   "risk": 10.0,
+   "reasons": [
+    "iot -> servers:443 port not permitted"
+   ],
+   "session_id": null,
+   "ttl_seconds": null,
+   "obligations": [],
+   "ts": 1796291091.2689579
+  },
+  "alice_git_from_finance": {
+   "decision": "DENY",
+   "resource": "git-server",
+   "user": "alice",
+   "risk": 45.0,
+   "reasons": [
+    "finance -> servers:22 port not permitted"
+   ],
+   "session_id": null,
+   "ttl_seconds": null,
+   "obligations": [],
+   "ts": 1796291091.281425
+  },
+  "path_checks": {
+   "10.40.0.7 -> 10.30.0.10:5432": [
+    false,
+    "iot -> db not permitted by segmentation policy"
+   ],
+   "10.10.1.7 -> 10.30.0.11:1433": [
+    false,
+    "corp -> db not permitted by segmentation policy"
+   ],
+   "10.10.2.5 -> 10.30.0.10:5432": [
+    true,
+    "dev -> db:5432 permitted"
+   ],
+   "10.30.0.10 -> 10.10.1.7:22": [
+    false,
+    "db -> corp not permitted by segmentation policy"
+   ]
+  }
+ },
+ "jit": {
+  "without_grant": {
+   "decision": "DENY",
+   "resource": "ledger-db",
+   "user": "dave",
+   "risk": 10.0,
+   "reasons": [
+    "no active Just-In-Time grant (zero standing privilege)"
+   ],
+   "session_id": null,
+   "ttl_seconds": null,
+   "obligations": [
+    "request_jit"
+   ],
+   "ts": 1796291091.2867122
+  },
+  "grant": {
+   "grant_id": "jit-3ff1a652",
+   "user": "dave",
+   "resource": "ledger-db",
+   "actions": [
+    "read"
+   ],
+   "justification": "audit query",
+   "expires_at": 1796291152.301575,
+   "status": "APPROVED",
+   "approver": "auto (low risk)",
+   "requested_by": "analyst"
+  },
+  "with_grant": {
+   "decision": "ALLOW",
+   "resource": "ledger-db",
+   "user": "dave",
+   "risk": 10.0,
+   "reasons": [
+    "JIT grant jit-3ff1a652 valid for 59s",
+    "finance -> db:1433 permitted",
+    "user risk 10 vs critical thresholds (step-up 20, deny 45)"
+   ],
+   "session_id": "s-d2b0e34c75",
+   "ttl_seconds": 59,
+   "obligations": [
+    "continuous_verification",
+    "reauth_in_59s"
+   ],
+   "ts": 1796291092.319941
+  },
+  "write_with_read_grant": {
+   "decision": "DENY",
+   "resource": "ledger-db",
+   "user": "dave",
+   "risk": 10.0,
+   "reasons": [
+    "no active Just-In-Time grant (zero standing privilege)"
+   ],
+   "session_id": null,
+   "ttl_seconds": null,
+   "obligations": [
+    "request_jit"
+   ],
+   "ts": 1796291092.339264
+  },
+  "after_expiry": {
+   "decision": "DENY",
+   "resource": "ledger-db",
+   "user": "dave",
+   "risk": 10.0,
+   "reasons": [
+    "no active Just-In-Time grant (zero standing privilege)"
+   ],
+   "session_id": null,
+   "ttl_seconds": null,
+   "obligations": [
+    "request_jit"
+   ],
+   "ts": 1796291154.364764
+  },
+  "grant_after": {
+   "grant_id": "jit-3ff1a652",
+   "user": "dave",
+   "resource": "ledger-db",
+   "actions": [
+    "read"
+   ],
+   "justification": "audit query",
+   "expires_at": 1796291152.301575,
+   "status": "EXPIRED",
+   "approver": "auto (low risk)",
+   "requested_by": "analyst"
+  },
+  "continuous_verification": {
+   "expired_rules": 0,
+   "revoked_sessions": 0,
+   "pruned_protection_sources": 0
+  }
+ },
+ "audit_entries": [
+  {
+   "ts": 1796291090.971566,
+   "type": "admin",
+   "action": "IDENTITY_SET",
+   "by": "root",
+   "rationale": "root set alice to developer (enabled)",
+   "hash": "e5c9b10cda249b64af40f45c5df1b4a945670395d097b883766ff3adde5d19aa"
+  },
+  {
+   "ts": 1796291090.9770398,
+   "type": "admin",
+   "action": "IDENTITY_SET",
+   "by": "root",
+   "rationale": "root set bob to finance (enabled)",
+   "hash": "2bbde879c61ecabd68985098f3c1be6d7ae426a4e784bb9edd8678d6c52ce118"
+  },
+  {
+   "ts": 1796291090.980932,
+   "type": "admin",
+   "action": "IDENTITY_SET",
+   "by": "root",
+   "rationale": "root set carol to employee (enabled)",
+   "hash": "f9ae876e2824da8d6f846bfc475734e926369701b060e36431c8c14f82f349fc"
+  },
+  {
+   "ts": 1796291090.985627,
+   "type": "admin",
+   "action": "IDENTITY_SET",
+   "by": "root",
+   "rationale": "root set dave to finance (enabled)",
+   "hash": "1fead1c9a320b632a86cb52f29e1e3baa1d5554c51a48089ba3fdaf8cf72444b"
+  },
+  {
+   "ts": 1796291090.991595,
+   "type": "admin",
+   "action": "IDENTITY_SET",
+   "by": "root",
+   "rationale": "root set erin to developer (enabled)",
+   "hash": "4bcf8e184af5cd0c5a696e533f54ecc761bd514107cc0da70886858456e5a357"
+  },
+  {
+   "ts": 1796291090.9976919,
+   "type": "admin",
+   "action": "POSTURE_SET",
+   "by": "analyst",
+   "rationale": "lt-alice is compliant",
+   "hash": "57bfaf4f8bb788f15055b2dbbd5d3293bb8932bd03f982d51622add4be0aadad"
+  },
+  {
+   "ts": 1796291090.998546,
+   "type": "admin",
+   "action": "POSTURE_SET",
+   "by": "analyst",
+   "rationale": "lt-bob is compliant",
+   "hash": "79b52bedec3210a451ffdf10ddc98e812c7db668aa856c8b6433b3cde50996f5"
+  },
+  {
+   "ts": 1796291090.999497,
+   "type": "admin",
+   "action": "POSTURE_SET",
+   "by": "analyst",
+   "rationale": "lt-carol is compliant",
+   "hash": "71c1db3a71efd58663231b5e5946d57c2ffaf1132c208c8f14d4db7403c753b2"
+  },
+  {
+   "ts": 1796291091.00019,
+   "type": "admin",
+   "action": "POSTURE_SET",
+   "by": "analyst",
+   "rationale": "lt-dave is compliant",
+   "hash": "e93e9cd2ed34739406d7edaa244725ac745fdb6d835c236ccbfd2b9e649a674e"
+  },
+  {
+   "ts": 1796291091.0008168,
+   "type": "admin",
+   "action": "POSTURE_SET",
+   "by": "analyst",
+   "rationale": "lt-erin is compliant",
+   "hash": "6a551ac0328bebf74b493de82cc551c831d83bd3cee76c995392b1ced5d5a7a0"
+  },
+  {
+   "ts": 1796291091.0094771,
+   "type": "zt_access",
+   "decision": "ALLOW",
+   "user": "alice",
+   "resource": "git-server",
+   "risk": 10.0,
+   "reasons": [
+    "dev -> servers:22 permitted",
+    "user risk 10 vs medium thresholds (step-up 45, deny 75)"
+   ],
+   "requested_by": "analyst",
+   "session_id": "s-4c917a5307",
+   "hash": "d43a6411680b7532549da8ad507333708e2d745a08fde24adaee6a252dc83a13"
+  },
+  {
+   "ts": 1796291091.015475,
+   "type": "zt_access",
+   "decision": "ALLOW",
+   "user": "alice",
+   "resource": "git-server",
+   "risk": 27.0,
+   "reasons": [
+    "dev -> servers:22 permitted",
+    "user risk 27 vs medium thresholds (step-up 45, deny 75)"
+   ],
+   "requested_by": "analyst",
+   "session_id": "s-56ff803903",
+   "hash": "58c160bf94d84abb5758f2225cf538e58456605e4e6e4907a23092e4803182e6"
+  },
+  {
+   "ts": 1796291091.027078,
+   "type": "zt_access",
+   "decision": "STEP_UP",
+   "user": "alice",
+   "resource": "git-server",
+   "risk": 45.0,
+   "reasons": [
+    "dev -> servers:22 permitted",
+    "user risk 45 vs medium thresholds (step-up 45, deny 75)",
+    "step-up authentication required"
+   ],
+   "requested_by": "analyst",
+   "session_id": null,
+   "hash": "01c309726c14212e3374304e4efcfdd3c091674c9c0585f2284d05cfa232f92a"
+  },
+  {
+   "ts": 1796291091.0417721,
+   "type": "zt_access",
+   "decision": "ALLOW",
+   "user": "alice",
+   "resource": "git-server",
+   "risk": 45.0,
+   "reasons": [
+    "dev -> servers:22 permitted",
+    "user risk 45 vs medium thresholds (step-up 45, deny 75)"
+   ],
+   "requested_by": "analyst",
+   "session_id": "s-2bcc697a29",
+   "hash": "fd7dae213e9bacc6101c06e65da1c5f89ad4f39c709546aaa50fda6c643636d9"
+  },
+  {
+   "ts": 1796291091.054785,
+   "type": "admin",
+   "action": "JIT_REQUEST",
+   "by": "analyst",
+   "rationale": "analyst requested ledger-db for bob: APPROVED",
+   "grant_id": "jit-5b35430c",
+   "hash": "4d567d7211742f538a3114dc94ceb00b20c3f1ee5141716148ca4904310bdb87"
+  },
+  {
+   "ts": 1796291091.10817,
+   "type": "zt_access",
+   "decision": "ALLOW",
+   "user": "bob",
+   "resource": "ledger-db",
+   "risk": 10.0,
+   "reasons": [
+    "JIT grant jit-5b35430c valid for 1799s",
+    "finance -> db:1433 permitted",
+    "user risk 10 vs critical thresholds (step-up 20, deny 45)"
+   ],
+   "requested_by": "analyst",
+   "session_id": "s-2dbd5dfda1",
+   "hash": "8b7823c3e588e41a7c2a8646cfd1fb6ce9ab9327af3a6ffc6ace9ad35bd7385c"
+  },
+  {
+   "ts": 1796291091.1233652,
+   "type": "zt_access",
+   "decision": "DENY",
+   "user": "bob",
+   "resource": "ledger-db",
+   "risk": 45.0,
+   "reasons": [
+    "JIT grant jit-5b35430c valid for 1799s",
+    "finance -> db:1433 permitted",
+    "user risk 45 vs critical thresholds (step-up 20, deny 45)"
+   ],
+   "requested_by": "analyst",
+   "session_id": null,
+   "hash": "00b94daa7b582a005213a666a7ac793b49cdaa601918099beb637d143f438a0c"
+  },
+  {
+   "ts": 1796291091.148642,
+   "type": "zt_session_revoked",
+   "action": "read",
+   "user": "bob",
+   "resource": "ledger-db",
+   "reason": "risk rose to 45",
+   "session_id": "s-2dbd5dfda1",
+   "grant_id": "jit-5b35430c",
+   "hash": "f7f3a0fb1fe9f080761d5df5e0619cb0f3adc538461c4509aced750a371291aa"
+  },
+  {
+   "ts": 1796291091.194149,
+   "type": "admin",
+   "action": "JIT_REQUEST",
+   "by": "analyst",
+   "rationale": "analyst requested ledger-db for bob: PENDING",
+   "grant_id": "jit-4d272701",
+   "hash": "5c10909411f57e3b1b19d959b7bd7d5a22db98f62ea9e21ddf0065d5c0294731"
+  },
+  {
+   "ts": 1796291091.218654,
+   "type": "zt_access",
+   "decision": "ALLOW",
+   "user": "erin",
+   "resource": "ci-runner",
+   "risk": 0.0,
+   "reasons": [
+    "dev -> servers:443 permitted",
+    "user risk 0 vs medium thresholds (step-up 45, deny 75)"
+   ],
+   "requested_by": "analyst",
+   "session_id": "s-43eb0e023d",
+   "hash": "8023dda2ab662e8d28c0faff0048658caa2b0a4938fabdc801bd9f104cc2e585"
+  },
+  {
+   "ts": 1796291091.241139,
+   "type": "zt_access",
+   "decision": "STEP_UP",
+   "user": "erin",
+   "resource": "ci-runner",
+   "risk": 56.8,
+   "reasons": [
+    "dev -> servers:443 permitted",
+    "user risk 57 vs medium thresholds (step-up 45, deny 75)",
+    "step-up authentication required"
+   ],
+   "requested_by": "analyst",
+   "session_id": null,
+   "hash": "253043b74edf4e78d694027a3ae847801c32c4da6cdae73eeb2e4ec9d00b5b61"
+  },
+  {
+   "ts": 1796291091.255009,
+   "type": "zt_access",
+   "decision": "DENY",
+   "user": "alice",
+   "resource": "git-server",
+   "risk": 45.0,
+   "reasons": [
+    "action 'admin' outside least-privilege scope ['read', 'write']"
+   ],
+   "requested_by": "analyst",
+   "session_id": null,
+   "hash": "f21b3112c74d0bd9d3cb8cb544a11751f0df01819b2c0e7b902bc98fda930e95"
+  },
+  {
+   "ts": 1796291091.261483,
+   "type": "zt_access",
+   "decision": "ALLOW",
+   "user": "carol",
+   "resource": "intranet-portal",
+   "risk": 10.0,
+   "reasons": [
+    "corp -> servers:443 permitted",
+    "user risk 10 vs low thresholds (step-up 60, deny 85)"
+   ],
+   "requested_by": "analyst",
+   "session_id": "s-bed9e2c187",
+   "hash": "1c641a5dcfa1aadefb6fb3835f24f09d4b9a53115dc17889b8b89d5b7e7eed45"
+  },
+  {
+   "ts": 1796291091.2689579,
+   "type": "zt_access",
+   "decision": "DENY",
+   "user": "carol",
+   "resource": "intranet-portal",
+   "risk": 10.0,
+   "reasons": [
+    "iot -> servers:443 port not permitted"
+   ],
+   "requested_by": "analyst",
+   "session_id": null,
+   "hash": "9fa828ba3faa611281d0050ad1cd5e0e94deb851b8b7aa1f707f426325d397cf"
+  },
+  {
+   "ts": 1796291091.281425,
+   "type": "zt_access",
+   "decision": "DENY",
+   "user": "alice",
+   "resource": "git-server",
+   "risk": 45.0,
+   "reasons": [
+    "finance -> servers:22 port not permitted"
+   ],
+   "requested_by": "analyst",
+   "session_id": null,
+   "hash": "c31747a98b1e44e28270c66ba27c10dc6851748ce44ac1a6e7e021cd93ab7f15"
+  },
+  {
+   "ts": 1796291091.2867122,
+   "type": "zt_access",
+   "decision": "DENY",
+   "user": "dave",
+   "resource": "ledger-db",
+   "risk": 10.0,
+   "reasons": [
+    "no active Just-In-Time grant (zero standing privilege)"
+   ],
+   "requested_by": "analyst",
+   "session_id": null,
+   "hash": "9b0956cb67033638fef94a8dc40112d925f3ba7fda3fbe88dba4e252c8448260"
+  },
+  {
+   "ts": 1796291092.301802,
+   "type": "admin",
+   "action": "JIT_REQUEST",
+   "by": "analyst",
+   "rationale": "analyst requested ledger-db for dave: APPROVED",
+   "grant_id": "jit-3ff1a652",
+   "hash": "af1593e8e9075521b39821d76ce7e6ccb833993fdfe9e67faeddb42f29877fa1"
+  },
+  {
+   "ts": 1796291092.319941,
+   "type": "zt_access",
+   "decision": "ALLOW",
+   "user": "dave",
+   "resource": "ledger-db",
+   "risk": 10.0,
+   "reasons": [
+    "JIT grant jit-3ff1a652 valid for 59s",
+    "finance -> db:1433 permitted",
+    "user risk 10 vs critical thresholds (step-up 20, deny 45)"
+   ],
+   "requested_by": "analyst",
+   "session_id": "s-d2b0e34c75",
+   "hash": "84370bc0ef77ca181459935bcb418930ad36462efbdd01754717255294ab2de1"
+  },
+  {
+   "ts": 1796291092.339264,
+   "type": "zt_access",
+   "decision": "DENY",
+   "user": "dave",
+   "resource": "ledger-db",
+   "risk": 10.0,
+   "reasons": [
+    "no active Just-In-Time grant (zero standing privilege)"
+   ],
+   "requested_by": "analyst",
+   "session_id": null,
+   "hash": "586e612c6a30a3f7dfba7e0caf96beadb11c819b3f225887a21420ec7715acfe"
+  },
+  {
+   "ts": 1796291152.461405,
+   "type": "zt_session_revoked",
+   "action": "read",
+   "user": "dave",
+   "resource": "ledger-db",
+   "reason": "session expired",
+   "session_id": "s-d2b0e34c75",
+   "grant_id": "jit-3ff1a652",
+   "hash": "f5d6b7bbda40fb44307836e5429ad64ae5982ae269bf737f99b3f8ae01c88df5"
+  },
+  {
+   "ts": 1796291154.364764,
+   "type": "zt_access",
+   "decision": "DENY",
+   "user": "dave",
+   "resource": "ledger-db",
+   "risk": 10.0,
+   "reasons": [
+    "no active Just-In-Time grant (zero standing privilege)"
+   ],
+   "requested_by": "analyst",
+   "session_id": null,
+   "hash": "74ff688dc35bca174759e738cb27d197816b41a03a40e00c07ac7c2a23075a5b"
+  }
+ ],
+ "audit_verify": {
+  "valid": true,
+  "records_checked": 31,
+  "head": "74ff688dc35bca174759e738cb27d197816b41a03a40e00c07ac7c2a23075a5b",
+  "keyed": true,
+  "files": 1,
+  "complete": true,
+  "missing_files": []
+ },
+ "decisions_logged_by_pdp": 16,
+ "finished": 1796291155.402941
+}
