@@ -4,7 +4,8 @@ A network security platform with a verified nftables firewall, scan and flood de
 classification, Zero Trust access decisions, guided incident response and a tamper-evident audit log,
 all managed from one web console.
 
-![CogniSecure console](docs/console-overview.jpg)
+> The documentation (guides, reports, runbooks and demo evidence) is kept in a local `docs/` folder that is
+> not part of this repository; it is provided with the capstone submission. Guide names below refer to it.
 
 ## Read this first
 
@@ -28,8 +29,8 @@ all managed from one web console.
 > and FIN, NULL and Xmas scans only raise alerts by default. **The rules miss some Slowloris attacks, Slow POST, floods
 > inside one flow, and scans spread over many sources.**
 
-The [delivery report](docs/FINAL_V2_DELIVERY_REPORT.md) explains what was verified. The
-[acceptance report](docs/PRODUCTION_ACCEPTANCE_REPORT.md) lists what is still needed for production.
+The delivery report (`docs/FINAL_V2_DELIVERY_REPORT.md`) explains what was verified. The acceptance
+report (`docs/PRODUCTION_ACCEPTANCE_REPORT.md`) lists what is still needed for production.
 
 ## Try the demo
 
@@ -49,15 +50,15 @@ Open http://localhost:8000 and sign in as `admin`. To remove the demo and its da
 
 | Goal | Guide |
 |---|---|
-| Choose and install a deployment | [Installation](docs/INSTALLATION.md) |
-| Monitor over HTTPS with Docker | [Docker](docs/DOCKER_DEPLOYMENT.md) |
-| Watch an interface, or protect a machine or network (Linux) | [Network deployment](docs/NETWORK_DEPLOYMENT.md) |
-| Monitor on Kubernetes (never enforces) | [Kubernetes](docs/KUBERNETES_DEPLOYMENT.md) |
+| Choose and install a deployment | `docs/INSTALLATION.md` |
+| Monitor over HTTPS with Docker | `docs/DOCKER_DEPLOYMENT.md` |
+| Watch an interface, or protect a machine or network (Linux) | `docs/NETWORK_DEPLOYMENT.md` |
+| Monitor on Kubernetes (never enforces) | `docs/KUBERNETES_DEPLOYMENT.md` |
 
 **Locked out?** Run `python -m ngfw.cli emergency-stop --env .env`. If that fails, stop CogniSecure and
-run `sudo nft delete table inet cognisecure`. More in [Troubleshooting](docs/TROUBLESHOOTING.md).
+run `sudo nft delete table inet cognisecure`. More in `docs/TROUBLESHOOTING.md`.
 
-All guides are listed in [docs/README.md](docs/README.md).
+All guides are listed in `docs/README.md`.
 
 ## How it decides
 
@@ -91,7 +92,7 @@ scripts/     tests, measurements, release tool and research experiments
 validation/  tools and templates for checks that need real time, hardware or people (all BLOCKED)
 tests/       by area, including enforcement/ (real kernel), e2e/ (live gateway) and frontend/ (browser)
 lab/         traffic/ records training traffic safely. The attack lab, Wi-Fi and XDP parts are untested
-docs/        guides, reports and the capstone; research/ has the figures, evidence and older documents
+docs/        (local only, not in git) guides, reports, demo runbooks and evidence
 ```
 
 ## Licence and credits
