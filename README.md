@@ -32,6 +32,10 @@ all managed from one web console.
 The delivery report (`docs/FINAL_V2_DELIVERY_REPORT.md`) explains what was verified. The acceptance
 report (`docs/PRODUCTION_ACCEPTANCE_REPORT.md`) lists what is still needed for production.
 
+## Set up from a fresh clone
+
+[SETUP.md](SETUP.md) covers prerequisites, install, configuration, running and verification. [RUNBOOK.md](RUNBOOK.md) covers failures and recovery.
+
 ## Try the demo
 
 You need Docker with about 4 GB of memory. The demo uses synthetic traffic, never changes your
